@@ -26,6 +26,9 @@
 
   <PropertyGroup>
     <SwInteropRoot Condition="!Exists('$(SwInteropRoot)') And Exists('$(MSBuildProjectDirectory)\..\lib\sw-interop')">$(MSBuildProjectDirectory)\..\lib\sw-interop</SwInteropRoot>
+    <ForgeSwInteropRoot Condition="$([System.IO.Path]::IsPathRooted('$(SwInteropRoot)'))">$(SwInteropRoot)</ForgeSwInteropRoot>
+    <ForgeSwInteropRoot Condition="!$([System.IO.Path]::IsPathRooted('$(SwInteropRoot)')) And '$(SwInteropRoot)' != ''">$(MSBuildProjectDirectory)\$(SwInteropRoot)</ForgeSwInteropRoot>
+    <ForgeSwInteropRoot Condition="'$(SwInteropRoot)' == '' And Exists('$(MSBuildProjectDirectory)\..\lib\sw-interop')">$(MSBuildProjectDirectory)\..\lib\sw-interop</ForgeSwInteropRoot>
   </PropertyGroup>
 
   <!--
@@ -70,17 +73,17 @@
   -->
   <ItemGroup>
     <Reference Include="SolidWorks.Interop.sldworks">
-      <HintPath>$(SwInteropRoot)\SolidWorks.Interop.sldworks.dll</HintPath>
+      <HintPath>$(ForgeSwInteropRoot)\SolidWorks.Interop.sldworks.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
       <Private>true</Private>
     </Reference>
     <Reference Include="SolidWorks.Interop.swconst">
-      <HintPath>$(SwInteropRoot)\SolidWorks.Interop.swconst.dll</HintPath>
+      <HintPath>$(ForgeSwInteropRoot)\SolidWorks.Interop.swconst.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
       <Private>true</Private>
     </Reference>
     <Reference Include="SolidWorks.Interop.swpublished">
-      <HintPath>$(SwInteropRoot)\SolidWorks.Interop.swpublished.dll</HintPath>
+      <HintPath>$(ForgeSwInteropRoot)\SolidWorks.Interop.swpublished.dll</HintPath>
       <EmbedInteropTypes>false</EmbedInteropTypes>
       <Private>true</Private>
     </Reference>

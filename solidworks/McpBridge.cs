@@ -57,6 +57,297 @@ namespace Forge.SolidWorks
 
         public static Action<string> ServerToolsChanged;
 
+        private static readonly object RootsGate = new object();
+        private static JArray RootsSnapshot = new JArray();
+        private static bool RootsConfigured;
+
+        public static void ConfigureRoots(string assemblyPath)
+        {
+            try
+            {
+                JArray roots = new JArray();
+                try
+                {
+                    string ap = (assemblyPath ?? "").Trim();
+                    string dir = null;
+                    if (ap.Length > 0)
+                    {
+                        try
+                        {
+                            if (Directory.Exists(ap)) dir = ap;
+                            else
+                            {
+                                string parent = null;
+                                try { parent = Path.GetDirectoryName(ap); } catch { parent = null; }
+                                if (!string.IsNullOrWhiteSpace(parent)) dir = parent;
+                            }
+                        }
+                        catch { dir = null; }
+                    }
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        string full = null;
+                        try { full = Path.GetFullPath(dir); } catch { full = null; }
+                        string uri = ToRootsFileUri(full);
+                        if (!string.IsNullOrEmpty(uri))
+                        {
+                            string name = null;
+                            try { name = new DirectoryInfo(full).Name; } catch { name = null; }
+                            if (string.IsNullOrWhiteSpace(name))
+                            {
+                                try { name = Path.GetFileNameWithoutExtension(ap); } catch { name = null; }
+                            }
+                            if (string.IsNullOrWhiteSpace(name)) name = full;
+                            roots.Add(new JObject { ["uri"] = uri, ["name"] = name.Trim() });
+                        }
+                    }
+                }
+                catch { }
+                try
+                {
+                    string cfgDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge");
+                    try { Directory.CreateDirectory(cfgDir); } catch { }
+                    string cfgUri = ToRootsFileUri(cfgDir);
+                    if (!string.IsNullOrEmpty(cfgUri))
+                    {
+                        bool dup = false;
+                        try
+                        {
+                            foreach (JToken r in roots)
+                            {
+                                try
+                                {
+                                    JObject ro = r as JObject;
+                                    if (ro != null && string.Equals((string)ro["uri"], cfgUri, StringComparison.OrdinalIgnoreCase)) { dup = true; break; }
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                        if (!dup) roots.Add(new JObject { ["uri"] = cfgUri, ["name"] = "Forge configuration" });
+                    }
+                }
+                catch { }
+                try { lock (RootsGate) { RootsSnapshot = roots; RootsConfigured = true; } } catch { }
+            }
+            catch { }
+        }
+
+        public static JObject RootsPayload()
+        {
+            try
+            {
+                bool cfg = false;
+                JArray roots = null;
+                try { lock (RootsGate) { cfg = RootsConfigured; roots = RootsSnapshot != null ? (JArray)RootsSnapshot.DeepClone() : new JArray(); } } catch { roots = new JArray(); }
+                if (roots == null) roots = new JArray();
+                return new JObject { ["type"] = "mcpRoots", ["roots"] = roots, ["configured"] = cfg };
+            }
+            catch { return new JObject { ["type"] = "mcpRoots", ["roots"] = new JArray(), ["configured"] = false }; }
+        }
+
+        public static void NotifyRootsChanged()
+        {
+            try
+            {
+                List<KeyValuePair<string, McpConn>> snap = null;
+                try { lock (Gate) { snap = new List<KeyValuePair<string, McpConn>>(Conns); } } catch { snap = null; }
+                if (snap == null) return;
+                foreach (KeyValuePair<string, McpConn> kv in snap)
+                {
+                    try
+                    {
+                        string name = kv.Key;
+                        McpConn conn = kv.Value;
+                        if (string.IsNullOrWhiteSpace(name) || conn == null) continue;
+                        bool isHttp = false;
+                        bool isSse = false;
+                        bool stdioAlive = false;
+                        bool remoteReady = false;
+                        try
+                        {
+                            lock (Gate)
+                            {
+                                isHttp = conn.IsHttp;
+                                isSse = conn.IsSse;
+                                if (isHttp || isSse) remoteReady = conn.HttpReady && !conn.HttpFailed;
+                                else
+                                {
+                                    try { stdioAlive = conn.Stdin != null && conn.Proc != null && !conn.Proc.HasExited; } catch { stdioAlive = false; }
+                                }
+                            }
+                        }
+                        catch { continue; }
+                        if (isHttp || isSse)
+                        {
+                            if (!remoteReady) continue;
+                            if (isSse)
+                            {
+                                try { ObserveFault(SseNotifyAsync(name, "notifications/roots/list_changed", null)); } catch { }
+                            }
+                            else
+                            {
+                                try { ObserveFault(HttpNotifyAsync(name, "notifications/roots/list_changed", null)); } catch { }
+                            }
+                        }
+                        else
+                        {
+                            if (!stdioAlive) continue;
+                            string text = null;
+                            try { text = new JObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/roots/list_changed" }.ToString(Newtonsoft.Json.Formatting.None); } catch { text = null; }
+                            if (string.IsNullOrEmpty(text)) continue;
+                            try { lock (Gate) { if (conn.Stdin != null) conn.Stdin.WriteLine(text); } } catch { }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
+        private static JArray SnapshotRoots()
+        {
+            try { lock (RootsGate) { return RootsSnapshot != null ? (JArray)RootsSnapshot.DeepClone() : new JArray(); } } catch { return new JArray(); }
+        }
+
+        private static string ToRootsFileUri(string path)
+        {
+            try
+            {
+                string p = (path ?? "").Trim();
+                if (p.Length == 0) return "";
+                string full = null;
+                try { full = Path.GetFullPath(p); } catch { full = p; }
+                if (string.IsNullOrWhiteSpace(full)) return "";
+                if (!full.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal) && !full.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)) full = full + Path.DirectorySeparatorChar;
+                return new Uri(full, UriKind.Absolute).AbsoluteUri;
+            }
+            catch { return ""; }
+        }
+
+        private static bool TryReplyRootsRequest(string serverName, JObject msg)
+        {
+            try
+            {
+                if (msg == null) return false;
+                string m = null;
+                try { m = (string)msg["method"]; } catch { m = null; }
+                if (!string.Equals(m, "roots/list", StringComparison.Ordinal)) return false;
+                JToken jt = null;
+                try { jt = msg["id"]; } catch { jt = null; }
+                if (jt == null || jt.Type == JTokenType.Null) return true;
+                JArray roots = null;
+                try { roots = SnapshotRoots(); } catch { roots = new JArray(); }
+                if (roots == null) roots = new JArray();
+                string body = null;
+                try
+                {
+                    JObject resp = new JObject();
+                    resp["jsonrpc"] = "2.0";
+                    try { resp["id"] = jt.DeepClone(); } catch { return true; }
+                    resp["result"] = new JObject { ["roots"] = roots };
+                    body = resp.ToString(Newtonsoft.Json.Formatting.None);
+                }
+                catch { return true; }
+                if (string.IsNullOrEmpty(body)) return true;
+                string target = null;
+                try { target = ResolveName(serverName); } catch { target = serverName; }
+                if (string.IsNullOrWhiteSpace(target)) target = serverName;
+                McpConn conn = null;
+                bool remote = false;
+                try
+                {
+                    lock (Gate)
+                    {
+                        if (!Conns.TryGetValue(serverName ?? "", out conn) || conn == null)
+                        {
+                            try { Conns.TryGetValue(target ?? "", out conn); } catch { conn = null; }
+                        }
+                        if (conn != null) remote = conn.IsHttp || conn.IsSse;
+                    }
+                }
+                catch { conn = null; remote = false; }
+                if (remote)
+                {
+                    try { ObserveFault(PostRootsReplyAsync(target, body)); } catch { }
+                }
+                else if (conn != null)
+                {
+                    try { lock (Gate) { if (conn.Stdin != null) conn.Stdin.WriteLine(body); } } catch { }
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static async Task PostRootsReplyAsync(string name, string body)
+        {
+            HttpClient http = null;
+            string url = null;
+            string sid = null;
+            Dictionary<string, string> hdrs = null;
+            try
+            {
+                lock (Gate)
+                {
+                    McpConn c = null;
+                    try { Conns.TryGetValue(name ?? "", out c); } catch { c = null; }
+                    if (c == null) return;
+                    http = c.Http;
+                    url = !string.IsNullOrEmpty(c.SsePostUrl) ? c.SsePostUrl : c.Url;
+                    sid = c.SessionId;
+                    hdrs = c.Headers;
+                }
+            }
+            catch { return; }
+            if (http == null || string.IsNullOrWhiteSpace(url) || string.IsNullOrEmpty(body)) return;
+            string bearer = null;
+            try { bearer = await GetOAuthBearerAsync(name, CancellationToken.None).ConfigureAwait(false); } catch { bearer = null; }
+            try
+            {
+                using (var cts = new CancellationTokenSource(15000))
+                using (var req = new HttpRequestMessage(HttpMethod.Post, url))
+                {
+                    req.Content = new StringContent(body, Encoding.UTF8);
+                    req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+                    req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+                    bool hasAuth = false;
+                    if (hdrs != null)
+                    {
+                        foreach (KeyValuePair<string, string> kv in hdrs)
+                        {
+                            try
+                            {
+                                if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                                string xv = ExpandHeaderValue(kv.Value);
+                                if (!req.Headers.TryAddWithoutValidation(kv.Key, xv)) req.Content.Headers.TryAddWithoutValidation(kv.Key, xv);
+                                if (string.Equals(kv.Key, "Authorization", StringComparison.OrdinalIgnoreCase)) hasAuth = true;
+                            }
+                            catch { }
+                        }
+                    }
+                    if (!hasAuth && !string.IsNullOrEmpty(bearer)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
+                    if (!string.IsNullOrEmpty(sid)) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sid);
+                    using (var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false))
+                    {
+                        try
+                        {
+                            using (var stream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                            using (var reader = new StreamReader(stream, Encoding.UTF8, true))
+                            {
+                                char[] buf = new char[8192];
+                                int chunks = 0;
+                                while (chunks < 8 && await reader.ReadAsync(buf, 0, buf.Length).ConfigureAwait(false) > 0) chunks++;
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+        }
+
         public class McpException : Exception
         {
             public McpException(string message) : base(message) { }
@@ -1133,7 +1424,8 @@ namespace Forge.SolidWorks
                     {
                         ["tools"] = new JObject { ["listChanged"] = true },
                         ["resources"] = new JObject { ["subscribe"] = false, ["listChanged"] = true },
-                        ["prompts"] = new JObject { ["listChanged"] = true }
+                        ["prompts"] = new JObject { ["listChanged"] = true },
+                        ["roots"] = new JObject { ["listChanged"] = true }
                     },
                     ["clientInfo"] = new JObject { ["name"] = "Forge", ["version"] = "1.0" }
                 };
@@ -1458,6 +1750,7 @@ namespace Forge.SolidWorks
                             catch { }
                             continue;
                         }
+                        try { if (TryReplyRootsRequest(rs.Name, msg)) continue; } catch { }
                         // Servers may echo string ids ("12"): never drop a reply on a cast.
                         if (jt.Type == JTokenType.Integer) id = jt.Value<int>();
                         else if (jt.Type == JTokenType.String) { if (!int.TryParse((string)jt, out id)) continue; }
@@ -1818,6 +2111,7 @@ namespace Forge.SolidWorks
                 JObject o = JObject.Parse(data.Trim());
                 if (o != null)
                 {
+                    if (TryReplyRootsRequest(serverName, o)) return null;
                     if (HandleNotification(serverName, o)) return null;
                     if (o["result"] != null || o["error"] != null || o["jsonrpc"] != null) return o;
                 }
@@ -1838,6 +2132,7 @@ namespace Forge.SolidWorks
                     try { direct = JObject.Parse(s); } catch { }
                     if (direct != null)
                     {
+                        if (TryReplyRootsRequest(serverName, direct)) return null;
                         if (HandleNotification(serverName, direct)) return null;
                         if (direct["result"] != null || direct["error"] != null || direct["jsonrpc"] != null) return direct;
                     }
@@ -2105,6 +2400,7 @@ namespace Forge.SolidWorks
                     HandleNotification(name, o);
                     return;
                 }
+                if (TryReplyRootsRequest(name, o)) return;
                 int id = -1;
                 try
                 {

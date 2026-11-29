@@ -936,8 +936,9 @@ namespace Forge.SolidWorks
         {
             if (thresholdPct < 1) thresholdPct = 1;
             if (thresholdPct > 100) thresholdPct = 100;
-            if (reservedTokens < 0) reservedTokens = 0;
-            if (tailTurns < 0) tailTurns = 0;
+            if (reservedTokens <= 0) reservedTokens = 0;
+            if (tailTurns <= 0) tailTurns = 2;
+            else if (tailTurns > 10) tailTurns = 10;
             lock (CompactCfgLock)
             {
                 _compactionOn = on;
@@ -946,6 +947,60 @@ namespace Forge.SolidWorks
                 _compactionTailTurns = tailTurns;
                 _compactionConfigured = true;
             }
+        }
+
+        public static int DefaultMaxOutput()
+        {
+            try
+            {
+                string m = null;
+                try { m = ProviderFactory.SmallModelForCurrentConfig(); } catch { m = null; }
+                int maxOut = 0;
+                try { maxOut = ProviderFactory.MaxOutputTokensFor("", m, 0); } catch { maxOut = 0; }
+                if (maxOut > 0) return maxOut;
+            }
+            catch { }
+            return 16000;
+        }
+
+        public static int CompactReservedTokens
+        {
+            get
+            {
+                lock (CompactCfgLock)
+                {
+                    if (_compactionReservedTokens > 0) return _compactionReservedTokens;
+                }
+                return Math.Min(20000, DefaultMaxOutput());
+            }
+        }
+
+        public static int CompactTailTurns
+        {
+            get
+            {
+                lock (CompactCfgLock)
+                {
+                    if (_compactionTailTurns >= 1) return Math.Min(10, _compactionTailTurns);
+                }
+                return 2;
+            }
+        }
+
+        private static int ResolveCompactionReserve(string model)
+        {
+            try
+            {
+                int maxOut = 0;
+                try { maxOut = ProviderFactory.MaxOutputTokensFor("", model, 0); } catch { maxOut = 0; }
+                if (maxOut <= 0)
+                {
+                    try { maxOut = DefaultMaxOutput(); } catch { maxOut = 0; }
+                }
+                if (maxOut > 0) return Math.Min(20000, maxOut);
+            }
+            catch { }
+            return 16000;
         }
 
         /// <summary>Cheap invariant (TurnStarts vs Msgs): entries must be sorted, unique,
@@ -988,6 +1043,9 @@ namespace Forge.SolidWorks
             if (s.Length == 0) return "default";
             try { s = Path.GetFileName(s); } catch { }
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
+            s = s.Trim();
+            if (s.Length == 0 || s == "." || s == "..") return "default";
+            if (s.Length > 128) s = s.Substring(0, 128);
             s = s.Trim();
             if (s.Length == 0 || s == "." || s == "..") return "default";
             return s;
@@ -1035,6 +1093,12 @@ namespace Forge.SolidWorks
                 return (string)o["summary"];
             }
             catch { return null; }
+        }
+
+        public static string ContextSection()
+        {
+            try { return ForgeRules.ContextSection(); }
+            catch { return ""; }
         }
 
         private static AgentSession EnsureSession(string sid)
@@ -1116,7 +1180,15 @@ namespace Forge.SolidWorks
                 // Clone under the lock: the live JObjects stay parented to the session, so a
                 // concurrent append can't re-parent (or tear) mid-serialize.
                 lock (s.Msgs) { foreach (var m in s.Msgs) { try { arr.Add(m.DeepClone()); } catch { } } }
-                File.WriteAllText(Path.Combine(AgentDir(), safe + ".json"), arr.ToString(Newtonsoft.Json.Formatting.None));
+                string p = Path.Combine(AgentDir(), safe + ".json");
+                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, arr.ToString(Newtonsoft.Json.Formatting.None));
+                    if (File.Exists(p)) File.Replace(tmp, p, null);
+                    else File.Move(tmp, p);
+                }
+                catch { try { File.Delete(tmp); } catch { } throw; }
                 try { SaveCtx(safe); } catch { } // per-session context totals ride alongside
                 // Prune old session files (keep newest 30).
                 try
@@ -1326,6 +1398,9 @@ namespace Forge.SolidWorks
                 reserved = _compactionReservedTokens;
                 tail = _compactionTailTurns;
             }
+            if (reserved <= 0) reserved = ResolveCompactionReserve(model);
+            if (tail <= 0) tail = 2;
+            else if (tail > 10) tail = 10;
             if (!on) return;
             if (at < 1) at = 1; if (at > 100) at = 100;
             AgentSession session = EnsureSession(sid);
@@ -1576,6 +1651,10 @@ namespace Forge.SolidWorks
             }
 
             AppendSpawnAgentPlanLine(lines, names);
+            AppendTodosPlanLines(lines, names);
+            AppendSkillsPlanLines(lines, names);
+            AppendPlanPlanLines(lines, names);
+            AppendDiscoveryPlanLines(lines, names);
             bool hideInstructions = AllToolsDenied(route, tools);
             await emit("Builder", "planning " + lines.Count + " available modelling tools", "run", null);
             Tuple<JObject, string> authored;
@@ -1632,7 +1711,23 @@ namespace Forge.SolidWorks
                 n_++;
                 await emit("Builder", "step " + n_ + "/" + steps.Count + ": " + tool, "run", null);
                 McpBridge.ToolResult r;
-                if (IsSpawnAgent(tool))
+                if (IsPlanTool(tool))
+                {
+                    r = await HandlePlanToolAsync(tool, args, CurrentSidSnapshot(), emit, ct, cardSender, isCurrent);
+                }
+                else if (IsTodosTool(tool))
+                {
+                    r = await HandleTodosToolAsync(tool, args, CurrentSidSnapshot(), cardSender);
+                }
+                else if (IsSkillsTool(tool))
+                {
+                    r = await HandleSkillsToolAsync(tool, args, CurrentSidSnapshot(), cardSender);
+                }
+                else if (IsDiscoveryTool(tool))
+                {
+                    r = await HandleDiscoveryToolAsync(tool, args);
+                }
+                else if (IsSpawnAgent(tool))
                 {
                     r = new McpBridge.ToolResult { Ok = false, Text = "spawn_agent needs the agent loop (openai-compatible provider) — switch provider in Settings → Provider to use subagents." };
                 }
@@ -1701,7 +1796,10 @@ namespace Forge.SolidWorks
             }
             catch { return outcome; }
             if (client.Id != "openai-compatible")
+            {
+                try { lock (Sessions) { CurrentSid = SafeSid(sid); } } catch { }
                 return await Run(intent, emit, ct, onThink, cardSender, isCurrent); // no function calling here: single-shot path
+            }
 
             outcome.Attempted = true;
             JArray tools;
@@ -1751,14 +1849,24 @@ namespace Forge.SolidWorks
                 return outcome;
             }
             AppendSpawnAgentFn(fns, names);
+            AppendTodosFns(fns, names);
+            AppendSkillsFns(fns, names);
+            AppendPlanFns(fns, names);
+            AppendDiscoveryFns(fns, names);
             string toolsJson = fns.ToString(Newtonsoft.Json.Formatting.None);
             // The run's model: the snapshot from above, never a fresh read (deterministic per run).
             string model = modelSnapshot;
 
-            var session = EnsureSession(sid);
-            string cadCtx = CadContextSummary(sid);
-            string sysContent = AgentSystemPrompt + (AllToolsDenied(route, tools) ? "" : ServerInstructionsSection(route))
-                + (string.IsNullOrWhiteSpace(cadCtx) ? "" : "\n\nCAD context for this session: " + cadCtx);
+                var session = EnsureSession(sid);
+                string cadCtx = CadContextSummary(sid);
+                string rulesCtx = null;
+                try { rulesCtx = ContextSection(); } catch { rulesCtx = null; }
+                string skillsCtx = null;
+                try { skillsCtx = ForgeSkills.LoadedSection(sid); } catch { skillsCtx = null; }
+                string sysContent = AgentSystemPrompt + (AllToolsDenied(route, tools) ? "" : ServerInstructionsSection(route))
+                    + (string.IsNullOrWhiteSpace(cadCtx) ? "" : "\n\nCAD context for this session: " + cadCtx)
+                    + (string.IsNullOrWhiteSpace(rulesCtx) ? "" : "\n\n" + rulesCtx)
+                    + (string.IsNullOrWhiteSpace(skillsCtx) ? "" : "\n\n" + skillsCtx);
             lock (session.Msgs)
             {
                 if (session.Msgs.Count == 0 || (string)session.Msgs[0]["role"] != "system")
@@ -1895,9 +2003,25 @@ namespace Forge.SolidWorks
                         try { await emit("Builder", "step " + executed + ": " + c.Name, "run", null); }
                         catch { /* dead panel: keep executing, the user just sees nothing */ }
                         McpBridge.ToolResult r;
-                        if (IsSpawnAgent(c.Name))
+                        if (IsPlanTool(c.Name))
+                        {
+                            r = await HandlePlanToolAsync(c.Name, args, sid, emit, ct, cardSender, isCurrent);
+                        }
+                        else if (IsSpawnAgent(c.Name))
                         {
                             r = await HandleSpawnAgentAsync(args, sid, 0, client, tools, route, model, emit, ct, cardSender, isCurrent, runSpawnCounts, sid);
+                        }
+                        else if (IsTodosTool(c.Name))
+                        {
+                            r = await HandleTodosToolAsync(c.Name, args, sid, cardSender);
+                        }
+                        else if (IsSkillsTool(c.Name))
+                        {
+                            r = await HandleSkillsToolAsync(c.Name, args, sid, cardSender);
+                        }
+                        else if (IsDiscoveryTool(c.Name))
+                        {
+                            r = await HandleDiscoveryToolAsync(c.Name, args);
                         }
                         else if (IsResourceTool(c.Name))
                         {
@@ -3051,6 +3175,1277 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        private const string TodosListTool = "list_todos";
+        private const string TodosWriteTool = "write_todos";
+
+        private static bool IsTodosTool(string name)
+        {
+            string t = (name ?? "").Trim();
+            return string.Equals(t, TodosListTool, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, TodosWriteTool, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static JObject TodosListSchema()
+        {
+            return new JObject
+            {
+                ["name"] = TodosListTool,
+                ["description"] = "List the session todo list with progress counts (read-only, local).",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = new JObject() }
+            };
+        }
+
+        private static JObject TodosWriteSchema()
+        {
+            var props = new JObject
+            {
+                ["todos"] = new JObject { ["type"] = "array", ["description"] = "Full replacement todo list: [{id, content, status, priority}]. Omit id to auto-assign; missing status defaults to pending, missing priority to medium." }
+            };
+            return new JObject
+            {
+                ["name"] = TodosWriteTool,
+                ["description"] = "Replace the session todo list; validates every item, persists locally, emits a panel update.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = props, ["required"] = new JArray("todos") }
+            };
+        }
+
+        private static void AppendTodosPlanLines(List<string> lines, HashSet<string> names)
+        {
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(TodosListTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(TodosListTool + ": Show the session todo list with progress counts.");
+                if (names != null && !names.Contains(TodosListTool)) names.Add(TodosListTool);
+            }
+            catch { }
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(TodosWriteTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(TodosWriteTool + ": Replace the session todo list [{id, content, status, priority}]; status pending|in_progress|completed|cancelled, priority high|medium|low.");
+                if (names != null && !names.Contains(TodosWriteTool)) names.Add(TodosWriteTool);
+            }
+            catch { }
+        }
+
+        private static void AppendTodosFns(JArray fns, HashSet<string> names)
+        {
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(TodosListTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = TodosListSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = TodosListTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(TodosListTool);
+                }
+            }
+            catch { }
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(TodosWriteTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = TodosWriteSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = TodosWriteTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(TodosWriteTool);
+                }
+            }
+            catch { }
+        }
+
+        private static string CurrentSidSnapshot()
+        {
+            string s = null;
+            try { lock (Sessions) { s = CurrentSid; } } catch { s = null; }
+            return s;
+        }
+
+        private static string TodosSummary(JArray arr)
+        {
+            try
+            {
+                int total = 0;
+                int done = 0;
+                int prog = 0;
+                List<string> rows = new List<string>();
+                if (arr != null)
+                {
+                    foreach (JToken t in arr)
+                    {
+                        try
+                        {
+                            JObject o = t as JObject;
+                            if (o == null) continue;
+                            string id = "";
+                            string content = "";
+                            string status = "pending";
+                            string priority = "medium";
+                            try { id = (string)o["id"] ?? ""; } catch { id = ""; }
+                            try { content = (string)o["content"] ?? ""; } catch { content = ""; }
+                            try { status = (string)o["status"] ?? "pending"; } catch { status = "pending"; }
+                            try { priority = (string)o["priority"] ?? "medium"; } catch { priority = "medium"; }
+                            total++;
+                            if (string.Equals(status, "completed", StringComparison.OrdinalIgnoreCase)) done++;
+                            else if (string.Equals(status, "in_progress", StringComparison.OrdinalIgnoreCase)) prog++;
+                            rows.Add("- [" + status + " " + priority + "] " + id + ": " + content);
+                        }
+                        catch { }
+                    }
+                }
+                string head = total + " todos (" + done + " done, " + prog + " in progress)";
+                if (rows.Count == 0) return head + ": none yet";
+                string body = string.Join("\n", rows.ToArray());
+                if (body.Length > 4000) body = body.Substring(0, 4000) + "…(truncated)";
+                return head + "\n" + body;
+            }
+            catch { return "todos unavailable"; }
+        }
+
+        private static void EmitTodos(Action<JObject> cardSender, string sid)
+        {
+            try
+            {
+                Action<JObject> sender = cardSender;
+                try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                if (sender == null) return;
+                JObject payload = null;
+                try { payload = ForgeTodos.Payload(sid); } catch { payload = null; }
+                if (payload == null) return;
+                try { sender(payload); } catch { }
+            }
+            catch { }
+        }
+
+        private static Task<McpBridge.ToolResult> HandleTodosToolAsync(string tool, JObject args, string sid, Action<JObject> cardSender)
+        {
+            try
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(tool))
+                    {
+                        bool added = false;
+                        lock (SeenTools) { if (!SeenTools.Contains(tool.Trim())) { if (SeenTools.Count < 200) { SeenTools.Add(tool.Trim()); added = true; } } }
+                        if (added) SaveSeenTools();
+                    }
+                }
+                catch { }
+                string s = sid;
+                try { s = ForgeTodos.SafeSid(s); } catch { s = "nosid"; }
+                if (string.IsNullOrWhiteSpace(s)) s = "nosid";
+                if (string.Equals((tool ?? "").Trim(), TodosListTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JArray arr = null;
+                    try { arr = ForgeTodos.Load(s); } catch { arr = null; }
+                    if (arr == null) arr = new JArray();
+                    try { EmitTodos(cardSender, s); } catch { }
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = TodosSummary(arr) });
+                }
+                if (string.Equals((tool ?? "").Trim(), TodosWriteTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject a = args ?? new JObject();
+                    JToken list = null;
+                    try { list = a["todos"]; } catch { list = null; }
+                    string error = null;
+                    JArray arr = null;
+                    try { arr = ForgeTodos.Replace(s, list, out error); }
+                    catch (Exception ex)
+                    {
+                        try { error = "Couldn't save todos (" + CleanDetail(ex.Message, 200) + ") — try again."; }
+                        catch { error = "Couldn't save todos — try again."; }
+                        try { arr = ForgeTodos.Load(s); } catch { arr = null; }
+                    }
+                    if (arr == null)
+                    {
+                        try { arr = ForgeTodos.Load(s); } catch { arr = null; }
+                        if (arr == null) arr = new JArray();
+                    }
+                    try { EmitTodos(cardSender, s); } catch { }
+                    if (!string.IsNullOrEmpty(error))
+                        return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "Ok:false. " + error + " Current: " + TodosSummary(arr) });
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = "Ok:true. Saved " + arr.Count + " todos.\n" + TodosSummary(arr) });
+                }
+                return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "Unknown todos tool '" + TruncPlan(tool, 40) + "' — use list_todos or write_todos." });
+            }
+            catch (Exception ex)
+            {
+                McpBridge.ToolResult r = null;
+                try { r = new McpBridge.ToolResult { Ok = false, Text = "todos failed (" + CleanDetail(ex.Message, 300) + ") — check the session and retry that step." }; }
+                catch { r = new McpBridge.ToolResult { Ok = false, Text = "todos failed — retry that step." }; }
+                return Task.FromResult(r);
+            }
+        }
+
+        private const string SkillsListTool = "list_skills";
+        private const string SkillsLoadTool = "load_skill";
+
+        public static JObject LoadSkill(string sid, string name, out string error)
+        {
+            error = null;
+            try { return ForgeSkills.Load(sid, name, out error); }
+            catch (Exception ex)
+            {
+                try { error = "Couldn't load skill (" + CleanDetail(ex.Message, 200) + ") — try again."; }
+                catch { error = "Couldn't load skill — try again."; }
+                return null;
+            }
+        }
+
+        public static JObject SaveSkills(JToken skills, out string error)
+        {
+            error = null;
+            try { return ForgeSkills.TrySave(skills, out error); }
+            catch (Exception ex)
+            {
+                try { error = "Couldn't save skills (" + CleanDetail(ex.Message, 200) + ") — try again."; }
+                catch { error = "Couldn't save skills — try again."; }
+                try { return ForgeSkills.Payload(); }
+                catch { return new JObject { ["type"] = "skills" }; }
+            }
+        }
+
+        private static bool IsSkillsTool(string name)
+        {
+            string t = (name ?? "").Trim();
+            return string.Equals(t, SkillsListTool, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, SkillsLoadTool, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static JObject SkillsListSchema()
+        {
+            return new JObject
+            {
+                ["name"] = SkillsListTool,
+                ["description"] = "List saved skills with descriptions (read-only, local). Load one with load_skill to bring its instructions into this session.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = new JObject() }
+            };
+        }
+
+        private static JObject SkillsLoadSchema()
+        {
+            var props = new JObject
+            {
+                ["name"] = new JObject { ["type"] = "string", ["description"] = "Skill name from list_skills." }
+            };
+            return new JObject
+            {
+                ["name"] = SkillsLoadTool,
+                ["description"] = "Load a saved skill into this session; returns its full instructions and marks it loaded.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = props, ["required"] = new JArray("name") }
+            };
+        }
+
+        private static void AppendSkillsPlanLines(List<string> lines, HashSet<string> names)
+        {
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(SkillsListTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(SkillsListTool + ": List saved skills with descriptions; loaded ones are marked.");
+                if (names != null && !names.Contains(SkillsListTool)) names.Add(SkillsListTool);
+            }
+            catch { }
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(SkillsLoadTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(SkillsLoadTool + ": Load a saved skill by {name} to bring its instructions into this session.");
+                if (names != null && !names.Contains(SkillsLoadTool)) names.Add(SkillsLoadTool);
+            }
+            catch { }
+        }
+
+        private static void AppendSkillsFns(JArray fns, HashSet<string> names)
+        {
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(SkillsListTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = SkillsListSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = SkillsListTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(SkillsListTool);
+                }
+            }
+            catch { }
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(SkillsLoadTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = SkillsLoadSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = SkillsLoadTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(SkillsLoadTool);
+                }
+            }
+            catch { }
+        }
+
+        private static string SkillsSummary(JObject payload)
+        {
+            try
+            {
+                JArray arr = null;
+                JArray loaded = null;
+                try { arr = payload != null ? payload["skills"] as JArray : null; } catch { arr = null; }
+                try { loaded = payload != null ? payload["loaded"] as JArray : null; } catch { loaded = null; }
+                var loadedSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (loaded != null)
+                {
+                    foreach (JToken t in loaded)
+                    {
+                        try { if (t != null && t.Type == JTokenType.String && !string.IsNullOrWhiteSpace((string)t)) loadedSet.Add(((string)t).Trim()); } catch { }
+                    }
+                }
+                if (arr == null || arr.Count == 0) return "No skills saved yet — save some from the panel, then load one with load_skill.";
+                var rows = new List<string>();
+                foreach (JToken t in arr)
+                {
+                    try
+                    {
+                        JObject o = t as JObject;
+                        if (o == null) continue;
+                        string n = "";
+                        string d = "";
+                        try { n = (string)o["name"] ?? ""; } catch { n = ""; }
+                        try { d = (string)o["description"] ?? ""; } catch { d = ""; }
+                        if (string.IsNullOrWhiteSpace(n)) continue;
+                        string mark = loadedSet.Contains(n.Trim()) ? " [loaded]" : "";
+                        string row = "- " + n.Trim() + (string.IsNullOrWhiteSpace(d) ? mark : " — " + d.Trim() + mark);
+                        if (row.Length > 300) row = row.Substring(0, 300) + "…";
+                        rows.Add(row);
+                    }
+                    catch { }
+                }
+                if (rows.Count == 0) return "No skills saved yet — save some from the panel, then load one with load_skill.";
+                string head = rows.Count + " skill" + (rows.Count == 1 ? "" : "s") + " (" + loadedSet.Count + " loaded)";
+                string body = string.Join("\n", rows.ToArray());
+                if (body.Length > 4000) body = body.Substring(0, 4000) + "…(truncated)";
+                return head + ":\n" + body;
+            }
+            catch { return "skills unavailable"; }
+        }
+
+        private static void EmitSkills(Action<JObject> cardSender, string sid)
+        {
+            try
+            {
+                Action<JObject> sender = cardSender;
+                try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                if (sender == null) return;
+                JObject payload = null;
+                try { payload = ForgeSkills.Payload(sid); } catch { payload = null; }
+                if (payload == null) return;
+                try { sender(payload); } catch { }
+            }
+            catch { }
+        }
+
+        private static Task<McpBridge.ToolResult> HandleSkillsToolAsync(string tool, JObject args, string sid, Action<JObject> cardSender)
+        {
+            try
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(tool))
+                    {
+                        bool added = false;
+                        lock (SeenTools) { if (!SeenTools.Contains(tool.Trim())) { if (SeenTools.Count < 200) { SeenTools.Add(tool.Trim()); added = true; } } }
+                        if (added) SaveSeenTools();
+                    }
+                }
+                catch { }
+                string s = sid;
+                try { s = ForgeSkills.SafeSid(s); } catch { s = "default"; }
+                if (string.IsNullOrWhiteSpace(s)) s = "default";
+                if (string.Equals((tool ?? "").Trim(), SkillsListTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject payload = null;
+                    try { payload = ForgeSkills.Payload(s); } catch { payload = null; }
+                    try { EmitSkills(cardSender, s); } catch { }
+                    string text = "";
+                    try { text = SkillsSummary(payload); } catch { text = "skills unavailable"; }
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = text });
+                }
+                if (string.Equals((tool ?? "").Trim(), SkillsLoadTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    string name = "";
+                    try { name = (string)(args ?? new JObject())["name"]; } catch { name = ""; }
+                    string error = null;
+                    JObject result = null;
+                    try { result = ForgeSkills.Load(s, name, out error); }
+                    catch (Exception ex)
+                    {
+                        try { error = "Couldn't load skill (" + CleanDetail(ex.Message, 200) + ") — try again."; }
+                        catch { error = "Couldn't load skill — try again."; }
+                        result = null;
+                    }
+                    if (result == null)
+                    {
+                        if (string.IsNullOrEmpty(error)) error = "Couldn't load skill — try again.";
+                        return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = error });
+                    }
+                    try
+                    {
+                        Action<JObject> sender = cardSender;
+                        try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                        if (sender != null) sender(result);
+                    }
+                    catch { }
+                    string nm = "";
+                    string desc = "";
+                    string body = "";
+                    try { nm = (string)result["name"] ?? ""; } catch { nm = ""; }
+                    try { desc = (string)result["description"] ?? ""; } catch { desc = ""; }
+                    try { body = (string)result["body"] ?? ""; } catch { body = ""; }
+                    if (body.Length > ForgeSkills.MaxBodyChars) body = body.Substring(0, ForgeSkills.MaxBodyChars);
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = "Loaded skill " + nm + ": " + desc + "\n" + body });
+                }
+                return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "Unknown skills tool '" + TruncPlan(tool, 40) + "' — use list_skills or load_skill." });
+            }
+            catch (Exception ex)
+            {
+                McpBridge.ToolResult r = null;
+                try { r = new McpBridge.ToolResult { Ok = false, Text = "skills failed (" + CleanDetail(ex.Message, 300) + ") — check the session and retry that step." }; }
+                catch { r = new McpBridge.ToolResult { Ok = false, Text = "skills failed — retry that step." }; }
+                return Task.FromResult(r);
+            }
+        }
+
+        private const string PlanPresentTool = "present_plan";
+        private const string PlanStatusTool = "plan_status";
+
+        private static bool IsPlanTool(string name)
+        {
+            string t = (name ?? "").Trim();
+            return string.Equals(t, PlanPresentTool, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, PlanStatusTool, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static JObject PlanPresentSchema()
+        {
+            var props = new JObject
+            {
+                ["title"] = new JObject { ["type"] = "string", ["description"] = "Short plan title (1-200 chars) shown on the approval card." },
+                ["steps"] = new JObject { ["type"] = "array", ["description"] = "Ordered build steps (1-30 items, each 1-240 chars).", ["items"] = new JObject { ["type"] = "string" } },
+                ["risks"] = new JObject { ["type"] = "array", ["description"] = "Risks or open questions (up to 30 items, each up to 240 chars).", ["items"] = new JObject { ["type"] = "string" } }
+            };
+            return new JObject
+            {
+                ["name"] = PlanPresentTool,
+                ["description"] = "Present a build plan for approval; waits up to 10 minutes for approve/reject/revise, then continue or re-plan from the verdict.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = props, ["required"] = new JArray("title", "steps") }
+            };
+        }
+
+        private static JObject PlanStatusSchema()
+        {
+            return new JObject
+            {
+                ["name"] = PlanStatusTool,
+                ["description"] = "Show the pending or last plan status for this session (read-only, local).",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = new JObject() }
+            };
+        }
+
+        private static void AppendPlanPlanLines(List<string> lines, HashSet<string> names)
+        {
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(PlanPresentTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(PlanPresentTool + ": Present a build plan {title, steps[..], risks[..]} and wait for the approve/reject/revise verdict before building.");
+                if (names != null && !names.Contains(PlanPresentTool)) names.Add(PlanPresentTool);
+            }
+            catch { }
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(PlanStatusTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(PlanStatusTool + ": Show the pending or last plan status for this session.");
+                if (names != null && !names.Contains(PlanStatusTool)) names.Add(PlanStatusTool);
+            }
+            catch { }
+        }
+
+        private static void AppendPlanFns(JArray fns, HashSet<string> names)
+        {
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(PlanPresentTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = PlanPresentSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = PlanPresentTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(PlanPresentTool);
+                }
+            }
+            catch { }
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(PlanStatusTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = PlanStatusSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = PlanStatusTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(PlanStatusTool);
+                }
+            }
+            catch { }
+        }
+
+        public static bool ResolvePlan(string sid, string planId, string decision, string note)
+        {
+            try { return ForgePlans.ResolvePlan(sid, planId, decision, note); }
+            catch { return false; }
+        }
+
+        private static async Task<McpBridge.ToolResult> HandlePlanToolAsync(string tool, JObject args, string sid, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> cardSender, Func<bool> isCurrent)
+        {
+            try
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(tool))
+                    {
+                        bool added = false;
+                        lock (SeenTools) { if (!SeenTools.Contains(tool.Trim())) { if (SeenTools.Count < 200) { SeenTools.Add(tool.Trim()); added = true; } } }
+                        if (added) SaveSeenTools();
+                    }
+                }
+                catch { }
+                string s = sid;
+                try { if (string.IsNullOrWhiteSpace(s)) s = CurrentSidSnapshot(); } catch { }
+                string t = (tool ?? "").Trim();
+                if (string.Equals(t, PlanStatusTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject pending = null;
+                    JObject last = null;
+                    try { pending = ForgePlans.PendingPlan(s); } catch { pending = null; }
+                    try { last = ForgePlans.LastPlan(s); } catch { last = null; }
+                    if (pending != null)
+                    {
+                        try
+                        {
+                            Action<JObject> sender = cardSender;
+                            try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                            if (sender != null) sender(pending);
+                        }
+                        catch { }
+                        string pid = "";
+                        string ptitle = "";
+                        int nsteps = 0;
+                        int nrisks = 0;
+                        try { pid = (string)pending["id"] ?? ""; } catch { pid = ""; }
+                        try { ptitle = (string)pending["title"] ?? ""; } catch { ptitle = ""; }
+                        try { nsteps = (pending["steps"] as JArray) != null ? ((JArray)pending["steps"]).Count : 0; } catch { nsteps = 0; }
+                        try { nrisks = (pending["risks"] as JArray) != null ? ((JArray)pending["risks"]).Count : 0; } catch { nrisks = 0; }
+                        return new McpBridge.ToolResult { Ok = true, Text = "Pending plan '" + pid + "': " + ptitle + " (" + nsteps + " steps, " + nrisks + " risks) — waiting for approve/reject/revise in the panel." };
+                    }
+                    if (last != null)
+                    {
+                        string lid = "";
+                        string ltitle = "";
+                        string lstatus = "";
+                        string lnote = "";
+                        try { lid = (string)last["id"] ?? ""; } catch { lid = ""; }
+                        try { ltitle = (string)last["title"] ?? ""; } catch { ltitle = ""; }
+                        try { lstatus = (string)last["status"] ?? ""; } catch { lstatus = ""; }
+                        try { lnote = (string)last["note"] ?? ""; } catch { lnote = ""; }
+                        string tail = string.IsNullOrWhiteSpace(lnote) ? "" : " Note: " + lnote;
+                        return new McpBridge.ToolResult { Ok = true, Text = "Last plan '" + lid + "': " + ltitle + " — status " + lstatus + "." + tail };
+                    }
+                    return new McpBridge.ToolResult { Ok = true, Text = "No plan yet for this session — use present_plan to propose one." };
+                }
+                if (string.Equals(t, PlanPresentTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject a = args ?? new JObject();
+                    string title = "";
+                    try { title = (string)a["title"]; } catch { title = ""; }
+                    title = (title ?? "").Trim();
+                    if (title.Length == 0)
+                        return new McpBridge.ToolResult { Ok = false, Text = "present_plan needs 'title' (1-200 chars) — retry with a short plan title." };
+                    if (title.Length > 200)
+                        return new McpBridge.ToolResult { Ok = false, Text = "present_plan title is too long (" + title.Length + " chars, cap is 200) — shorten it, then retry." };
+                    JArray stepsArr = null;
+                    try { stepsArr = a["steps"] as JArray; } catch { stepsArr = null; }
+                    if (stepsArr == null)
+                        return new McpBridge.ToolResult { Ok = false, Text = "present_plan needs 'steps' as an array of 1-30 strings (each 1-240 chars) — retry with the planned steps." };
+                    if (stepsArr.Count == 0 || stepsArr.Count > 30)
+                        return new McpBridge.ToolResult { Ok = false, Text = "present_plan needs 1-30 steps (got " + stepsArr.Count + ") — adjust the list, then retry." };
+                    List<string> steps = new List<string>();
+                    for (int i = 0; i < stepsArr.Count; i++)
+                    {
+                        string item = null;
+                        try
+                        {
+                            JToken tok = stepsArr[i];
+                            if (tok != null && tok.Type == JTokenType.String) item = ((string)tok ?? "").Trim();
+                            else if (tok != null && tok.Type != JTokenType.Null && tok.Type != JTokenType.Undefined) item = tok.ToString().Trim();
+                        }
+                        catch { item = null; }
+                        if (string.IsNullOrEmpty(item))
+                            return new McpBridge.ToolResult { Ok = false, Text = "present_plan step #" + (i + 1) + " is empty — every step needs 1-240 chars." };
+                        if (item.Length > 240)
+                            return new McpBridge.ToolResult { Ok = false, Text = "present_plan step #" + (i + 1) + " is too long (" + item.Length + " chars, cap is 240) — shorten it, then retry." };
+                        steps.Add(item);
+                    }
+                    List<string> risks = new List<string>();
+                    JToken risksTok = null;
+                    try { risksTok = a["risks"]; } catch { risksTok = null; }
+                    if (risksTok != null && risksTok.Type != JTokenType.Null && risksTok.Type != JTokenType.Undefined)
+                    {
+                        JArray risksArr = risksTok as JArray;
+                        if (risksArr == null)
+                            return new McpBridge.ToolResult { Ok = false, Text = "present_plan 'risks' must be an array of up to 30 strings (each up to 240 chars) — fix it, then retry." };
+                        if (risksArr.Count > 30)
+                            return new McpBridge.ToolResult { Ok = false, Text = "present_plan has too many risks (" + risksArr.Count + ", cap is 30) — remove some, then retry." };
+                        for (int i = 0; i < risksArr.Count; i++)
+                        {
+                            string item = null;
+                            try
+                            {
+                                JToken tok = risksArr[i];
+                                if (tok != null && tok.Type == JTokenType.String) item = ((string)tok ?? "").Trim();
+                                else if (tok != null && tok.Type != JTokenType.Null && tok.Type != JTokenType.Undefined) item = tok.ToString().Trim();
+                            }
+                            catch { item = null; }
+                            if (string.IsNullOrEmpty(item))
+                                return new McpBridge.ToolResult { Ok = false, Text = "present_plan risk #" + (i + 1) + " is empty — every risk needs 1-240 chars." };
+                            if (item.Length > 240)
+                                return new McpBridge.ToolResult { Ok = false, Text = "present_plan risk #" + (i + 1) + " is too long (" + item.Length + " chars, cap is 240) — shorten it, then retry." };
+                            risks.Add(item);
+                        }
+                    }
+                    JObject payload = null;
+                    try { payload = ForgePlans.CreatePending(s, title, steps, risks); } catch (Exception ex) { return new McpBridge.ToolResult { Ok = false, Text = "present_plan failed (" + CleanDetail(ex.Message, 200) + ") — retry that step." }; }
+                    if (payload == null)
+                        return new McpBridge.ToolResult { Ok = false, Text = "present_plan failed — retry that step." };
+                    string pid2 = "";
+                    try { pid2 = (string)payload["id"] ?? ""; } catch { pid2 = ""; }
+                    try
+                    {
+                        Action<JObject> sender = cardSender;
+                        try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                        if (sender != null) sender(payload);
+                    }
+                    catch { }
+                    try { await emit("Builder", "plan " + pid2 + " ready — waiting for approval", "run", null); }
+                    catch { }
+                    Task<string> wait = null;
+                    try { wait = ForgePlans.DecisionTask(s, pid2); } catch { wait = null; }
+                    if (wait == null)
+                        return new McpBridge.ToolResult { Ok = false, Text = "Plan " + pid2 + " was superseded before a decision arrived — re-present the plan." };
+                    Task delay = null;
+                    try { delay = Task.Delay(TimeSpan.FromMinutes(10), ct); } catch { delay = Task.Delay(TimeSpan.FromMinutes(10)); }
+                    try
+                    {
+                        await Task.WhenAny(wait, delay);
+                        ct.ThrowIfCancellationRequested();
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        try { ForgePlans.CancelPending(s, pid2); } catch { }
+                        throw;
+                    }
+                    if (!wait.IsCompleted)
+                    {
+                        try { ForgePlans.SetTimeout(s, pid2); } catch { }
+                    }
+                    if (wait.IsCompleted)
+                    {
+                        string verdictText = "";
+                        try { verdictText = await wait; } catch (Exception ex) { return new McpBridge.ToolResult { Ok = false, Text = "present_plan failed (" + CleanDetail(ex.Message, 200) + ") — re-present the plan." }; }
+                        verdictText = verdictText ?? "";
+                        int cut = verdictText.IndexOf(':');
+                        string vdec = (cut >= 0 ? verdictText.Substring(0, cut) : verdictText).Trim().ToLowerInvariant();
+                        string vnote = (cut >= 0 ? verdictText.Substring(cut + 1) : "").Trim();
+                        if (vdec == "cancelled") throw new OperationCanceledException(ct);
+                        if (vdec == "approve")
+                            return new McpBridge.ToolResult { Ok = true, Text = "Plan approved. Proceed." };
+                        if (vdec == "reject" || vdec == "revise")
+                        {
+                            string shown = string.IsNullOrWhiteSpace(vnote) ? "no note given" : vnote;
+                            if (vdec == "reject")
+                                return new McpBridge.ToolResult { Ok = false, Text = "Plan rejected — " + shown + " — revise the approach and present a new plan." };
+                            return new McpBridge.ToolResult { Ok = false, Text = "Plan revised — " + shown + " — update the approach and present a new plan." };
+                        }
+                    }
+                    return new McpBridge.ToolResult { Ok = false, Text = "Plan timed out — no decision was received within 10 minutes. Re-present the plan when ready." };
+                }
+                return new McpBridge.ToolResult { Ok = false, Text = "Unknown plan tool '" + TruncPlan(tool, 40) + "' — use present_plan or plan_status." };
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                McpBridge.ToolResult r = null;
+                try { r = new McpBridge.ToolResult { Ok = false, Text = "plan failed (" + CleanDetail(ex.Message, 300) + ") — retry that step." }; }
+                catch { r = new McpBridge.ToolResult { Ok = false, Text = "plan failed — retry that step." }; }
+                return r;
+            }
+        }
+
+        private const string SearchToolsTool = "search_tools";
+        private const string DescribeToolsTool = "describe_tool";
+
+        private static bool IsDiscoveryTool(string name)
+        {
+            string t = (name ?? "").Trim();
+            return string.Equals(t, SearchToolsTool, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(t, DescribeToolsTool, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static JObject SearchToolsSchema()
+        {
+            var props = new JObject
+            {
+                ["query"] = new JObject { ["type"] = "string", ["description"] = "Free-text query matched against tool names and descriptions; empty returns the first tools sorted by name (max 200 chars)." },
+                ["limit"] = new JObject { ["type"] = "integer", ["description"] = "Max matches to return (1-100, default 30)." }
+            };
+            return new JObject
+            {
+                ["name"] = SearchToolsTool,
+                ["description"] = "Search the full tool catalog by name and description (read-only, local). Returns top matches with one-line descriptions; use describe_tool to fetch a full schema.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = props }
+            };
+        }
+
+        private static JObject DescribeToolSchema()
+        {
+            var props = new JObject
+            {
+                ["name"] = new JObject { ["type"] = "string", ["description"] = "Exact catalog tool name from search_tools." }
+            };
+            return new JObject
+            {
+                ["name"] = DescribeToolsTool,
+                ["description"] = "Describe one catalog tool by exact name (read-only, local); returns its full description, compact inputSchema JSON, server and policy.",
+                ["inputSchema"] = new JObject { ["type"] = "object", ["properties"] = props, ["required"] = new JArray("name") }
+            };
+        }
+
+        private static void AppendDiscoveryPlanLines(List<string> lines, HashSet<string> names)
+        {
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(SearchToolsTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(SearchToolsTool + ": Search the full tool catalog by {query, limit?}; returns top matches, then use describe_tool <name> for the full schema.");
+                if (names != null && !names.Contains(SearchToolsTool)) names.Add(SearchToolsTool);
+            }
+            catch { }
+            try
+            {
+                if (lines == null) return;
+                if (names != null && (names.Contains(DescribeToolsTool) || names.Count >= MaxCatalogTools)) return;
+                lines.Add(DescribeToolsTool + ": Describe one catalog tool by exact {name}; returns description + inputSchema + server + policy.");
+                if (names != null && !names.Contains(DescribeToolsTool)) names.Add(DescribeToolsTool);
+            }
+            catch { }
+        }
+
+        private static void AppendDiscoveryFns(JArray fns, HashSet<string> names)
+        {
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(SearchToolsTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = SearchToolsSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = SearchToolsTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(SearchToolsTool);
+                }
+            }
+            catch { }
+            try
+            {
+                if (fns == null || names == null) return;
+                if (!names.Contains(DescribeToolsTool) && names.Count < MaxCatalogTools)
+                {
+                    JObject schema = DescribeToolSchema();
+                    JToken schemaParams = null;
+                    try { schemaParams = schema["inputSchema"]; } catch { schemaParams = null; }
+                    fns.Add(new JObject
+                    {
+                        ["type"] = "function",
+                        ["function"] = new JObject
+                        {
+                            ["name"] = DescribeToolsTool,
+                            ["description"] = (string)schema["description"],
+                            ["parameters"] = schemaParams ?? new JObject { ["type"] = "object" }
+                        }
+                    });
+                    names.Add(DescribeToolsTool);
+                }
+            }
+            catch { }
+        }
+
+        private static string DiscoveryPolicy(string tool)
+        {
+            try
+            {
+                string a = ApprovalFor(tool);
+                if (string.Equals(a, "allow", StringComparison.OrdinalIgnoreCase)) return "allow";
+                if (string.Equals(a, "deny", StringComparison.OrdinalIgnoreCase)) return "deny";
+            }
+            catch { }
+            return "ask";
+        }
+
+        private static void AddDiscoveryEntry(Dictionary<string, JObject> map, string name, string desc, JToken schema, string server)
+        {
+            try
+            {
+                if (map == null) return;
+                string n = (name ?? "").Trim();
+                if (n.Length == 0) return;
+                if (string.Equals(n, SearchToolsTool, StringComparison.OrdinalIgnoreCase)) return;
+                if (string.Equals(n, DescribeToolsTool, StringComparison.OrdinalIgnoreCase)) return;
+                if (map.ContainsKey(n)) return;
+                string d = "";
+                try { d = (desc ?? "").Trim(); } catch { d = ""; }
+                JToken sch = null;
+                try { sch = schema != null ? schema.DeepClone() : new JObject { ["type"] = "object" }; }
+                catch { sch = new JObject { ["type"] = "object" }; }
+                string srv = "";
+                try { srv = (server ?? "").Trim(); } catch { srv = ""; }
+                string pol = "ask";
+                try { pol = DiscoveryPolicy(n); } catch { pol = "ask"; }
+                map[n] = new JObject { ["name"] = n, ["description"] = d, ["inputSchema"] = sch, ["server"] = srv, ["policy"] = pol };
+            }
+            catch { }
+        }
+
+        private static JArray SnapshotMcpTools()
+        {
+            try
+            {
+                var task = Task.Run(async () => await McpBridge.ListAllToolsAsync().ConfigureAwait(false));
+                try
+                {
+                    if (task.Wait(15000))
+                    {
+                        JArray arr = null;
+                        try { arr = task.Result; } catch { arr = null; }
+                        if (arr != null) return arr;
+                    }
+                }
+                catch { }
+            }
+            catch { }
+            return new JArray();
+        }
+
+        private static List<JObject> BuildDiscoveryCatalog()
+        {
+            var map = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                try
+                {
+                    JObject s = SpawnAgentSchema(AgentRoleNames());
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = TodosListSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = TodosWriteSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = SkillsListSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = SkillsLoadSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = PlanPresentSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = PlanStatusSchema();
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = ResourceToolSchema(ResourceToolList, false);
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = ResourceToolSchema(ResourceToolTemplates, false);
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = ResourceToolSchema(ResourceToolRead, true);
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = PromptToolSchema(PromptToolList, false);
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                try
+                {
+                    JObject s = PromptToolSchema(PromptToolGet, true);
+                    AddDiscoveryEntry(map, (string)s["name"], (string)s["description"], s["inputSchema"], "");
+                }
+                catch { }
+                JArray mcp = SnapshotMcpTools();
+                if (mcp != null)
+                {
+                    foreach (var t in mcp)
+                    {
+                        try
+                        {
+                            JObject o = t as JObject;
+                            if (o == null) continue;
+                            string n = (string)o["name"];
+                            if (string.IsNullOrWhiteSpace(n)) continue;
+                            n = n.Trim();
+                            string d = "";
+                            try { d = (string)o["description"] ?? ""; } catch { d = ""; }
+                            JToken sch = null;
+                            try { sch = o["inputSchema"]; } catch { sch = null; }
+                            string srv = "";
+                            try { srv = McpBridge.ServerForTool(n) ?? ""; } catch { srv = ""; }
+                            AddDiscoveryEntry(map, n, d, sch, srv);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            var list = new List<JObject>();
+            try
+            {
+                foreach (var kv in map) list.Add(kv.Value);
+            }
+            catch { }
+            return list;
+        }
+
+        private static int DiscoveryScore(string nameLower, string descLower, string q)
+        {
+            try
+            {
+                if (string.Equals(nameLower, q, StringComparison.Ordinal)) return 0;
+                if (nameLower.StartsWith(q, StringComparison.Ordinal)) return 1;
+                string[] parts = nameLower.Split(new char[] { '_', '-', ' ', '.', '/', ':' });
+                foreach (var p in parts)
+                {
+                    if (p.Length > 0 && p.StartsWith(q, StringComparison.Ordinal)) return 2;
+                }
+                if (nameLower.IndexOf(q, StringComparison.Ordinal) >= 0) return 3;
+                if (descLower.IndexOf(q, StringComparison.Ordinal) >= 0) return 4;
+            }
+            catch { }
+            return -1;
+        }
+
+        public static JArray ToolCatalog(string query, int limit = 30)
+        {
+            try
+            {
+                int lim = limit;
+                if (lim < 1) lim = 1;
+                if (lim > 100) lim = 100;
+                var all = BuildDiscoveryCatalog();
+                string q = (query ?? "").Trim().ToLowerInvariant();
+                var out_ = new JArray();
+                if (q.Length == 0)
+                {
+                    all.Sort((a, b) =>
+                    {
+                        string an = "";
+                        string bn = "";
+                        try { an = (string)a["name"] ?? ""; } catch { an = ""; }
+                        try { bn = (string)b["name"] ?? ""; } catch { bn = ""; }
+                        return string.Compare(an, bn, StringComparison.OrdinalIgnoreCase);
+                    });
+                    int n = 0;
+                    foreach (var e in all)
+                    {
+                        if (n >= lim) break;
+                        out_.Add(e);
+                        n++;
+                    }
+                    return out_;
+                }
+                var scored = new List<KeyValuePair<JObject, int>>();
+                foreach (var e in all)
+                {
+                    try
+                    {
+                        string n = "";
+                        string d = "";
+                        try { n = ((string)e["name"] ?? "").ToLowerInvariant(); } catch { n = ""; }
+                        try { d = ((string)e["description"] ?? "").ToLowerInvariant(); } catch { d = ""; }
+                        if (n.Length == 0) continue;
+                        int s = DiscoveryScore(n, d, q);
+                        if (s < 0) continue;
+                        scored.Add(new KeyValuePair<JObject, int>(e, s));
+                    }
+                    catch { }
+                }
+                scored.Sort((a, b) =>
+                {
+                    int c = a.Value.CompareTo(b.Value);
+                    if (c != 0) return c;
+                    string an = "";
+                    string bn = "";
+                    try { an = (string)a.Key["name"] ?? ""; } catch { an = ""; }
+                    try { bn = (string)b.Key["name"] ?? ""; } catch { bn = ""; }
+                    return string.Compare(an, bn, StringComparison.OrdinalIgnoreCase);
+                });
+                int m = 0;
+                foreach (var kv in scored)
+                {
+                    if (m >= lim) break;
+                    out_.Add(kv.Key);
+                    m++;
+                }
+                return out_;
+            }
+            catch { return new JArray(); }
+        }
+
+        public static JObject DescribeTool(string name)
+        {
+            try
+            {
+                string n = (name ?? "").Trim();
+                if (n.Length == 0 || n.Length > 256) return null;
+                var all = BuildDiscoveryCatalog();
+                foreach (var e in all)
+                {
+                    try
+                    {
+                        string en = (string)e["name"];
+                        if (string.Equals(en, n, StringComparison.OrdinalIgnoreCase)) return e;
+                    }
+                    catch { }
+                }
+                return null;
+            }
+            catch { return null; }
+        }
+
+        private static Task<McpBridge.ToolResult> HandleDiscoveryToolAsync(string tool, JObject args)
+        {
+            try
+            {
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(tool))
+                    {
+                        bool added = false;
+                        lock (SeenTools) { if (!SeenTools.Contains(tool.Trim())) { if (SeenTools.Count < 200) { SeenTools.Add(tool.Trim()); added = true; } } }
+                        if (added) SaveSeenTools();
+                    }
+                }
+                catch { }
+                string t = (tool ?? "").Trim();
+                if (string.Equals(t, SearchToolsTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject a = args ?? new JObject();
+                    string q = "";
+                    try { q = (string)a["query"] ?? ""; } catch { q = ""; }
+                    if (q == null) q = "";
+                    q = q.Trim();
+                    if (q.Length > 200) q = q.Substring(0, 200);
+                    int lim = 30;
+                    try
+                    {
+                        JToken lt = a["limit"];
+                        if (lt != null && lt.Type != JTokenType.Null && lt.Type != JTokenType.Undefined)
+                        {
+                            if (lt.Type == JTokenType.Integer) lim = (int)lt;
+                            else if (lt.Type == JTokenType.String)
+                            {
+                                int p = 0;
+                                try { if (int.TryParse((string)lt, out p)) lim = p; } catch { }
+                            }
+                        }
+                    }
+                    catch { lim = 30; }
+                    if (lim < 1) lim = 1;
+                    if (lim > 100) lim = 100;
+                    JArray hits = null;
+                    try { hits = ToolCatalog(q, lim); } catch { hits = new JArray(); }
+                    if (hits == null) hits = new JArray();
+                    var rows = new List<string>();
+                    foreach (var h in hits)
+                    {
+                        try
+                        {
+                            JObject o = h as JObject;
+                            if (o == null) continue;
+                            string hn = (string)o["name"] ?? "";
+                            string hd = (string)o["description"] ?? "";
+                            string hs = (string)o["server"] ?? "";
+                            string hp = (string)o["policy"] ?? "ask";
+                            if (string.IsNullOrWhiteSpace(hn)) continue;
+                            hn = hn.Trim();
+                            hd = (hd ?? "").Split('\n')[0].Trim();
+                            if (hd.Length > 160) hd = hd.Substring(0, 160);
+                            string row = "- " + hn + " — " + hd;
+                            if (!string.IsNullOrWhiteSpace(hs)) row += " [server: " + hs.Trim() + "]";
+                            row += " [policy: " + hp.Trim() + "]";
+                            rows.Add(row);
+                        }
+                        catch { }
+                    }
+                    string head = hits.Count + " tool" + (hits.Count == 1 ? "" : "s") + (string.IsNullOrWhiteSpace(q) ? "" : " for '" + q + "'") + ":";
+                    string body = rows.Count > 0 ? "\n" + string.Join("\n", rows.ToArray()) : " none";
+                    string text = head + body + "\nUse describe_tool <name> for the full schema.";
+                    if (text.Length > 4000) text = text.Substring(0, 4000) + "…(truncated)";
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = text });
+                }
+                if (string.Equals(t, DescribeToolsTool, StringComparison.OrdinalIgnoreCase))
+                {
+                    JObject a2 = args ?? new JObject();
+                    string nm = "";
+                    try { nm = (string)a2["name"] ?? ""; } catch { nm = ""; }
+                    nm = (nm ?? "").Trim();
+                    if (nm.Length > 256) nm = nm.Substring(0, 256);
+                    if (nm.Length == 0)
+                        return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "describe_tool needs 'name' — use search_tools <query> to discover tools." });
+                    JObject hit = null;
+                    try { hit = DescribeTool(nm); } catch { hit = null; }
+                    if (hit == null)
+                        return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "Unknown tool '" + TruncPlan(nm, 40) + "' — use search_tools <query> to discover tools." });
+                    string dn = nm;
+                    string dd = "";
+                    string ds = "";
+                    string dp = "ask";
+                    JToken dsch = null;
+                    try { dn = (string)hit["name"] ?? nm; } catch { dn = nm; }
+                    try { dd = (string)hit["description"] ?? ""; } catch { dd = ""; }
+                    try { ds = (string)hit["server"] ?? ""; } catch { ds = ""; }
+                    try { dp = (string)hit["policy"] ?? "ask"; } catch { dp = "ask"; }
+                    try { dsch = hit["inputSchema"]; } catch { dsch = null; }
+                    string schJson = "{}";
+                    try { schJson = dsch != null ? dsch.ToString(Newtonsoft.Json.Formatting.None) : "{}"; }
+                    catch { schJson = "{}"; }
+                    if (schJson.Length > 4000) schJson = schJson.Substring(0, 4000) + "…(truncated)";
+                    string text2 = dn + ": " + dd + "\nserver: " + (string.IsNullOrWhiteSpace(ds) ? "(built-in)" : ds.Trim()) + "\npolicy: " + dp.Trim() + "\ninputSchema: " + schJson;
+                    if (text2.Length > 8000) text2 = text2.Substring(0, 8000) + "…(truncated)";
+                    return Task.FromResult(new McpBridge.ToolResult { Ok = true, Text = text2 });
+                }
+                return Task.FromResult(new McpBridge.ToolResult { Ok = false, Text = "Unknown discovery tool '" + TruncPlan(t, 40) + "' — use search_tools or describe_tool." });
+            }
+            catch (Exception ex)
+            {
+                McpBridge.ToolResult r = null;
+                try { r = new McpBridge.ToolResult { Ok = false, Text = "tool discovery failed (" + CleanDetail(ex.Message, 300) + ") — retry with a narrower query." }; }
+                catch { r = new McpBridge.ToolResult { Ok = false, Text = "tool discovery failed — retry." }; }
+                return Task.FromResult(r);
+            }
+        }
+
         private static void EmitAgentStatus(Action<JObject> cardSender, string parentSid, string childSid, string role, string name, string status, string summary)
         {
             try
@@ -3289,8 +4684,14 @@ namespace Forge.SolidWorks
             string basePrompt = !string.IsNullOrWhiteSpace(role.SystemPrompt) ? role.SystemPrompt : AgentSystemPrompt;
             string cadCtx = null;
             try { cadCtx = CadContextSummary(topSid); } catch { cadCtx = null; }
+            string rulesCtx = null;
+            try { rulesCtx = ContextSection(); } catch { rulesCtx = null; }
+            string skillsCtx = null;
+            try { skillsCtx = ForgeSkills.LoadedSection(topSid); } catch { skillsCtx = null; }
             string childSys = basePrompt + "\n\nYou are a '" + role.Name + "' subagent. Complete only the task below and reply with the result. Subagent task: " + task
-                + (string.IsNullOrWhiteSpace(cadCtx) ? "" : "\n\nCAD context for this session: " + cadCtx);
+                + (string.IsNullOrWhiteSpace(cadCtx) ? "" : "\n\nCAD context for this session: " + cadCtx)
+                + (string.IsNullOrWhiteSpace(rulesCtx) ? "" : "\n\n" + rulesCtx)
+                + (string.IsNullOrWhiteSpace(skillsCtx) ? "" : "\n\n" + skillsCtx);
             string taggedTask = "[subagent role='" + role.Name + "'] " + task;
             lock (childSession.Msgs)
             {

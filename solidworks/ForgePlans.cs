@@ -1,0 +1,415 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
+
+namespace Forge.SolidWorks
+{
+    public static class ForgePlans
+    {
+        private class PlanRecord
+        {
+            public string Sid = "";
+            public string Id = "";
+            public string Title = "";
+            public List<string> Steps = new List<string>();
+            public List<string> Risks = new List<string>();
+            public string Status = "pending";
+            public string Note = "";
+            public TaskCompletionSource<string> Gate;
+        }
+
+        private static readonly object Sync = new object();
+        private static readonly Dictionary<string, PlanRecord> Pending = new Dictionary<string, PlanRecord>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, PlanRecord> Last = new Dictionary<string, PlanRecord>(StringComparer.Ordinal);
+
+        public static string SafeSid(string sid)
+        {
+            try
+            {
+                string s = (sid ?? "").Trim();
+                if (s.Length == 0) return "default";
+                try { s = Path.GetFileName(s); } catch { }
+                foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
+                s = s.Trim();
+                if (s.Length == 0 || s == "." || s == "..") return "default";
+                if (s.Length > 128) s = s.Substring(0, 128);
+                s = s.Trim();
+                if (s.Length == 0 || s == "." || s == "..") return "default";
+                return s;
+            }
+            catch { return "default"; }
+        }
+
+        private static string AgentDir()
+        {
+            string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge", "agent");
+            try { Directory.CreateDirectory(d); } catch { }
+            return d;
+        }
+
+        private static string PlanPath(string sid)
+        {
+            try { return Path.Combine(AgentDir(), SafeSid(sid) + ".plan.json"); }
+            catch { return null; }
+        }
+
+        private static string Base36(long v)
+        {
+            const string digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+            if (v <= 0) return "0";
+            string r = "";
+            while (v > 0) { r = digits[(int)(v % 36)] + r; v = v / 36; }
+            return r;
+        }
+
+        private static string NewId()
+        {
+            string b = "";
+            try { b = Base36(DateTime.UtcNow.Ticks); } catch { b = "0"; }
+            string r = "";
+            try { r = Guid.NewGuid().ToString("N").Substring(0, 4); } catch { r = "0000"; }
+            return "p" + b + r;
+        }
+
+        private static JObject Snapshot(PlanRecord r)
+        {
+            JArray steps = new JArray();
+            try { if (r.Steps != null) foreach (string s in r.Steps) steps.Add(s ?? ""); } catch { }
+            JArray risks = new JArray();
+            try { if (r.Risks != null) foreach (string s in r.Risks) risks.Add(s ?? ""); } catch { }
+            return new JObject
+            {
+                ["type"] = "plan",
+                ["sid"] = r.Sid ?? "",
+                ["id"] = r.Id ?? "",
+                ["title"] = r.Title ?? "",
+                ["steps"] = steps,
+                ["risks"] = risks,
+                ["status"] = r.Status ?? "pending",
+                ["note"] = r.Note ?? ""
+            };
+        }
+
+        private static void SaveLast(string key, JObject payload)
+        {
+            try
+            {
+                string p = PlanPath(key);
+                if (p == null || payload == null) return;
+                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, payload.ToString(Newtonsoft.Json.Formatting.None));
+                    if (File.Exists(p)) File.Replace(tmp, p, null);
+                    else File.Move(tmp, p);
+                }
+                catch
+                {
+                    try { File.Delete(tmp); } catch { }
+                    throw;
+                }
+            }
+            catch { }
+        }
+
+        private static JObject LoadLastFile(string key)
+        {
+            try
+            {
+                string p = PlanPath(key);
+                if (p == null || !File.Exists(p)) return null;
+                JObject o = JObject.Parse(File.ReadAllText(p));
+                if (o == null) return null;
+                return o;
+            }
+            catch { return null; }
+        }
+
+        private static void Emit(JObject payload)
+        {
+            try
+            {
+                Action<JObject> sender = McpBuild.CardSender;
+                if (sender == null) return;
+                try { sender(payload); } catch { }
+            }
+            catch { }
+        }
+
+        public static JObject CreatePending(string sid, string title, List<string> steps, List<string> risks)
+        {
+            string key = SafeSid(sid);
+            TaskCompletionSource<string> orphan = null;
+            PlanRecord rec = new PlanRecord();
+            rec.Sid = key;
+            rec.Id = NewId();
+            rec.Title = (title ?? "").Trim();
+            if (rec.Title.Length > 200) rec.Title = rec.Title.Substring(0, 200);
+            rec.Steps = new List<string>();
+            try
+            {
+                if (steps != null)
+                    foreach (string s in steps)
+                    {
+                        if (rec.Steps.Count >= 30) break;
+                        string t = (s ?? "").Trim();
+                        if (t.Length == 0) continue;
+                        if (t.Length > 240) t = t.Substring(0, 240);
+                        rec.Steps.Add(t);
+                    }
+            }
+            catch { }
+            rec.Risks = new List<string>();
+            try
+            {
+                if (risks != null)
+                    foreach (string s in risks)
+                    {
+                        if (rec.Risks.Count >= 30) break;
+                        string t = (s ?? "").Trim();
+                        if (t.Length == 0) continue;
+                        if (t.Length > 240) t = t.Substring(0, 240);
+                        rec.Risks.Add(t);
+                    }
+            }
+            catch { }
+            rec.Status = "pending";
+            rec.Note = "";
+            rec.Gate = new TaskCompletionSource<string>();
+            JObject payload;
+            lock (Sync)
+            {
+                PlanRecord old = null;
+                try { Pending.TryGetValue(key, out old); } catch { old = null; }
+                if (old != null)
+                {
+                    try { orphan = old.Gate; } catch { orphan = null; }
+                }
+                try { Pending[key] = rec; } catch { }
+                payload = Snapshot(rec);
+            }
+            if (orphan != null)
+            {
+                try { orphan.TrySetResult("revise:superseded by a newer plan"); } catch { }
+            }
+            return payload;
+        }
+
+        public static Task<string> DecisionTask(string sid, string id)
+        {
+            try
+            {
+                string key = SafeSid(sid);
+                string want = (id ?? "").Trim();
+                lock (Sync)
+                {
+                    PlanRecord rec = null;
+                    try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
+                    if (rec == null) return null;
+                    if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return null;
+                    return rec.Gate.Task;
+                }
+            }
+            catch { return null; }
+        }
+
+        public static bool SetTimeout(string sid, string id)
+        {
+            string key = SafeSid(sid);
+            string want = (id ?? "").Trim();
+            PlanRecord done = null;
+            JObject payload = null;
+            TaskCompletionSource<string> gate = null;
+            lock (Sync)
+            {
+                PlanRecord rec = null;
+                try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
+                if (rec == null) return false;
+                if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return false;
+                rec.Status = "timeout";
+                try { Last[key] = rec; } catch { }
+                try { Pending.Remove(key); } catch { }
+                try { gate = rec.Gate; } catch { gate = null; }
+                done = rec;
+                try { payload = Snapshot(rec); } catch { payload = null; }
+            }
+            try { SaveLast(key, payload); } catch { }
+            if (gate != null)
+            {
+                try { gate.TrySetResult("timeout:"); } catch { }
+            }
+            if (payload != null)
+            {
+                try { Emit(payload); } catch { }
+            }
+            return done != null;
+        }
+
+        public static bool CancelPending(string sid, string id)
+        {
+            string key = SafeSid(sid);
+            string want = (id ?? "").Trim();
+            if (want.Length == 0) return false;
+            PlanRecord done = null;
+            JObject payload = null;
+            TaskCompletionSource<string> gate = null;
+            lock (Sync)
+            {
+                PlanRecord rec = null;
+                try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
+                if (rec == null) return false;
+                if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return false;
+                rec.Status = "cancelled";
+                try { Last[key] = rec; } catch { }
+                try { Pending.Remove(key); } catch { }
+                try { gate = rec.Gate; } catch { gate = null; }
+                done = rec;
+                try { payload = Snapshot(rec); } catch { payload = null; }
+            }
+            try { SaveLast(key, payload); } catch { }
+            if (gate != null)
+            {
+                try { gate.TrySetResult("cancelled:"); } catch { }
+            }
+            if (payload != null)
+            {
+                try { Emit(payload); } catch { }
+            }
+            return done != null;
+        }
+
+        public static bool ResolvePlan(string sid, string planId, string decision, string note)
+        {
+            try
+            {
+                string d = (decision ?? "").Trim().ToLowerInvariant();
+                if (d != "approve" && d != "reject" && d != "revise") return false;
+                string n = (note ?? "").Trim();
+                if (n.Length > 500) n = n.Substring(0, 500);
+                string key = SafeSid(sid);
+                string want = (planId ?? "").Trim();
+                if (want.Length == 0) return false;
+                PlanRecord done = null;
+                JObject payload = null;
+                TaskCompletionSource<string> gate = null;
+                lock (Sync)
+                {
+                    PlanRecord rec = null;
+                    try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
+                    if (rec == null) return false;
+                    if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return false;
+                    rec.Status = d == "approve" ? "approved" : (d == "reject" ? "rejected" : "revised");
+                    rec.Note = n;
+                    try { Last[key] = rec; } catch { }
+                    try { Pending.Remove(key); } catch { }
+                    try { gate = rec.Gate; } catch { gate = null; }
+                    done = rec;
+                    try { payload = Snapshot(rec); } catch { payload = null; }
+                }
+                try { SaveLast(key, payload); } catch { }
+                if (gate != null)
+                {
+                    try { gate.TrySetResult(d + ":" + n); } catch { }
+                }
+                if (payload != null)
+                {
+                    try { Emit(payload); } catch { }
+                }
+                return done != null;
+            }
+            catch { return false; }
+        }
+
+        public static JObject PendingPlan(string sid)
+        {
+            try
+            {
+                string key = SafeSid(sid);
+                lock (Sync)
+                {
+                    PlanRecord rec = null;
+                    try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
+                    if (rec == null) return null;
+                    try { return Snapshot(rec); } catch { return null; }
+                }
+            }
+            catch { return null; }
+        }
+
+        public static JObject LastPlan(string sid)
+        {
+            try
+            {
+                string key = SafeSid(sid);
+                lock (Sync)
+                {
+                    PlanRecord rec = null;
+                    try { Last.TryGetValue(key, out rec); } catch { rec = null; }
+                    if (rec != null)
+                    {
+                        try { return Snapshot(rec); } catch { return null; }
+                    }
+                }
+                JObject file = LoadLastFile(key);
+                if (file == null) return null;
+                try
+                {
+                    PlanRecord cached = new PlanRecord();
+                    cached.Sid = key;
+                    try { cached.Id = (string)file["id"] ?? ""; } catch { cached.Id = ""; }
+                    try { cached.Title = (string)file["title"] ?? ""; } catch { cached.Title = ""; }
+                    try
+                    {
+                        JArray arr = file["steps"] as JArray;
+                        if (arr != null) foreach (JToken t in arr) { if (cached.Steps.Count < 30) cached.Steps.Add((string)t ?? ""); }
+                    }
+                    catch { }
+                    try
+                    {
+                        JArray arr = file["risks"] as JArray;
+                        if (arr != null) foreach (JToken t in arr) { if (cached.Risks.Count < 30) cached.Risks.Add((string)t ?? ""); }
+                    }
+                    catch { }
+                    try { cached.Status = (string)file["status"] ?? ""; } catch { cached.Status = ""; }
+                     if (cached.Status != "approved" && cached.Status != "rejected" && cached.Status != "revised" && cached.Status != "timeout" && cached.Status != "cancelled") cached.Status = "timeout";
+                    try { cached.Note = (string)file["note"] ?? ""; } catch { cached.Note = ""; }
+                    cached.Gate = null;
+                    lock (Sync)
+                    {
+                        try { if (!Last.ContainsKey(key)) Last[key] = cached; } catch { }
+                    }
+                }
+                catch { }
+                return file;
+            }
+            catch { return null; }
+        }
+
+        public static JObject Payload(string sid, string id)
+        {
+            try
+            {
+                string key = SafeSid(sid);
+                string want = (id ?? "").Trim();
+                if (want.Length == 0) return null;
+                JObject pending = PendingPlan(key);
+                try { if (pending != null && string.Equals((string)pending["id"], want, StringComparison.Ordinal)) return pending; } catch { }
+                lock (Sync)
+                {
+                    PlanRecord rec = null;
+                    try { Last.TryGetValue(key, out rec); } catch { rec = null; }
+                    if (rec != null && string.Equals(rec.Id, want, StringComparison.Ordinal))
+                    {
+                        try { return Snapshot(rec); } catch { return null; }
+                    }
+                }
+                JObject file = LoadLastFile(key);
+                try { if (file != null && string.Equals((string)file["id"], want, StringComparison.Ordinal)) return file; } catch { }
+                return null;
+            }
+            catch { return null; }
+        }
+    }
+}

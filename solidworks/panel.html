@@ -135,6 +135,20 @@
   .card.review { background:var(--amber-soft); border-color:rgba(245,193,105,.30); }
   .card.review .tag { background:var(--amber-soft); color:var(--amber); border-color:rgba(245,193,105,.30); }
   .card.bifrost { background:var(--sky-soft); border-color:rgba(122,165,255,.30); }
+  .todocard .todorows { display:flex; flex-direction:column; gap:2px; margin-top:6px; }
+  .todocard .todorow { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; font-size:13px; color:var(--ink); }
+  .todocard .todorow:hover { background:rgba(255,255,255,.04); }
+  .todocard .todorow[data-active="1"] { background:var(--accent-soft); box-shadow:inset 2px 0 0 var(--accent); }
+  .todocard .todorow input[type="checkbox"] { accent-color:var(--accent); width:15px; height:15px; flex:none; cursor:pointer; }
+  .todocard .todorow .todotext { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .todocard .todorow[data-done="1"] .todotext { color:var(--faint); text-decoration:line-through; }
+  .todocard .todorow[data-active="1"] .todotext { color:var(--ink); font-weight:600; }
+  .skillcard .sbody { margin-top:8px; border-top:1px solid var(--line); padding-top:8px; }
+  .skillcard .sbody pre { margin:0; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:8px 10px; font-family:ui-monospace,"Cascadia Code",Consolas,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; max-height:260px; overflow-y:auto; color:var(--ink); }
+  .skillcard .shead { display:flex; align-items:center; gap:8px; padding:9px 12px; cursor:pointer; user-select:none; }
+  .skillcard .shead:hover { background:rgba(255,255,255,.02); }
+  .skillcard .sloadtag { font-size:10.5px; padding:2px 8px; border-radius:20px; background:var(--mint-soft); color:var(--mint); border:1px solid rgba(126,211,160,.30); white-space:nowrap; }
+  .skillcard.collapsed .sbody { display:none; }
 
   /* FDL 4.4 ConfirmGate — the trust component (ember left border) */
   .gate { border-left:2px solid var(--accent); }
@@ -231,6 +245,20 @@
   #send[data-stop="1"] { background:var(--red); color:#0B0D12; border-color:var(--red); }
   .hint { margin:7px 2px 0; font-size:11px; color:var(--faint); }
   .hint kbd { background:var(--raised); border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px; }
+  .kbd { background:var(--raised); border:1px solid var(--line); border-radius:5px; padding:0 5px; font-size:10.5px; font-family:ui-monospace,"Cascadia Code",Consolas,monospace; white-space:nowrap; }
+  #shortcuthelp { position:fixed; inset:0; z-index:90; background:rgba(0,0,0,.5); display:flex; align-items:flex-start; justify-content:center; padding:12vh 12px 12px; }
+  #shortcuthelp .scard { width:420px; max-width:94vw; max-height:min(70vh, calc(100vh - 120px)); overflow:hidden; }
+  #shortcuthelp .ssearch { margin:0 12px; background:var(--bg); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font:inherit; font-size:12.5px; color:var(--ink); outline:none; }
+  #shortcuthelp .ssearch:focus { border-color:var(--accent); }
+  #shortcuthelp .slist { overflow-y:auto; max-height:320px; padding:8px 4px 12px; display:flex; flex-direction:column; }
+  #shortcuthelp .mrow { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px; cursor:default; font-size:13px; color:var(--ink); }
+  #shortcuthelp .mrow:hover { background:rgba(255,255,255,.05); }
+  #shortcuthelp .sgroup { font-size:10.5px; color:var(--faint); padding:8px 10px 3px; text-transform:uppercase; letter-spacing:.7px; }
+  #shortcuthelp .mname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #shortcuthelp .mname small { display:block; color:var(--faint); font-size:10.5px; }
+  #shortcuthelp .skeys { display:flex; gap:4px; flex:none; }
+  #shortcuthelp .sx { background:none; border:1px solid var(--line); border-radius:7px; color:var(--soft); font:inherit; font-size:12px; padding:2px 8px; cursor:pointer; }
+  #shortcuthelp .sx:hover { border-color:var(--accent); color:var(--ink); }
   @media (max-width:340px) {
     .askrow, .tools { gap:4px; }
     .ask textarea { padding:10px 12px 4px; }
@@ -415,6 +443,27 @@
     border-radius:5px; color:var(--faint); font-size:9.5px; padding:0 4px; margin-left:5px; }
   .settings .murl { display:inline-block; vertical-align:middle; font-size:10px; color:var(--faint);
     max-width:150px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  /* command palette: centered modal reusing the menpop row pattern */
+  #cmdpalette { position:fixed; top:12vh; left:50%; transform:translateX(-50%); z-index:80;
+    width:420px; max-width:94vw; max-height:min(70vh, calc(100vh - 120px));
+    background:var(--raised); border:1px solid var(--line); border-radius:12px;
+    flex-direction:column; overflow:hidden; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  #cmdpalette .mlist { overflow-y:auto; max-height:300px; padding:4px;
+    display:flex; flex-direction:column; }
+  #cmdpalette .mrow { display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:8px;
+    cursor:pointer; font-size:13px; color:var(--ink); }
+  #cmdpalette .mrow:hover, #cmdpalette .mrow.kb { background:rgba(255,255,255,.05); }
+  #cmdpalette .mrow.kb { outline:1px solid var(--accent); }
+  #cmdpalette .mrow .mname { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cmdpalette .mrow .mcmd { font-family:ui-monospace,"Cascadia Code",Consolas,monospace; color:var(--accent-ink); }
+  #cmdpalette .mrow .mdesc { color:var(--faint); font-size:10.5px; display:block;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #cmdpalette .mrow .mtag { font-size:10px; color:var(--accent); flex:none; }
+  #cmdpalette .mfoot { padding:6px 10px; border-top:1px solid var(--line); font-size:11px; color:var(--faint); }
+  #cmpinput { margin:8px 8px 0; background:var(--bg); border:1px solid var(--line); border-radius:9px;
+    padding:8px 10px; font:inherit; font-size:12.5px; color:var(--ink); outline:none; }
+  #cmpinput:focus { border-color:var(--accent); }
+  #cmdpalette .cempty { font-size:11px; color:var(--faint); padding:12px; text-align:center; }
   .toggle { position:relative; width:38px; height:22px; flex:none; cursor:pointer; }
   .toggle input { opacity:0; width:0; height:0; }
   .toggle .tk { position:absolute; inset:0; background:var(--raised); border:1px solid var(--line); border-radius:999px; transition:background .18s; }
@@ -632,6 +681,35 @@
   .agentcard .atrace.err { color:var(--red); }
   .agentcard .aempty { font-size:11.5px; color:var(--faint); padding:6px 2px; }
   .agentcard .asummary { font-size:12.5px; color:var(--ink); white-space:pre-wrap; word-break:break-word; overflow-wrap:anywhere; }
+  .plancard { border:1px solid var(--line); border-radius:12px; background:var(--surface); display:flex; flex-direction:column; overflow:hidden; }
+  .plancard .phead { display:flex; align-items:center; gap:8px; padding:9px 12px; cursor:pointer; user-select:none; }
+  .plancard .phead:hover { background:rgba(255,255,255,.02); }
+  .plancard .pname { font-weight:600; font-size:12.5px; flex:none; }
+  .plancard .ptitle { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12.5px; color:var(--soft); }
+  .plancard .pstatus { font-size:10.5px; padding:2px 8px; border-radius:20px; white-space:nowrap; border:1px solid var(--line); color:var(--soft); }
+  .plancard .pstatus[data-st="pending"] { background:var(--amber-soft); color:var(--amber); border-color:rgba(245,193,105,.35); }
+  .plancard .pstatus[data-st="approved"] { background:var(--mint-soft); color:var(--mint); border-color:rgba(126,210,160,.30); }
+  .plancard .pstatus[data-st="rejected"] { background:var(--red-soft); color:var(--red); border-color:rgba(242,125,114,.30); }
+  .plancard .pstatus[data-st="revised"] { background:var(--sky-soft); color:var(--sky); border-color:rgba(122,165,255,.30); }
+  .plancard .pstatus[data-st="timeout"] { background:var(--amber-soft); color:var(--amber); border-color:rgba(245,193,105,.35); }
+  .plancard .pcaret { color:var(--faint); font-size:12px; flex:none; }
+  .plancard .pbody { border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px; padding:10px 12px; }
+  .plancard.collapsed .pbody { display:none; }
+  .plancard .psteps { margin:0; padding-left:20px; font-size:13px; color:var(--ink); display:flex; flex-direction:column; gap:3px; }
+  .plancard .plist { margin:4px 0 0; padding-left:20px; font-size:12.5px; color:var(--soft); display:flex; flex-direction:column; gap:2px; }
+  .plancard .psteps li, .plancard .plist li { overflow-wrap:anywhere; }
+  .plancard .psub { font-size:11.5px; color:var(--soft); overflow-wrap:anywhere; }
+  .plancard .prisks .psub:first-child { color:var(--faint); text-transform:uppercase; letter-spacing:.6px; font-size:10.5px; }
+  .plancard .pbtns { display:flex; gap:6px; flex-wrap:wrap; }
+  .plancard .pbtns button { font:inherit; font-size:12.5px; font-weight:600; padding:7px 14px; border-radius:999px; cursor:pointer; border:1px solid var(--line); background:var(--raised); color:var(--ink); }
+  .plancard .pbtns button:hover:not(:disabled) { border-color:var(--accent); }
+  .plancard .pbtns button[data-plan-act="approve"] { background:linear-gradient(135deg,var(--ember1),var(--ember2)); border:none; color:#0B0D12; }
+  .plancard .pbtns button:disabled { opacity:.45; cursor:default; }
+  .plancard .pnote { display:flex; gap:6px; }
+  .plancard .pnote input { flex:1; min-width:0; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:6px 9px; font:inherit; font-size:12.5px; color:var(--ink); outline:none; }
+  .plancard .pnote input:focus { border-color:var(--accent); }
+  .plancard .pnote button { background:var(--raised); border:1px solid var(--line); border-radius:8px; color:var(--soft); font:inherit; font-size:12px; padding:6px 12px; cursor:pointer; }
+  .plancard .pnote button:hover { border-color:var(--accent); color:var(--ink); }
   .settings .alimrow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 6px; font-size:12px; color:var(--ink); }
   .settings .alimrow label { color:var(--soft); }
   .settings .alimrow .skeywrap label { font-size:10.5px; color:var(--faint); display:inline-flex; align-items:center; gap:4px; }
@@ -649,6 +727,7 @@
         <button class="gear" id="searchbtn" title="Search this chat" aria-expanded="false" aria-controls="findbar">🔍</button>
         <button class="gear" id="compactbtn" title="Compact older turns">🗜</button>
         <button class="gear" id="histbtn" title="Chat history" aria-expanded="false" aria-controls="history">🕘</button>
+        <button class="gear" id="shortcutbtn" title="Keyboard shortcuts (?)">?</button>
         <button class="gear" id="gearbtn" title="Settings" aria-expanded="false" aria-controls="settings">⚙</button>
         <button class="clearbtn" id="clearbtn" title="Clear the panel for a fresh recording take" aria-label="Clear">Clear</button>
       </div>
@@ -720,6 +799,76 @@
         <div class="ssub">SolidWorks COM access is always serialized — not configurable</div>
       </div>
       <div class="ssep"></div>
+      <div class="srow"><label>Commands</label>
+        <span class="skeywrap"><button id="cmdadd" title="Add a custom slash command">+ Add</button></span>
+      </div>
+      <div id="cmdlist"></div>
+      <div id="cmdedit" style="display:none">
+        <div class="srow"><label>Name</label>
+          <span class="skeywrap"><input type="text" id="cmdname" placeholder="shorthand" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Description</label>
+          <span class="skeywrap"><input type="text" id="cmddesc" class="mwide" placeholder="what it does" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Arg hint</label>
+          <span class="skeywrap"><input type="text" id="cmdhint" class="mwide" placeholder="e.g. &lt;part name&gt; (blank = none)" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Model</label>
+          <span class="skeywrap"><input type="text" id="cmdmodel" class="mwide" placeholder="optional model id" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Body</label>
+          <span class="skeywrap"><textarea id="cmdbody" class="mta" rows="3" spellcheck="false" placeholder="prompt — $ARGUMENTS, {{args}}, $args, $1..$9"></textarea></span>
+        </div>
+        <div class="srow"><label></label>
+          <span class="skeywrap"><button id="cmdsaveone" title="Save this command">Save</button><button id="cmdcancel" title="Close without saving">Cancel</button></span>
+        </div>
+      </div>
+      <div class="ssub" id="cmdsub">custom /commands run from here or Ctrl+K — built-ins are fixed by the host.</div>
+      <div class="ssep"></div>
+      <div class="srow"><label>Rules</label>
+        <span class="mseg" id="ruleseg"><button type="button" data-scope="global" class="on">Global</button><button type="button" data-scope="project">Project</button></span>
+      </div>
+      <div class="ssub" id="rulesub"></div>
+      <div id="rulelist"></div>
+      <div id="ruleedit" style="display:none">
+        <div class="srow"><label>Name</label>
+          <span class="skeywrap"><input type="text" id="rulename" placeholder="shorthand" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Body</label>
+          <span class="skeywrap"><textarea id="rulebody" class="mta" rows="3" spellcheck="false" placeholder="always do ..."></textarea></span>
+        </div>
+        <div class="srow"><label></label>
+          <span class="skeywrap"><button id="rulesaveone" title="Save this rule">Save</button><button id="rulecancel" title="Close without saving">Cancel</button></span>
+        </div>
+      </div>
+      <div class="srow"><label></label>
+        <span class="skeywrap"><button id="ruleadd" title="Add a rule to this scope">+ Add</button></span>
+      </div>
+      <div class="ssub">always-loaded rules — injected into the system prompt on every run. + Add, then Save posts the full list.</div>
+      <div class="ssep"></div>
+      <div class="srow"><label>Skills</label>
+        <span class="skeywrap"><button id="skilladd" title="Add a skill">+ Add</button></span>
+      </div>
+      <div id="skilllist"></div>
+      <div id="skilledit" style="display:none">
+        <div class="srow"><label>Name</label>
+          <span class="skeywrap"><input type="text" id="skillname" placeholder="shorthand" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Description</label>
+          <span class="skeywrap"><input type="text" id="skilldesc" class="mwide" placeholder="what it does" autocomplete="off" /></span>
+        </div>
+        <div class="srow"><label>Body</label>
+          <span class="skeywrap"><textarea id="skillbody" class="mta" rows="3" spellcheck="false" placeholder="skill instructions ..."></textarea></span>
+        </div>
+        <div class="srow"><label></label>
+          <span class="skeywrap"><button id="skillsaveone" title="Save this skill">Save</button><button id="skillcancel" title="Close without saving">Cancel</button></span>
+        </div>
+      </div>
+      <div class="srow"><label></label>
+        <span class="skeywrap"><button id="skillsaveall" title="Save all skills to host">Save skills</button></span>
+      </div>
+      <div class="ssub">reusable skills — load one per run. + Add, edit inline, Load runs it, Save posts the full list.</div>
+      <div class="ssep"></div>
       <div class="srow"><label>Auto-compact</label>
         <span class="toggle"><input type="checkbox" id="compacttgl" checked /><span class="tk"></span></span>
       </div>
@@ -763,11 +912,16 @@
       <div class="rules"><span class="rlab">Always allowed</span><span class="rlist" id="allowlist"><span class="rempty">none</span></span></div>
       <div class="rules"><span class="rlab">Denied</span><span class="rlist" id="denylist"><span class="rempty">none</span></span></div>
       <div class="rules"><span class="rlab">Per-tool policy</span><span class="rlist" id="toolpolicylist"><span class="rempty">none — tools appear after a build</span></span></div>
+      <div class="rules"><span class="rlab">Tool browser</span><div class="cadd"><input id="toolsearch" placeholder="Search tools…" autocomplete="off" /><select id="toollimit" title="Results per search"><option value="10">10</option><option value="30" selected>30</option><option value="50">50</option><option value="100">100</option></select></div><div id="toolbrowserlist"><span class="rempty">type to browse tools</span></div></div>
       <div class="ssep"></div>
       <div class="srow"><label>MCP servers</label>
         <span class="skeywrap"><button id="mcpaddshow" title="Add another MCP server">+ Add</button></span>
       </div>
       <div id="mcplist"></div>
+      <div class="srow"><label>Workspace roots</label>
+        <span class="skeywrap"><button id="mcprootsrefresh" title="Refresh workspace roots">Refresh</button></span>
+      </div>
+      <div id="mcprootslist"></div>
       <div id="mcpadd" style="display:none">
         <div class="srow"><label>Name</label>
           <span class="skeywrap"><input type="text" id="mcpname" placeholder="default" autocomplete="off" /></span>
@@ -838,6 +992,10 @@
       <div class="sfoot">usage data = anonymous masked events only · off = nothing leaves this machine</div>
     </div>
     <div class="history" id="history" style="display:none" role="dialog" aria-label="Chat history">
+      <div id="htreeview" style="display:flex;gap:4px;" role="tablist" aria-label="History view">
+        <button type="button" data-hview="list" style="flex:1;background:none;border:1px solid var(--line);border-radius:7px;color:var(--soft);font:inherit;font-size:11.5px;padding:3px 8px;cursor:pointer;">List</button>
+        <button type="button" data-hview="tree" style="flex:1;background:none;border:1px solid var(--line);border-radius:7px;color:var(--soft);font:inherit;font-size:11.5px;padding:3px 8px;cursor:pointer;">Tree</button>
+      </div>
       <input class="hsearch" id="hsearch" placeholder="Search chats…" autocomplete="off" />
       <div class="hlist" id="hlist"></div>
       <button class="hnew" id="hnew">+ New chat</button>
@@ -912,6 +1070,11 @@
           <div class="mlist" id="slashlist"></div>
           <div class="mfoot"><span id="slashcount"></span></div>
         </div>
+        <div id="cmdpalette" style="display:none" role="dialog" aria-label="Command palette">
+          <input id="cmpinput" placeholder="Type a command…" autocomplete="off" aria-label="Search commands" />
+          <div class="mlist" id="cmplist"></div>
+          <div class="mfoot"><span id="cmpcount"></span></div>
+        </div>
       </div>
     </div>
     <div class="mchips" id="mchips" style="display:none"></div>
@@ -922,6 +1085,13 @@
       <button class="fbbtn" id="fbdown" title="Not really">👎</button>
       <input class="fbtxt" id="fbtxt" placeholder="tell Ravi more (optional)" />
       <span class="fbthx" id="fbthx"></span>
+    </div>
+  </div>
+  <div id="shortcuthelp" style="display:none" role="dialog" aria-label="Keyboard shortcuts">
+    <div class="card scard">
+      <div class="top"><span class="name">Keyboard shortcuts</span><button class="sx" id="shortcutclose" title="Close">✕</button></div>
+      <input class="ssearch" id="shortcutsearch" placeholder="Filter shortcuts…" autocomplete="off" />
+      <div class="slist" id="shortcutlist"></div>
     </div>
   </div>
 
@@ -943,7 +1113,151 @@
   const intent = $("intent");
   const escHtml = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
-  const INFORMATIONAL_TYPES = new Set(["models", "model", "provider", "mcpConfig", "mcpToolsChanged", "toolPolicy", "rules", "usage", "usageGo", "notifyConfig", "variants", "files", "status", "queued", "queueState", "workStyle", "reasoningEffort", "compactConfig", "mcpLog", "mcpPing", "mcpAuthStatus", "attached", "attachCleared", "enhanced", "historyLoaded", "diff", "timeline", "shared", "forked", "continued", "initContext", "firstrun", "telemetryState", "compacted", "bifrost", "agents", "agentStatus", "agentLimits", "agentTrace"]);
+  const INFORMATIONAL_TYPES = new Set(["models", "model", "provider", "mcpConfig", "mcpToolsChanged", "toolPolicy", "toolsCatalog", "toolDescribe", "rules", "usage", "usageGo", "notifyConfig", "variants", "files", "status", "queued", "queueState", "workStyle", "reasoningEffort", "compactConfig", "mcpLog", "mcpPing", "mcpAuthStatus", "mcpRoots", "attached", "attachCleared", "enhanced", "historyLoaded", "diff", "timeline", "shared", "forked", "continued", "initContext", "firstrun", "telemetryState", "compacted", "bifrost", "agents", "agentStatus", "agentLimits", "agentTrace", "commands", "todos", "plan", "skills", "skill"]);
+  let SKILLS_ITEMS = [], SKILLS_LOADED = [], SKILLS_SID = null;
+  let skillDeleted = {}, skillEditIdx = -1;
+  let TODOS_SID = null, TODOS_ITEMS = [];
+  function todosDoneCount() { try { return TODOS_ITEMS.filter(t => t.status === "completed" || t.status === "cancelled").length; } catch (e) { return 0; } }
+  function todosNorm(list) {
+    if (!Array.isArray(list)) return [];
+    return list.filter(t => t && typeof t === "object").map(t => ({
+      id: String(t.id == null ? "" : t.id),
+      content: String(t.content == null ? "" : t.content),
+      status: String(t.status == null ? "pending" : t.status),
+      priority: String(t.priority == null ? "" : t.priority)
+    })).filter(t => t.id && t.content).slice(0, 200);
+  }
+  function renderTodos() {
+    let wrap = null;
+    try { wrap = transcript.querySelector(":scope > .todocard-turn"); } catch (e) { wrap = document.querySelector(".todocard-turn"); }
+    const items = (TODOS_ITEMS || []).slice(0, 50);
+    if (!items.length) { try { if (wrap) wrap.remove(); } catch (e) {} return null; }
+    const done = todosDoneCount();
+    const total = TODOS_ITEMS.length;
+    if (!wrap) {
+      wrap = document.createElement("div");
+      wrap.className = "turn todocard-turn";
+      wrap.setAttribute("tabindex", "-1");
+      transcript.appendChild(wrap);
+    }
+    const rows = items.map(t => {
+      const isDone = t.status === "completed" || t.status === "cancelled";
+      const isActive = t.status === "in_progress";
+      const pri = t.priority ? `<span class="tag">${escHtml(t.priority)}</span>` : "";
+      return `<div class="mrow todorow" data-tid="${escHtml(t.id)}" data-done="${isDone ? "1" : "0"}" data-active="${isActive ? "1" : "0"}"><input type="checkbox" data-todo-toggle="${escHtml(t.id)}"${isDone ? " checked" : ""} aria-label="Toggle ${escHtml(t.content.slice(0, 80))}"><span class="todotext">${escHtml(t.content)}</span>${pri}</div>`;
+    }).join("");
+    wrap.innerHTML = `<div class="card todocard"><div class="top"><span class="name">Tasks</span><span class="tag">${done}/${total} done</span></div><div class="todorows">${rows}</div></div>`;
+    wrap.querySelectorAll("[data-todo-toggle]").forEach(box => {
+      box.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = box.getAttribute("data-todo-toggle");
+        const sid = TODOS_SID || sessionId;
+        try {
+          const cur = TODOS_ITEMS.find(x => String(x.id) === String(id));
+          if (cur) { cur.status = (cur.status === "completed") ? "pending" : "completed"; renderTodos(); }
+        } catch (er) {}
+        try { post({ action: "todosSet", sid: sid, id: id }); } catch (ep) {}
+      });
+    });
+    return wrap;
+  }
+  function clearTodosCard() { TODOS_SID = null; TODOS_ITEMS = []; try { const w = transcript.querySelector(":scope > .todocard-turn"); if (w) w.remove(); } catch (e) {} }
+  let PLAN_SID = null, PLAN_CARD = null;
+  function planTerminal(st) { const s = String(st || ""); return s === "approved" || s === "rejected" || s === "revised" || s === "timeout" || s === "cancelled"; }
+  function clearPlanCard() { PLAN_SID = null; PLAN_CARD = null; try { transcript.querySelectorAll(":scope > .plancard-turn").forEach(function (n) { n.remove(); }); } catch (e) {} }
+  function planPost(pid, decision, note) {
+    const payload = { action: "planDecision", sid: PLAN_SID || sessionId, id: pid, decision: decision };
+    if (note !== undefined && note !== null && String(note) !== "") payload.note = String(note);
+    post(payload);
+  }
+  function renderPlan(m) {
+    try {
+      if (!m || typeof m !== "object") return;
+      const pid = String(m.id == null ? "" : m.id);
+      const steps0 = Array.isArray(m.steps) ? m.steps : [];
+      const risks0 = Array.isArray(m.risks) ? m.risks : [];
+      if (!pid && !m.title && !steps0.length && !risks0.length) return;
+      if (m.sid !== undefined) PLAN_SID = m.sid || PLAN_SID || sessionId;
+      else if (sessionId) PLAN_SID = PLAN_SID || sessionId;
+      const status = String(m.status || "pending");
+      const title = String(m.title == null ? "" : m.title);
+      const steps = steps0.map(function (s) { return String(s == null ? "" : s); }).filter(function (s) { return s; }).slice(0, 30);
+      const risks = risks0.map(function (r) { return String(r == null ? "" : r); }).filter(function (r) { return r; }).slice(0, 30);
+      const note = String(m.note == null ? "" : m.note);
+      PLAN_CARD = { sid: PLAN_SID, id: pid, title: title, steps: steps, risks: risks, status: status, note: note };
+      const terminal = planTerminal(status);
+      let wrap = null, card = null;
+      try {
+        if (pid) {
+          const hit = transcript.querySelector('.plancard[data-plan-id="' + pid.replace(/"/g, "") + '"]');
+          if (hit && hit.isConnected) { card = hit; wrap = hit.closest ? hit.closest(".plancard-turn") : null; }
+        }
+        if ((!wrap || !wrap.isConnected) && (!card || !card.isConnected)) {
+          const any = transcript.querySelector(":scope > .plancard-turn .plancard");
+          if (any && any.isConnected) { card = any; wrap = any.closest ? any.closest(".plancard-turn") : null; }
+        }
+      } catch (e0) {}
+      const wasBottom = nearBottom();
+      if (!wrap || !wrap.isConnected) {
+        const em = $("empty"); if (em) em.remove();
+        wrap = document.createElement("div");
+        wrap.className = "turn plancard-turn";
+        wrap.setAttribute("tabindex", "-1");
+        card = document.createElement("div");
+        card.className = "plancard";
+        wrap.appendChild(card);
+        transcript.appendChild(wrap);
+      }
+      if (card._planStatus !== status) card.classList.toggle("collapsed", terminal);
+      card._planStatus = status;
+      card.setAttribute("data-plan-id", pid);
+      const col0 = card.classList.contains("collapsed");
+      let body = "";
+      if (steps.length) body += '<ol class="psteps">' + steps.map(function (s) { return "<li>" + escHtml(s) + "</li>"; }).join("") + "</ol>";
+      else body += '<div class="psub">No steps listed.</div>';
+      if (risks.length) body += '<div class="prisks"><div class="psub">Risks</div><ul class="plist">' + risks.map(function (r) { return "<li>" + escHtml(r) + "</li>"; }).join("") + "</ul></div>";
+      if (terminal && note) body += '<div class="psub">Note: ' + escHtml(note) + "</div>";
+      if (!terminal) body += '<div class="pbtns"><button data-plan-act="approve">Approve</button><button data-plan-act="revise">Revise</button><button data-plan-act="reject">Reject</button></div><div class="pnote" style="display:none"><input id="plannote" placeholder="note for the agent (optional)" aria-label="Revision note"><button data-plan-act="send">Send</button></div>';
+      else body += '<div class="pbtns"><button disabled>Approve</button><button disabled>Revise</button><button disabled>Reject</button></div>';
+      card.innerHTML = '<div class="phead" role="button" tabindex="0" aria-expanded="' + (col0 ? "false" : "true") + '"><span class="pname">Plan</span>' + (title ? '<span class="ptitle">' + escHtml(title) + "</span>" : "") + '<span class="pstatus" data-st="' + escHtml(status) + '">' + escHtml(status) + '</span><span class="pcaret">' + (col0 ? "▸" : "▾") + "</span></div>" + '<div class="pbody">' + body + "</div>";
+      const head = card.querySelector(".phead");
+      const toggle = function () {
+        card.classList.toggle("collapsed");
+        const col = card.classList.contains("collapsed");
+        try { head.setAttribute("aria-expanded", col ? "false" : "true"); } catch (e4) {}
+        const ct = card.querySelector(".pcaret");
+        if (ct) ct.textContent = col ? "▸" : "▾";
+        scroll();
+      };
+      if (head) {
+        head.addEventListener("click", toggle);
+        head.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
+      }
+      const lock = function () { card.querySelectorAll(".pbtns button").forEach(function (b) { b.disabled = true; }); };
+      const noteVal = function () { const inp = card.querySelector("#plannote"); return inp ? inp.value : ""; };
+      card.querySelectorAll("[data-plan-act]").forEach(function (b) {
+        b.addEventListener("click", function (ev) {
+          try { ev.stopPropagation(); } catch (e5) {}
+          const act = b.getAttribute("data-plan-act");
+          if (act === "revise") {
+            const row = card.querySelector(".pnote");
+            if (row) row.style.display = "";
+            const inp = card.querySelector("#plannote");
+            if (inp) inp.focus();
+            return;
+          }
+          lock();
+          if (act === "approve") planPost(pid, "approve");
+          else if (act === "reject") planPost(pid, "reject", noteVal());
+          else if (act === "send") planPost(pid, "revise", noteVal());
+        });
+      });
+      const nin = card.querySelector("#plannote");
+      if (nin) nin.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); lock(); planPost(pid, "revise", nin.value); } });
+      if (wasBottom) scroll();
+      try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (ef) {}
+    } catch (e) {}
+  }
   let queue = [], queuePaused = false, queueSid = null;
   let workStyle = null, reasoningEffort = null, reasoningEffortSupported = false, reasoningEffortCapability = null;
   let modelMetaMap = {}, freeOnly = false;
@@ -955,6 +1269,18 @@
   let agentEditIdx = -1, agentReconciled = false;
   try { const ac = JSON.parse(safeGet("forge_agent_custom")); if (Array.isArray(ac)) agentCustom = ac.filter(a => a && typeof a.name === "string").slice(0, 12); } catch (e) {}
   try { const ar = JSON.parse(safeGet("forge_agents")); if (Array.isArray(ar)) agentRoles = ar; } catch (e) {}
+  // custom slash commands (host-owned): map name -> { name, description, argumentHint, body, model }
+  let CUSTOM_COMMANDS = {}, BUILTIN_COMMANDS = [], cmdDeleted = {};
+  let RULES_GLOBAL = [], RULES_PROJECT = [], RULES_PROJECT_KEY = "";
+  let ruleDeleted = { global: {}, project: {} };
+  let ruleScope = "global";
+  let ruleEditIdx = -1;
+  function normCustomCmd(c) {
+    if (!c || typeof c !== "object") return null;
+    const name = String(c.name || "").trim().toLowerCase();
+    if (!name) return null;
+    return { name, description: String(c.description || ""), argumentHint: String(c.argumentHint || ""), body: String(c.body || ""), model: String(c.model || "") };
+  }
 
   // rotating mechanical "thinking" words — one shared pool
   const WORDS = ["Mating","Fastening","Threading","Torquing","Bolting","Calibrating",
@@ -1028,7 +1354,7 @@
   function setExpanded(id, open) { try { const b = $(id); if (b) b.setAttribute("aria-expanded", open ? "true" : "false"); } catch (e) {} }
   function focusIfHidden(el) { try { if (el && el.contains(document.activeElement)) intent.focus(); } catch (e) {} }
   function closePops() {
-    ["settings", "history", "ctxpop", "modelpop", "menpop", "slashpop"].forEach(id => { const el = $(id); if (el && !popHidden(el)) { focusIfHidden(el); el.style.display = "none"; } setExpanded(id === "settings" ? "gearbtn" : id === "history" ? "histbtn" : id === "ctxpop" ? "ctxpill" : id === "modelpop" ? "modelpick" : null, false); });
+    ["settings", "history", "ctxpop", "modelpop", "menpop", "slashpop", "cmdpalette", "shortcuthelp"].forEach(id => { const el = $(id); if (el && !popHidden(el)) { focusIfHidden(el); el.style.display = "none"; } setExpanded(id === "settings" ? "gearbtn" : id === "history" ? "histbtn" : id === "ctxpop" ? "ctxpill" : id === "modelpop" ? "modelpick" : null, false); });
     setExpanded("ctxarrow", false); setExpanded("searchbtn", $("findbar") && $("findbar").style.display !== "none");
     menOpen = false;
     if ($("findbar") && $("findbar").style.display !== "none") toggleFind(false);
@@ -1036,7 +1362,7 @@
   // Popover exclusivity: the five popovers share screen space, so opening one hides the rest.
   // (findbar is a bar, not a popover — only closePops full-resets touch it.)
   function closeOthers(except) {
-    ["settings", "history", "ctxpop", "modelpop", "menpop", "slashpop"].forEach(id => { if (id !== except) { const el = $(id); if (el && !popHidden(el)) { focusIfHidden(el); el.style.display = "none"; } setExpanded(id === "settings" ? "gearbtn" : id === "history" ? "histbtn" : id === "ctxpop" ? "ctxpill" : id === "modelpop" ? "modelpick" : null, false); } });
+    ["settings", "history", "ctxpop", "modelpop", "menpop", "slashpop", "cmdpalette", "shortcuthelp"].forEach(id => { if (id !== except) { const el = $(id); if (el && !popHidden(el)) { focusIfHidden(el); el.style.display = "none"; } setExpanded(id === "settings" ? "gearbtn" : id === "history" ? "histbtn" : id === "ctxpop" ? "ctxpill" : id === "modelpop" ? "modelpick" : null, false); } });
     if (except !== "menpop") menOpen = false;
     if (except !== "ctxpop") { setExpanded("ctxarrow", false); }
   }
@@ -1105,6 +1431,159 @@
       });
     } catch (e) {}
   }
+  let toolCatalogWant = "\n30", toolBrowserTimer = null;
+  let toolSchemaCache = {}, toolSchemaPending = {};
+  function toolPolicyCur(t) {
+    try {
+      if (toolPolicyMap && typeof toolPolicyMap[t] === "string") return toolPolicyMap[t].toLowerCase();
+      if (toolPolicyMap && typeof toolPolicyMap[t.toLowerCase()] === "string") return toolPolicyMap[t.toLowerCase()].toLowerCase();
+    } catch (e) {}
+    return "clear";
+  }
+  function postToolsCatalog() {
+    let q = "", lim = 30;
+    try { q = String($("toolsearch").value || ""); } catch (e) {}
+    try { lim = Math.max(1, Math.min(100, parseInt($("toollimit").value, 10) || 30)); } catch (e2) {}
+    toolCatalogWant = q + "\n" + lim;
+    try { post({ action: "toolsCatalog", query: q, limit: lim }); } catch (e3) {}
+  }
+  function renderToolBrowser(tools) {
+    const box = $("toolbrowserlist");
+    if (!box) return;
+    box.innerHTML = "";
+    const list = (Array.isArray(tools) ? tools : []).slice(0, 100);
+    if (!list.length) {
+      const s = document.createElement("span");
+      s.className = "rempty";
+      s.textContent = "no tools match";
+      box.appendChild(s);
+      return;
+    }
+    list.forEach(function (t) {
+      const name = String((t && t.name) || "");
+      if (!name) return;
+      const server = String((t && t.server) || "");
+      const desc = String((t && t.description) || "");
+      const pol = String((t && t.policy) || "glob").toLowerCase();
+      const card = document.createElement("div");
+      card.className = "card";
+      card.setAttribute("data-tname", name);
+      const top = document.createElement("div");
+      top.className = "top";
+      const nm = document.createElement("span");
+      nm.className = "name";
+      nm.textContent = name;
+      top.appendChild(nm);
+      const badge = document.createElement("span");
+      badge.className = "tag";
+      badge.textContent = pol;
+      top.appendChild(badge);
+      card.appendChild(top);
+      const sub = document.createElement("div");
+      sub.className = "sub";
+      sub.textContent = (server ? server + " · " : "") + (desc.length > 140 ? desc.slice(0, 140) + "…" : desc || "no description");
+      card.appendChild(sub);
+      const fb = document.createElement("div");
+      fb.className = "fb";
+      const sel = document.createElement("select");
+      sel.title = "Per-tool policy for " + name;
+      sel.style.cssText = "background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:11px;padding:1px 4px;outline:none;";
+      [["clear", "glob"], ["allow", "allow"], ["ask", "ask"], ["deny", "deny"]].forEach(function (pr) {
+        const op = document.createElement("option");
+        op.value = pr[0];
+        op.textContent = pr[1];
+        sel.appendChild(op);
+      });
+      const cur = toolPolicyCur(name);
+      sel.value = (cur === "allow" || cur === "ask" || cur === "deny") ? cur : "clear";
+      sel.addEventListener("change", function (e) {
+        e.stopPropagation();
+        const mode = sel.value;
+        try { toolPolicyMap[name] = mode === "clear" ? undefined : mode; } catch (e2) {}
+        badge.textContent = mode;
+        if (mode === "deny") { try { expireApprovalsFor(name, "△ Refused — per-tool deny added"); } catch (e3) {} }
+        try { renderToolPolicy(); } catch (e4) {}
+        post({ action: "toolPolicySet", tool: name, mode: mode });
+      });
+      fb.appendChild(sel);
+      const sch = document.createElement("button");
+      sch.className = "fbbtn";
+      sch.textContent = "Schema";
+      sch.setAttribute("aria-expanded", "false");
+      const pre = document.createElement("pre");
+      pre.style.cssText = "display:none;margin:6px 0 0;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-family:ui-monospace,Cascadia Code,Consolas,monospace;font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:260px;overflow-y:auto;color:var(--ink);";
+      const cpy = document.createElement("button");
+      cpy.className = "fbbtn";
+      cpy.textContent = "Copy";
+      cpy.style.display = "none";
+      cpy.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const text = pre.textContent || "";
+        const done = function (ok) { cpy.textContent = ok ? "Copied" : "Failed"; setTimeout(function () { cpy.textContent = "Copy"; }, 1500); };
+        if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { done(true); }).catch(function () { done(fallbackCopy(text)); });
+        else done(fallbackCopy(text));
+      });
+      sch.addEventListener("click", function (e) {
+        e.stopPropagation();
+        const open = pre.style.display !== "none";
+        if (open) { pre.style.display = "none"; cpy.style.display = "none"; sch.setAttribute("aria-expanded", "false"); return; }
+        pre.style.display = "";
+        cpy.style.display = "";
+        sch.setAttribute("aria-expanded", "true");
+        if (pre.textContent) return;
+        if (toolSchemaCache[name]) { pre.textContent = toolSchemaCache[name]; return; }
+        if (toolSchemaPending[name]) return;
+        toolSchemaPending[name] = true;
+        pre.textContent = "loading…";
+        post({ action: "toolDescribe", name: name });
+      });
+      fb.appendChild(sch);
+      fb.appendChild(cpy);
+      card.appendChild(fb);
+      card.appendChild(pre);
+      box.appendChild(card);
+    });
+  }
+  function renderToolSchema(m) {
+    const name = String((m && m.name) || "");
+    if (!name) return;
+    let txt = "no schema returned";
+    try {
+      const tool = m.tool || null;
+      const sch = tool && tool.inputSchema != null ? tool.inputSchema : tool;
+      if (sch != null) txt = typeof sch === "string" ? sch : JSON.stringify(sch);
+    } catch (e) {}
+    try { toolSchemaCache[name] = txt; } catch (e2) {}
+    try { delete toolSchemaPending[name]; } catch (e3) {}
+    const box = $("toolbrowserlist");
+    if (!box) return;
+    let card = null;
+    try { card = box.querySelector('[data-tname="' + name.replace(/"/g, "") + '"]'); } catch (e4) {}
+    if (!card) return;
+    const pres = card.querySelectorAll("pre");
+    const pre = pres && pres.length ? pres[pres.length - 1] : null;
+    if (!pre) return;
+    pre.textContent = txt;
+    pre.style.display = "";
+    const btns = card.querySelectorAll(".fbbtn");
+    btns.forEach(function (b) { if (b.textContent === "Copy") b.style.display = ""; if (b.textContent === "Schema") b.setAttribute("aria-expanded", "true"); });
+  }
+  function armToolBrowser() {
+    const si = $("toolsearch");
+    if (si && !si._armed) {
+      si._armed = true;
+      si.addEventListener("input", function () {
+        try { clearTimeout(toolBrowserTimer); } catch (e) {}
+        toolBrowserTimer = setTimeout(function () { postToolsCatalog(); }, 200);
+      });
+    }
+    const li = $("toollimit");
+    if (li && !li._armed) {
+      li._armed = true;
+      li.addEventListener("change", function () { postToolsCatalog(); });
+    }
+  }
+  try { armToolBrowser(); } catch (e5) {}
   // Live always→deny flip: a deny landing while a card is pending wins over a later approve click.
   function expireApprovalsFor(tool, label) {
     try {
@@ -1176,6 +1655,38 @@
   // ---- MCP servers (ordered failover list; host persists to mcp.json) ----
   let mcpServers = [];
   let mcpListPending = false;
+  let MCP_ROOTS = { roots: [], configured: false };
+  let mcpRootsPending = false;
+  function mcpRootsArr() { try { const r = MCP_ROOTS && MCP_ROOTS.roots; return Array.isArray(r) ? r : []; } catch (e) { return []; } }
+  function mcpRootsCard() {
+    const roots = mcpRootsArr();
+    const ok = !!(MCP_ROOTS && MCP_ROOTS.configured) && roots.length > 0;
+    if (!ok) return `<div class="card"><div class="top"><span class="name">Workspace roots</span><span class="tag">none</span></div><div class="sub">No workspace roots configured — MCP servers have no shared roots to query via <span class="kbd">roots/list</span>.</div></div>`;
+    const rows = roots.map((r) => `<div class="mrow"><span class="mname">${escHtml((r && r.name) || "root")}<small>${escHtml((r && r.uri) || "")}</small></span></div>`).join("");
+    return `<div class="card"><div class="top"><span class="name">Workspace roots</span><span class="tag">${roots.length} root${roots.length === 1 ? "" : "s"}</span></div>${rows}<div class="sub">MCP servers can query these via <span class="kbd">roots/list</span>.</div></div>`;
+  }
+  function renderMcpRoots() {
+    const box = $("mcprootslist"); if (!box) return;
+    box.innerHTML = "";
+    const roots = mcpRootsArr().slice(0, 20);
+    if (!((MCP_ROOTS && MCP_ROOTS.configured) && roots.length)) {
+      const em = document.createElement("div"); em.className = "cempty"; em.textContent = "No workspace roots configured.";
+      box.appendChild(em); return;
+    }
+    roots.forEach((r) => {
+      const row = document.createElement("div"); row.className = "mrow";
+      const nm = document.createElement("span"); nm.className = "mname"; nm.textContent = String((r && r.name) || "root");
+      const sm = document.createElement("small"); sm.textContent = String((r && r.uri) || ""); sm.title = String((r && r.uri) || "");
+      nm.appendChild(sm); row.appendChild(nm);
+      const b = document.createElement("span"); b.className = "mbadge"; b.textContent = "root"; row.appendChild(b);
+      box.appendChild(row);
+    });
+    if (mcpRootsArr().length > 20) {
+      const more = document.createElement("div"); more.className = "cempty"; more.textContent = "+" + (mcpRootsArr().length - 20) + " more";
+      box.appendChild(more);
+    }
+  }
+  if ($("mcprootsrefresh")) $("mcprootsrefresh").addEventListener("click", () => { post({ action: "mcpRoots" }); });
   function mcpListText(list) {
     const arr = Array.isArray(list) ? list : [];
     const lines = [];
@@ -1467,7 +1978,10 @@
   if ($("notifytgl")) $("notifytgl").addEventListener("change", pushNotifyCfg);
 
   function refresh() {
-    post({ action: "readModel" }); post({ action: "getProvider" }); try { post({ action: "mcpConfig" }); } catch (emc) {}
+    post({ action: "readModel" }); post({ action: "getProvider" }); try { post({ action: "todosGet" }); } catch (etd) {} try { post({ action: "mcpConfig" }); } catch (emc) {} try { post({ action: "mcpRoots" }); } catch (emr) {}
+    try { post({ action: "commandsGet" }); } catch (ecg) {}
+    try { post({ action: "rulesGet" }); } catch (erg) {}
+    try { post({ action: "skillsGet" }); } catch (esg) {}
     try { post({ action: "toolPolicyGet" }); } catch (etp) {}
     try { post({ action: "notifyGet" }); } catch (en) {}
     try {
@@ -1488,7 +2002,7 @@
       const rvRaw = safeGet("forge_compact_reserved");
       if (rvRaw !== null) { const rv = parseInt(rvRaw, 10); if (!isNaN(rv) && rv >= 0) init.reservedTokens = rv; }
       const ttRaw = safeGet("forge_compact_tail");
-      if (ttRaw !== null) { const tt = parseInt(ttRaw, 10); if (!isNaN(tt) && tt >= 0) init.tailTurns = tt; }
+      if (ttRaw !== null) { let tt = parseInt(ttRaw, 10); if (!isNaN(tt)) { if (tt < 1) tt = 1; if (tt > 10) tt = 10; init.tailTurns = tt; } }
       post(init);
     } catch (e2) {}
     renderCtx();
@@ -1499,7 +2013,8 @@
   function clearPanel() {
     if (working || enhanceActive) { try { post({ action: "stop" }); } catch (e) {} }
     stopWords(); clearThinkTick(thinkEl); clearThinkTimeout();
-    working = false; turn = null; thinkEl = null; sessionId = null; lastPrompt = "";
+    working = false; turn = null; thinkEl = null; sessionId = null; lastPrompt = ""; try { clearTodosCard(); } catch (e) {} try { clearPlanCard(); } catch (e) {} try { clearSkillCard(); } catch (e) {}
+    MCP_ROOTS = { roots: [], configured: false }; try { renderMcpRoots(); } catch (e) {}
     usage.agentMsgs = 0; usage.agentTokens = 0;
     ctx = { used: 0, window: 0, out: 0, turns: 0, approx: true }; // fresh chat: context resets with the session
     pendingCompact = null; lastReverted = null; lastNoKeyPrompt = null;
@@ -1914,7 +2429,7 @@
       if (isNaN(n) || n <= 0) n = 60; else { if (n < 1) n = 1; if (n > 100) n = 100; }
       $("compactat").value = n;
       let rv = parseInt(safeGet("forge_compact_reserved"), 10); if (isNaN(rv) || rv < 0) rv = 0;
-      let tt = parseInt(safeGet("forge_compact_tail"), 10); if (isNaN(tt) || tt < 0) tt = 0;
+      let tt = parseInt(safeGet("forge_compact_tail"), 10); if (isNaN(tt) || tt < 1) tt = 1; else if (tt > 10) tt = 10;
       if ($("compactreserved")) $("compactreserved").value = rv;
       if ($("tailturns")) $("tailturns").value = tt;
     } catch (e) {}
@@ -1928,7 +2443,7 @@
     let at = parseInt($("compactat").value, 10); if (isNaN(at) || at <= 0) at = 60; else { if (at < 1) at = 1; if (at > 100) at = 100; }
     $("compactat").value = at;
     let rv = parseInt(($("compactreserved") && $("compactreserved").value) || "0", 10); if (isNaN(rv) || rv < 0) rv = 0;
-    let tt = parseInt(($("tailturns") && $("tailturns").value) || "0", 10); if (isNaN(tt) || tt < 0) tt = 0;
+    let tt = parseInt(($("tailturns") && $("tailturns").value) || "0", 10); if (isNaN(tt) || tt < 1) tt = 1; else if (tt > 10) tt = 10;
     if ($("compactreserved")) $("compactreserved").value = rv;
     if ($("tailturns")) $("tailturns").value = tt;
     safeSet("forge_compact_on", $("compacttgl").checked ? "1" : "0");
@@ -1973,7 +2488,7 @@
   $("gearbtn").addEventListener("click", (e) => {
     e.stopPropagation();
     const open = settingsEl.style.display === "none";
-    if (open) { showPop("settings"); try { post({ action: "mcpConfig" }); } catch (em) {} try { post({ action: "toolPolicyGet" }); } catch (etp) {} try { renderAgentSettings(); post({ action: "agents" }); } catch (eag) {} }
+    if (open) { showPop("settings"); try { post({ action: "mcpConfig" }); } catch (em) {} try { post({ action: "toolPolicyGet" }); } catch (etp) {} try { postToolsCatalog(); } catch (etb) {} try { renderRuleSettings(); post({ action: "rulesGet" }); } catch (erules) {} try { renderSkillSettings(); post({ action: "skillsGet" }); } catch (esg) {} try { renderAgentSettings(); post({ action: "agents" }); } catch (eag) {} }
     else { focusIfHidden(settingsEl); settingsEl.style.display = "none"; }
     setExpanded("gearbtn", open);
     if (open) $("setprov").focus(); else intent.focus();
@@ -1981,14 +2496,22 @@
   $("sclose").addEventListener("click", () => { focusIfHidden(settingsEl); settingsEl.style.display = "none"; setExpanded("gearbtn", false); intent.focus(); });
   document.addEventListener("click", (e) => { if (!e.target.closest("#settings") && !e.target.closest("#gearbtn")) { if (!popHidden(settingsEl)) { focusIfHidden(settingsEl); settingsEl.style.display = "none"; setExpanded("gearbtn", false); } } });
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K") && !e.altKey) {
+      e.preventDefault(); toggleCmdPalette(); return;
+    }
     if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "F") && !e.altKey) {
       e.preventDefault(); toggleFind(true); return;
+    }
+    if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.target;
+      if (t && t.closest && t.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      e.preventDefault(); openShortcuts(); return;
     }
     if (e.key === "Escape") {
       if (document.getElementById("onboard")) return; // onboarding is modal — Esc must not yank focus behind it
       if (menOpen) { menClose(); intent.focus(); return; }
       // Staged Esc: popovers first (no side effects), then stop-run, then idle gate-dismiss.
-      const anyPop = ["settings", "history", "ctxpop", "modelpop", "slashpop"].some(id => { const el = $(id); return el && el.style.display !== "none"; })
+      const anyPop = ["settings", "history", "ctxpop", "modelpop", "slashpop", "cmdpalette", "shortcuthelp"].some(id => { const el = $(id); return el && el.style.display !== "none"; })
         || ($("findbar") && $("findbar").style.display !== "none");
       closePops();
       if (anyPop) { intent.focus(); return; } // closing a popover must not stop the run or touch approvals
@@ -2299,9 +2822,11 @@
     ["model", "switch model · /models"],
     ["provider", "switch provider · /connect"],
     ["mcps", "MCP servers: list, enable, disable, start, stop, timeout"],
+    ["roots", "list workspace roots shared with MCP servers"],
     ["agents", "list subagent roles"],
     ["settings", "open settings"],
     ["history", "search and restore chats · /sessions /resume · /continue resumes the interrupted turn (or opens history)"],
+    ["tree", "show history as a tree · /history for the flat list"],
     ["rename", "rename the current chat"],
     ["thinking", "show or hide thinking blocks · /toggle-thinking"],
     ["status", "live context and usage"],
@@ -2316,7 +2841,14 @@
     ["timeline", "show the session event timeline"],
     ["share", "save this transcript locally (local-only export, no remote link service)"],
     ["init", "capture the current assembly context"],
-    ["themes", "switch the dark / light palette"]
+    ["rules", "show always-loaded rules · manage in Settings → Rules"],
+    ["themes", "switch the dark / light palette"],
+    ["todos", "show session tasks"],
+    ["plan", "show the current plan · approve, revise or reject it"],
+    ["skills", "list skills · manage in Settings → Skills"],
+    ["tools", "browse tools by name · Settings → Tools"],
+    ["shortcuts", "show keyboard shortcuts · /keys"],
+    ["keys", "show keyboard shortcuts · /shortcuts"]
   ];
   let slashOpen = false, slashItems = [], slashIdx = 0;
   const slashClose = () => { slashOpen = false; const p = $("slashpop"); if (p) p.style.display = "none"; };
@@ -2345,8 +2877,12 @@
       if ((name + " " + desc).toLowerCase().indexOf(q) >= 0) return 1;
       return 0;
     };
-    slashItems = SLASH_CMDS.map((c, i) => ({ name: c[0], desc: c[1], i: i, s: score(c[0], c[1]) }))
-      .filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 40);
+    const slashBase = (Array.isArray(BUILTIN_COMMANDS) && BUILTIN_COMMANDS.length ? BUILTIN_COMMANDS.map(b => ({ name: String(b.name), desc: String(b.description || "") })) : SLASH_CMDS.map(c => ({ name: c[0], desc: c[1] })));
+    const slashSeen = new Set();
+    const slashSrc = [];
+    slashBase.forEach((c, i) => { const k = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has(k)) return; slashSeen.add(k); slashSrc.push({ name: c.name, desc: c.desc, i: i, s: score(c.name, c.desc) }); });
+    Object.values(CUSTOM_COMMANDS).forEach((c, k) => { const kk = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has(kk)) return; slashSeen.add(kk); slashSrc.push({ name: c.name, desc: c.description || "custom command", i: 1000 + k, s: score(c.name, c.description || "") }); });
+    slashItems = slashSrc.filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 40);
     slashIdx = 0;
     if (!slashItems.length) { if (slashOpen) slashClose(); return; }
     closeOthers("slashpop");
@@ -2364,6 +2900,60 @@
     $("slashcount").textContent = slashItems.length + " commands";
   }
   intent.addEventListener("input", slashCheck);
+
+  // ---- custom slash commands (host contract: {type:"commands", custom, builtIn}) ----
+  const SLASH_KNOWN = new Set(["clear", "new", "help", "regen", "regenerate", "model", "models",
+    "provider", "connect", "allow", "deny", "undeny", "unrevert", "auto-approve", "autoapprove",
+    "approve-all", "approveall", "history", "sessions", "resume", "continue", "mcps", "roots", "rename",
+    "compact", "summarize", "smol", "condense", "agents", "settings", "undo", "redo", "copy",
+    "copy-session", "export", "diff", "timeline", "share", "init", "themes", "about", "review",
+    "thinking", "toggle-thinking", "status", "rules", "todos", "plan", "skills", "tools", "tree",
+    "shortcuts", "keys"]);
+  function slashCmdName(text) { const m = /^\s*\/([^\s]+)/.exec(String(text || "")); return m ? m[1].toLowerCase() : ""; }
+  function isKnownSlash(text) { const n = slashCmdName(text); return SLASH_KNOWN.has(n) || !!CUSTOM_COMMANDS[n]; }
+  function slashHelp() {
+    let h = SLASH_HELP;
+    const customs = Object.values(CUSTOM_COMMANDS);
+    if (customs.length) {
+      h += "\nCustom commands (edit in Settings → Commands):\n" + customs.map(c =>
+        "/" + c.name + (c.argumentHint ? " [" + c.argumentHint + "]" : "") + " — " + (c.description || "custom command")).join("\n");
+    } else {
+      h += "\nCustom commands: none yet — add one in Settings → Commands.";
+    }
+    return h;
+  }
+  function expandCmdBody(body, args) {
+    let out = String(body == null ? "" : body);
+    const all = (args || []).join(" ");
+    out = out.split("$ARGUMENTS").join(all);
+    out = out.split("{{args}}").join(all);
+    out = out.split("$args").join(all);
+    out = out.replace(/\$([1-9])/g, (mm, n) => (args[Number(n) - 1] != null ? args[Number(n) - 1] : ""));
+    return out;
+  }
+  function selectCmdModel(mid) {
+    const want = String(mid || "").trim();
+    if (!want) return;
+    try {
+      const all = (chatModels || []).concat((customModels || []).map(c => c.id));
+      const hit = all.find(id => String(id).toLowerCase() === want.toLowerCase());
+      if (hit) {
+        pushRecent(hit); curModel = hit; renderPill(); renderCtx();
+        if ($("setsub")) $("setsub").textContent = (lastBaseUrl ? lastBaseUrl + " · " : "") + hit;
+        post({ action: "setModel", model: hit });
+      } else {
+        systemCard("Model <b>" + escHtml(want) + "</b> for this command isn't in the current list — running with <b>" + escHtml(shortModel(curModel) || curSlug || "the current model") + "</b> instead.");
+      }
+    } catch (e) {}
+  }
+  function runCustomCommand(cc, args) {
+    if ((cc.argumentHint || "").trim() && !(args && args.length)) {
+      systemCard("Usage: <b>/" + escHtml(cc.name) + " " + escHtml(cc.argumentHint) + "</b>");
+      return;
+    }
+    if ((cc.model || "").trim()) selectCmdModel(cc.model);
+    run(expandCmdBody(cc.body, args || []), true);
+  }
 
   // prompt history (persists; unsent draft stashed while browsing)
   let histList = [];
@@ -2407,12 +2997,21 @@
   let sessionId = null;
   let loadHistoryRetries = 0, loadHistorySid = null;
   const sessKey = "forge_sessions";
+  const PENDING_FORK = {};
+  let histView = "list";
+  try { histView = safeGet("forge_history_view") === "tree" ? "tree" : "list"; } catch (eHV) { histView = "list"; }
   const loadSessions = () => { try { const v = JSON.parse(safeGet(sessKey)); if (!Array.isArray(v)) return []; const seen = {}; return v.filter(s => s && typeof s === "object").map(s => {
       let turns = Array.isArray(s.turns) ? s.turns : (Array.isArray(s.messages) ? s.messages : []);
       turns = turns.slice(-100).map(t => typeof t === "string" ? { q: t, a: "" } : (t && typeof t === "object" ? { q: String(t.q ?? t.prompt ?? ""), a: String(t.a ?? t.html ?? t.answer ?? "") } : { q: "", a: "" }));
       const started = Number(s.started) || 0;
       const updatedAt = Math.max(Number(s.updatedAt) || 0, Number(s.updated) || 0, started) || 0;
-      return { id: String(s.id || ""), title: String(s.title || (turns[0] && turns[0].q) || "chat").slice(0, 60), started, updatedAt, turnCount: Number(s.turnCount) || turns.length, model: s.model ? String(s.model) : "", prov: s.prov ? String(s.prov) : "", subagent: !!(s.subagent || s.child), subRole: s.subRole ? String(s.subRole) : "", subName: s.subName ? String(s.subName) : "", subStatus: s.subStatus ? String(s.subStatus) : "", subSummary: s.subSummary ? String(s.subSummary) : "", turns };
+      const rawPar = s.parentSid != null ? s.parentSid : (s.sourceSid != null ? s.sourceSid : "");
+      const parentSid = rawPar === "" || rawPar == null ? "" : String(rawPar);
+      const rawFt = s.forkTurn !== undefined ? s.forkTurn : s.turnIndex;
+      const forkTurn = (rawFt === undefined || rawFt === null || rawFt === "") ? null : (Number.isFinite(Number(rawFt)) ? Number(rawFt) : rawFt);
+      const rawSub = s.subParentSid != null ? s.subParentSid : "";
+      const subParentSid = rawSub === "" || rawSub == null ? "" : String(rawSub);
+      return { id: String(s.id || ""), title: String(s.title || (turns[0] && turns[0].q) || "chat").slice(0, 60), started, updatedAt, turnCount: Number(s.turnCount) || turns.length, model: s.model ? String(s.model) : "", prov: s.prov ? String(s.prov) : "", subagent: !!(s.subagent || s.child), subRole: s.subRole ? String(s.subRole) : "", subName: s.subName ? String(s.subName) : "", subStatus: s.subStatus ? String(s.subStatus) : "", subSummary: s.subSummary ? String(s.subSummary) : "", parentSid, forkTurn, subParentSid, turns };
     }).filter(s => s.id && !seen[s.id] && (seen[s.id] = 1)); } catch (e) { return []; } };
   const saveSessions = (s) => { try { safeSet(sessKey, JSON.stringify(s.slice(0, 30))); } catch (e) {} };
   const ago = (t) => { if (!Number.isFinite(t) || t <= 0) return "—"; const m = Math.floor((Date.now() - t) / 60000); if (m < 1) return "just now"; if (m < 60) return m + "m ago"; const h = Math.floor(m / 60); if (h < 24) return h + "h ago"; const d = Math.floor(h / 24); if (d < 7) return d + "d ago"; try { return new Date(t).toLocaleDateString(); } catch (e) { return d + "d ago"; } };
@@ -2421,59 +3020,145 @@
     if (!lastPrompt) return;
     const all = loadSessions();
     let s = all.find(x => x.id === sessionId);
-    if (!s) { sessionId = "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); s = { id: sessionId, title: lastPrompt.slice(0, 60), started: Date.now(), turns: [] }; all.unshift(s); }
-    else { all.splice(all.indexOf(s), 1); all.unshift(s); }
+    if (!s) { sessionId = "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); s = { id: sessionId, title: lastPrompt.slice(0, 60), started: Date.now(), turns: [], parentSid: "", forkTurn: null, subParentSid: "" }; const pf = PENDING_FORK[sessionId]; if (pf) { if (pf.parentSid) s.parentSid = String(pf.parentSid); if (pf.forkTurn !== undefined) s.forkTurn = pf.forkTurn; try { delete PENDING_FORK[sessionId]; } catch (ePF) {} } all.unshift(s); }
+    else { all.splice(all.indexOf(s), 1); all.unshift(s); const pf2 = PENDING_FORK[s.id]; if (pf2) { if (pf2.parentSid) s.parentSid = String(pf2.parentSid); if (pf2.forkTurn !== undefined) s.forkTurn = pf2.forkTurn; try { delete PENDING_FORK[s.id]; } catch (ePF2) {} } }
     s.turns.push({ q: lastPrompt, a: html || "" });
     if (s.turns.length > 100) s.turns = s.turns.slice(-100);
     s.updatedAt = Date.now(); s.turnCount = s.turns.length; s.model = shortModel(curModel); s.prov = curSlug || s.prov || "";
     saveSessions(all);
   }
-  function renderHistoryList() {
+  function setHistView(v) { histView = v === "tree" ? "tree" : "list"; try { safeSet("forge_history_view", histView); } catch (eSV) {} try { syncHistView(); } catch (eSY) {} }
+  function syncHistView() { try { const btns = document.querySelectorAll('#htreeview [data-hview]'); btns.forEach(b => { const on = b.getAttribute("data-hview") === histView; b.setAttribute("aria-pressed", on ? "true" : "false"); b.style.borderColor = on ? "var(--accent)" : ""; b.style.color = on ? "var(--ink)" : ""; }); } catch (eSH) {} }
+  function historyRow(s, depth, conn) {
+    const row = document.createElement("div");
+    row.className = "hrow" + (s.id === sessionId ? " active" : "");
+    row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-label", "Restore chat: " + s.title);
+    const main = document.createElement("div"); main.className = "hmain";
+    const tt = document.createElement("div"); tt.className = "htitle"; tt.textContent = s.title;
+    const mt = document.createElement("div"); mt.className = "hmeta";
+    let meta = ago(s.updatedAt) + " · " + s.turnCount + " turn" + (s.turnCount === 1 ? "" : "s");
+    if (s.model) meta += " · " + s.model;
+    if (s.subagent) meta += " · subagent";
+    if (s.forkTurn !== null && s.forkTurn !== undefined && s.forkTurn !== "") meta += " · ⑂ turn " + s.forkTurn;
+    mt.textContent = meta;
+    main.append(tt, mt);
+    const del = document.createElement("button"); del.className = "hdel"; del.title = "Delete"; del.setAttribute("aria-label", "Delete chat: " + s.title); del.textContent = "✕";
+    del.addEventListener("click", (e) => { e.stopPropagation(); saveSessions(loadSessions().filter(x => x.id !== s.id)); if (s.id === sessionId) sessionId = null; renderHistoryList(); $("hsearch").focus(); });
+    const ed = document.createElement("button"); ed.className = "hdel hrename"; ed.title = "Rename"; ed.setAttribute("aria-label", "Rename chat: " + s.title); ed.textContent = "✎";
+    ed.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const inp = document.createElement("input"); inp.className = "hsearch"; inp.value = s.title; inp.style.width = "100%"; inp.style.flex = "1 1 auto";
+      tt.replaceWith(inp); inp.focus(); inp.select();
+      let closed = false;
+      const commit = (save) => { if (closed) return; closed = true; const v = inp.value.trim().slice(0, 60); if (save && v) applyRename(s.id, v); else renderHistoryList(); };
+      inp.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); commit(true); } else if (ev.key === "Escape") { ev.preventDefault(); commit(false); } });
+      inp.addEventListener("click", (ev) => ev.stopPropagation());
+      inp.addEventListener("blur", () => commit(true));
+    });
+    const restore = () => restoreSession(s.id);
+    main.addEventListener("click", restore);
+    row.addEventListener("click", (e) => { if (e.target === row) restore(); });
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); restore(); } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") { e.preventDefault(); const rs = [...$("hlist").querySelectorAll(".hrow")]; let i = rs.indexOf(row); if (e.key === "ArrowDown") i = Math.min(rs.length - 1, i + 1); else if (e.key === "ArrowUp") i = Math.max(0, i - 1); else if (e.key === "Home") i = 0; else i = rs.length - 1; if (rs[i]) rs[i].focus(); } else if (e.key === "Escape") { focusIfHidden($("history")); $("history").style.display = "none"; setExpanded("histbtn", false); intent.focus(); } });
+    if (depth > 0) {
+      const pad = document.createElement("span");
+      pad.textContent = conn || "├─";
+      pad.setAttribute("aria-hidden", "true");
+      pad.style.cssText = "flex:none;color:var(--faint);font-size:11px;margin-left:" + ((depth - 1) * 14) + "px;";
+      row.append(pad, main, ed, del);
+    } else {
+      row.append(main, ed, del);
+    }
+    try { row.dataset.depth = String(depth || 0); } catch (eD) {}
+    return row;
+  }
+  function historyEmptyInto(list, q) {
+    const em = document.createElement("div"); em.className = "hempty";
+    if (q) {
+      em.textContent = "No matches — ";
+      const b = document.createElement("button"); b.className = "hnew"; b.textContent = "clear search";
+      b.addEventListener("click", (ev) => { ev.stopPropagation(); $("hsearch").value = ""; renderHistoryList(); $("hsearch").focus(); });
+      em.appendChild(b);
+    } else {
+      em.textContent = "No past chats yet — send a prompt and it lands here.";
+    }
+    list.appendChild(em);
+  }
+  function renderHistoryFlat() {
     const q = ($("hsearch").value || "").toLowerCase();
     const list = $("hlist"); list.innerHTML = "";
     let all = [];
     try { all = loadSessions().map((s, i) => ({ s, i })).filter(x => !q || x.s.title.toLowerCase().includes(q) || x.s.turns.some(t => (t.q || "").toLowerCase().includes(q))).sort((a, b) => (b.s.updatedAt || 0) - (a.s.updatedAt || 0) || a.i - b.i).map(x => x.s); } catch (e) { all = []; }
-    if (!all.length) {
-      const em = document.createElement("div"); em.className = "hempty";
-      if (q) {
-        em.textContent = "No matches — ";
-        const b = document.createElement("button"); b.className = "hnew"; b.textContent = "clear search";
-        b.addEventListener("click", (ev) => { ev.stopPropagation(); $("hsearch").value = ""; renderHistoryList(); $("hsearch").focus(); });
-        em.appendChild(b);
-      } else {
-        em.textContent = "No past chats yet — send a prompt and it lands here.";
-      }
-      list.appendChild(em); return;
-    }
-    all.forEach(s => {
-      const row = document.createElement("div");
-      row.className = "hrow" + (s.id === sessionId ? " active" : "");
-      row.tabIndex = 0; row.setAttribute("role", "button"); row.setAttribute("aria-label", "Restore chat: " + s.title);
-      const main = document.createElement("div"); main.className = "hmain";
-      const tt = document.createElement("div"); tt.className = "htitle"; tt.textContent = s.title;
-      const mt = document.createElement("div"); mt.className = "hmeta";
-      mt.textContent = `${ago(s.updatedAt)} · ${s.turnCount} turn${s.turnCount === 1 ? "" : "s"}${s.model ? " · " + s.model : ""}${s.subagent ? " · subagent" : ""}`;
-      main.append(tt, mt);
-      const del = document.createElement("button"); del.className = "hdel"; del.title = "Delete"; del.setAttribute("aria-label", "Delete chat: " + s.title); del.textContent = "✕";
-      del.addEventListener("click", (e) => { e.stopPropagation(); saveSessions(loadSessions().filter(x => x.id !== s.id)); if (s.id === sessionId) sessionId = null; renderHistoryList(); $("hsearch").focus(); });
-      const ed = document.createElement("button"); ed.className = "hdel hrename"; ed.title = "Rename"; ed.setAttribute("aria-label", "Rename chat: " + s.title); ed.textContent = "✎";
-      ed.addEventListener("click", (e) => {
-        e.stopPropagation();
-        const inp = document.createElement("input"); inp.className = "hsearch"; inp.value = s.title; inp.style.width = "100%"; inp.style.flex = "1 1 auto";
-        tt.replaceWith(inp); inp.focus(); inp.select();
-        let closed = false;
-        const commit = (save) => { if (closed) return; closed = true; const v = inp.value.trim().slice(0, 60); if (save && v) applyRename(s.id, v); else renderHistoryList(); };
-        inp.addEventListener("keydown", (ev) => { ev.stopPropagation(); if (ev.key === "Enter") { ev.preventDefault(); commit(true); } else if (ev.key === "Escape") { ev.preventDefault(); commit(false); } });
-        inp.addEventListener("click", (ev) => ev.stopPropagation());
-        inp.addEventListener("blur", () => commit(true));
-      });
-      const restore = () => restoreSession(s.id);
-      main.addEventListener("click", restore);
-      row.addEventListener("click", (e) => { if (e.target === row) restore(); });
-      row.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); restore(); } else if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Home" || e.key === "End") { e.preventDefault(); const rs = [...$("hlist").querySelectorAll(".hrow")]; let i = rs.indexOf(row); if (e.key === "ArrowDown") i = Math.min(rs.length - 1, i + 1); else if (e.key === "ArrowUp") i = Math.max(0, i - 1); else if (e.key === "Home") i = 0; else i = rs.length - 1; if (rs[i]) rs[i].focus(); } else if (e.key === "Escape") { focusIfHidden($("history")); $("history").style.display = "none"; setExpanded("histbtn", false); intent.focus(); } });
-      row.append(main, ed, del); list.appendChild(row);
-    });
+    if (!all.length) { historyEmptyInto(list, q); return; }
+    all.forEach(s => { list.appendChild(historyRow(s, 0, "")); });
   }
+  function renderHistoryTree() {
+    const q = ($("hsearch").value || "").toLowerCase();
+    const list = $("hlist"); list.innerHTML = "";
+    let all = [];
+    try { all = loadSessions(); } catch (e) { all = []; }
+    if (!all.length) { historyEmptyInto(list, q); return; }
+    const byId = {};
+    all.forEach(s => { byId[s.id] = s; });
+    const parentOf = (s) => { const p = s.parentSid || s.subParentSid || ""; if (!p) return ""; if (!byId[p]) return ""; if (p === s.id) return ""; return String(p); };
+    const children = {};
+    let roots = [];
+    all.forEach(s => { const p = parentOf(s); if (p) { if (!children[p]) children[p] = []; children[p].push(s); } else roots.push(s); });
+    Object.keys(children).forEach(k => { try { children[k].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)); } catch (eS) {} });
+    roots.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    const isMatch = (s) => { if (!q) return true; try { if (s.title.toLowerCase().includes(q)) return true; } catch (eT) {} try { return s.turns.some(t => (t.q || "").toLowerCase().includes(q)); } catch (eT2) { return false; } };
+    let keep = null;
+    if (q) {
+      keep = {};
+      all.filter(isMatch).forEach(s => { let c = s; const seenA = {}; while (c && !seenA[c.id]) { seenA[c.id] = 1; keep[c.id] = 1; const p = parentOf(c); c = p ? byId[p] : null; } });
+    }
+    const ordered = [];
+    const visited = {};
+    const walk = (nodes, depth, path) => {
+      for (let ni = 0; ni < nodes.length; ni++) {
+        if (ordered.length >= 30) return;
+        const s = nodes[ni];
+        if (!s || visited[s.id]) continue;
+        if (path[s.id]) continue;
+        if (keep && !keep[s.id]) continue;
+        if (depth > 8) continue;
+        visited[s.id] = 1;
+        const isLast = ni === nodes.length - 1;
+        const conn = depth === 0 ? "" : (isLast ? "└─" : "├─");
+        ordered.push({ s, depth, conn });
+        if (depth >= 8) continue;
+        const kids = (children[s.id] || []).filter(k => !keep || keep[k.id]);
+        if (kids.length && ordered.length < 30) {
+          path[s.id] = 1;
+          walk(kids, depth + 1, path);
+          try { delete path[s.id]; } catch (eDP) {}
+        }
+      }
+    };
+    walk(roots.filter(s => !keep || keep[s.id]), 0, {});
+    if (ordered.length < 30) {
+      const rest = all.filter(s => !visited[s.id] && (!keep || keep[s.id])).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      rest.forEach(s => {
+        if (ordered.length >= 30) return;
+        visited[s.id] = 1;
+        ordered.push({ s, depth: 0, conn: "" });
+        const kids = (children[s.id] || []).filter(k => !visited[k.id] && (!keep || keep[k.id]));
+        if (kids.length) walk(kids, 1, {});
+      });
+    }
+    if (!ordered.length) { historyEmptyInto(list, q); return; }
+    ordered.slice(0, 30).forEach(o => { list.appendChild(historyRow(o.s, Math.min(o.depth, 8), o.conn)); });
+  }
+  function renderHistoryList() {
+    try { syncHistView(); } catch (eV) {}
+    if (histView === "tree") return renderHistoryTree();
+    return renderHistoryFlat();
+  }
+  try {
+    document.querySelectorAll('#htreeview [data-hview]').forEach(b => {
+      b.addEventListener("click", (e) => { e.stopPropagation(); setHistView(b.getAttribute("data-hview")); renderHistoryList(); try { $("hsearch").focus(); } catch (eF) {} });
+    });
+    syncHistView();
+  } catch (eHV2) {}
   function applyRename(id, title) {
     const t = String(title || "").trim().slice(0, 60);
     if (!t || !id) return false;
@@ -2519,6 +3204,8 @@
     focusIfHidden($("history")); $("history").style.display = "none"; setExpanded("histbtn", false);
     loadHistoryRetries = 0; loadHistorySid = id;
     post({ action: "loadHistory", sid: id });
+    try { TODOS_SID = id; TODOS_ITEMS = []; renderTodos(); post({ action: "todosGet", sid: id }); } catch (e) {}
+    try { clearPlanCard(); } catch (e) {} try { clearSkillCard(); } catch (e) {}
     const rt = [...transcript.querySelectorAll(":scope > .turn")];
     const rkeep = 10, rgate = Math.max(20, effectiveCompactAt(60));
     if (rt.length > rgate) {
@@ -2555,8 +3242,10 @@
     if (sd) sd.style.display = pinned ? "none" : "";
   });
 
-  function run(text) {
-    if (text.startsWith("/")) { intent.value = ""; grow(); slashRun(text); return; }
+  function run(text, fromExpansion) {
+    if (typeof text === "string" && text.startsWith("/")) {
+      if (!fromExpansion || isKnownSlash(text)) { intent.value = ""; grow(); slashRun(text); return; }
+    }
     if (working) return;
     closeOthers(); clearFind();
     working = true; continuation = false; runInterrupted = false; setWorking(true);
@@ -2628,7 +3317,7 @@
   }
 
   // ---- slash commands (Kilo-style: local, instant, no LLM round-trip) ----
-  const SLASH_HELP = "/compact — summarize older turns into an expandable block (aliases: /summarize, /smol, /condense)\n/settings — open Settings\n/clear, /new — start a fresh chat\n/regen, /regenerate — re-run the last prompt\n/model, /models — open the model picker\n/provider [slug] — switch provider (deepseek|openrouter|nvidia|openai|anthropic|opencode|opencode-go|ollama) or open settings\n/connect — open provider settings (Kilo-style connect)\n/allow <tool> — always allow one tool going forward\n/deny <tool> — block one tool outright · /undeny <tool> — unblock it\n/auto-approve [on|off] — master switch for unattended tool runs (aliases: /autoapprove /approve-all /approveall)\n/mcps — list servers · /mcps enable|disable|start|stop <name> · /mcps timeout <name> <secs>\n/agents — list subagent roles (built-ins + customs; manage in Settings → Subagents)\n/history, /sessions — open chat history · /resume — same list · /continue — resume the interrupted turn (or open history)\n/rename <title> — rename the current chat\n/status — show usage details\n/undo — revert the last turn · /redo — restore it · /copy — copy last answer · /copy-session — copy whole chat · /export — save transcript as markdown (rendered turns only) · /about — panel/provider info (no diagnostics copy) · /review — design review of the active model (ignores extra args) · /thinking, /toggle-thinking — toggle thinking blocks\n/help — this list\n/unrevert — restore the last reverted turns\n/diff — show the change diff · /timeline — show the event timeline · /share — save this transcript locally (local-only export, no remote link service) · /init — capture the current assembly context · /themes — switch dark/light palette\nNotifications — Settings toggle for approval + done + teammate OS toasts";
+  const SLASH_HELP = "/compact — summarize older turns into an expandable block (aliases: /summarize, /smol, /condense)\n/settings — open Settings\n/clear, /new — start a fresh chat\n/regen, /regenerate — re-run the last prompt\n/model, /models — open the model picker\n/provider [slug] — switch provider (deepseek|openrouter|nvidia|openai|anthropic|opencode|opencode-go|ollama) or open settings\n/connect — open provider settings (Kilo-style connect)\n/allow <tool> — always allow one tool going forward\n/deny <tool> — block one tool outright · /undeny <tool> — unblock it\n/auto-approve [on|off] — master switch for unattended tool runs (aliases: /autoapprove /approve-all /approveall)\n/mcps — list servers · /mcps enable|disable|start|stop <name> · /mcps timeout <name> <secs>\n/roots — list workspace roots shared with MCP servers (via roots/list)\n/agents — list subagent roles (built-ins + customs; manage in Settings → Subagents)\n/history, /sessions — open chat history · /resume — same list · /continue — resume the interrupted turn (or open history)\n/tree — open history in Tree view and focus search\n/rename <title> — rename the current chat\n/status — show usage details\n/undo — revert the last turn · /redo — restore it · /copy — copy last answer · /copy-session — copy whole chat · /export — save transcript as markdown (rendered turns only) · /about — panel/provider info (no diagnostics copy) · /review — design review of the active model (ignores extra args) · /thinking, /toggle-thinking — toggle thinking blocks\n/help — this list\n/unrevert — restore the last reverted turns\n/diff — show the change diff · /timeline — show the event timeline · /share — save this transcript locally (local-only export, no remote link service) · /init — capture the current assembly context · /rules — show always-loaded rules (manage in Settings → Rules) · /themes — switch dark/light palette\n/todos — show session tasks\n/skills — list skills (manage in Settings → Skills)\n/tools — browse available tools (Settings → Tools)\n/plan — show the current plan\n/shortcuts, /keys — show keyboard shortcuts\nNotifications — Settings toggle for approval + done + teammate OS toasts";
   function fallbackCopy(text) {
     try {
       const ta = document.createElement("textarea");
@@ -3027,7 +3716,7 @@
     const cmd = (parts[0] || "").toLowerCase(), args = parts.slice(1);
     switch (cmd) {
       case "clear": case "new": clearPanel(); break;
-      case "help": systemCard(SLASH_HELP.replace(/</g, "&lt;").replace(/\n/g, "<br>")); break;
+      case "help": systemCard(slashHelp().replace(/</g, "&lt;").replace(/\n/g, "<br>")); break;
       case "regen": case "regenerate":
         if (working) systemCard("Still working — wait for this run (or Esc to stop it), then ↻ or /regen re-runs it.");
         else if (lastPrompt && !lastPrompt.startsWith("/")) run(lastPrompt);
@@ -3219,7 +3908,69 @@
         break;
       }
       case "status": toggleCtx(true); break;
-      default: systemCard(`Unknown command <b>/${cmd.replace(/</g, "&lt;")}</b>.<br>${SLASH_HELP.replace(/</g, "&lt;").replace(/\n/g, "<br>")}`); break;
+      case "rules": {
+        const escR = (s) => String(s == null ? "" : s).replace(/</g, "&lt;");
+        const gR = Array.isArray(RULES_GLOBAL) ? RULES_GLOBAL : [];
+        const pR = Array.isArray(RULES_PROJECT) ? RULES_PROJECT : [];
+        const nm = (r) => "<b>" + escR(r.name) + "</b>";
+        const gList = gR.length ? gR.slice(0, 20).map(nm).join(", ") + (gR.length > 20 ? " <span class=\"sub\">+" + (gR.length - 20) + " more</span>" : "") : "none";
+        const pLabel = RULES_PROJECT_KEY ? "Project (" + escR(RULES_PROJECT_KEY) + ")" : "Project (no project active — global only)";
+        const pList = pR.length ? pR.slice(0, 20).map(nm).join(", ") + (pR.length > 20 ? " <span class=\"sub\">+" + (pR.length - 20) + " more</span>" : "") : "none";
+        if (!gR.length && !pR.length) systemCard("<div class=\"card\"><div class=\"top\"><span class=\"name\">Rules</span><span class=\"tag\">always-loaded</span></div><div class=\"sub\">No rules yet — they are injected into the system prompt on every run. Add some in Settings → Rules.</div></div>");
+        else systemCard("<div class=\"card\"><div class=\"top\"><span class=\"name\">Rules</span><span class=\"tag\">always-loaded</span></div><div class=\"sub\">Global: " + gList + "<br>" + pLabel + ": " + pList + "</div><div class=\"sub\">Injected into the system prompt on every run. Manage in Settings → Rules.</div></div>");
+        break;
+      }
+      case "todos": {
+        if (TODOS_ITEMS && TODOS_ITEMS.length) {
+          const w = renderTodos();
+          try { if (w) { w.scrollIntoView({ block: "nearest" }); if (!working) { const cb = w.querySelector("[data-todo-toggle]"); if (cb) cb.focus({ preventScroll: true }); else { w.focus({ preventScroll: true }); } } } } catch (e) {}
+        } else systemCard("No tasks yet — the agent will add them while it works.");
+        break;
+      }
+      case "skills": {
+        if (!hasBridge) { systemCard(needBridgeMsg("Listing skills")); break; }
+        if (!SKILLS_ITEMS.length) {
+          systemCard(`<div class="card"><div class="top"><span class="name">Skills</span><span class="tag">built-in</span></div><div class="sub">No skills yet — add some in Settings → Skills.</div></div>`);
+          try { post({ action: "skillsGet", sid: sessionId }); } catch (e2) {}
+          break;
+        }
+        try { post({ action: "skillsGet", sid: sessionId }); } catch (e2) {}
+        systemCard(skillSlashCard());
+        break;
+      }
+      case "plan": {
+        let pc = null;
+        try { pc = transcript.querySelector(":scope > .plancard-turn .plancard"); } catch (e) {}
+        if (PLAN_CARD && pc && pc.isConnected) {
+          try {
+            const pw = (pc.closest && pc.closest(".plancard-turn")) || pc;
+            pw.scrollIntoView({ block: "nearest" });
+            if (!working && pw.focus) pw.focus({ preventScroll: true });
+          } catch (e2) {}
+        } else systemCard("No plan yet — the agent will present one before risky changes.");
+        break;
+      }
+      case "tools": {
+        if (working) { systemCard("Still working — stop the run first"); break; }
+        showPop("settings");
+        try { $("toolsearch").value = ""; } catch (e0) {}
+        try { $("toollimit").value = "30"; } catch (e1) {}
+        try { postToolsCatalog(); } catch (e2) {}
+        try { $("toolsearch").focus(); } catch (e3) {}
+        break;
+      }
+      case "roots": {
+        if (!hasBridge) { systemCard(mcpRootsCard()); break; }
+        if (mcpRootsArr().length && MCP_ROOTS.configured) { systemCard(mcpRootsCard()); post({ action: "mcpRoots" }); break; }
+        mcpRootsPending = true; post({ action: "mcpRoots" }); break;
+      }
+      case "shortcuts": case "keys": openShortcuts(); break;
+      case "tree": setHistView("tree"); showPop("history"); renderHistoryList(); setExpanded("histbtn", true); setTimeout(() => { try { $("hsearch").focus(); } catch (eFT) {} }, 0); break;
+      default: {
+        const cc = CUSTOM_COMMANDS[cmd];
+        if (cc) { runCustomCommand(cc, args); break; }
+        systemCard(`Unknown command <b>/${cmd.replace(/</g, "&lt;")}</b>.<br>${slashHelp().replace(/</g, "&lt;").replace(/\n/g, "<br>")}`); break;
+      }
     }
     try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (e) {}
     scroll();
@@ -3628,7 +4379,7 @@
             } catch (e3) {}
             if (seen[String(sub.sid)]) return;
             seen[String(sub.sid)] = 1;
-            all.unshift({ id: sub.sid, title: ("[subagent " + sub.role + "] " + (sub.name || sub.sid)).slice(0, 60), subagent: true, subRole: sub.role || "", subName: sub.name || "", subStatus: sub.status || (sub.stopped ? "stopped" : "done"), subSummary: sub.summary || "", updatedAt: Date.parse(sub.createdAtUtc) || 0, turns: 0 });
+            all.unshift({ id: sub.sid, title: ("[subagent " + sub.role + "] " + (sub.name || sub.sid)).slice(0, 60), subagent: true, subRole: sub.role || "", subName: sub.name || "", subStatus: sub.status || (sub.stopped ? "stopped" : "done"), subSummary: sub.summary || "", subParentSid: sub.parentSid != null ? String(sub.parentSid) : "", parentSid: "", forkTurn: null, updatedAt: Date.parse(sub.createdAtUtc) || 0, turns: 0 });
             added = true;
           });
           if (added) { saveSessions(all); try { if ($("history") && $("history").style.display !== "none") renderHistoryList(); } catch (e2) {} }
@@ -3788,12 +4539,50 @@
       try { btns.querySelector("button").focus({ preventScroll: true }); } catch (e2) {}
     }
     else if (m.type === "rules") {
-      if (Array.isArray(m.allow)) { try { safeSet(allowKey, JSON.stringify(m.allow.slice(0, 30))); } catch (e) {} }
-      if (Array.isArray(m.deny)) { try { safeSet(denyKey, JSON.stringify(m.deny.slice(0, 30))); } catch (e) {} }
-      renderRules(Array.isArray(m.allow) ? m.allow : null, Array.isArray(m.deny) ? m.deny : null);
+      if (Array.isArray(m.global) || Array.isArray(m.project) || m.projectKey !== undefined) {
+        if (Array.isArray(m.global)) {
+          RULES_GLOBAL = m.global.map(normRule).filter(Boolean);
+          Object.keys(ruleDeleted.global).forEach(n => { if (!RULES_GLOBAL.some(r => r.name === n)) delete ruleDeleted.global[n]; });
+        }
+        if (Array.isArray(m.project)) {
+          RULES_PROJECT = m.project.map(normRule).filter(Boolean);
+          Object.keys(ruleDeleted.project).forEach(n => { if (!RULES_PROJECT.some(r => r.name === n)) delete ruleDeleted.project[n]; });
+        }
+        if (m.projectKey !== undefined) RULES_PROJECT_KEY = String(m.projectKey || "");
+        renderRuleSettings();
+      } else {
+        if (Array.isArray(m.allow)) { try { safeSet(allowKey, JSON.stringify(m.allow.slice(0, 30))); } catch (e) {} }
+        if (Array.isArray(m.deny)) { try { safeSet(denyKey, JSON.stringify(m.deny.slice(0, 30))); } catch (e) {} }
+        renderRules(Array.isArray(m.allow) ? m.allow : null, Array.isArray(m.deny) ? m.deny : null);
+      }
+    }
+    else if (m.type === "skills") {
+      try {
+        if (m.sid && sessionId && m.sid !== sessionId) return;
+        if (Array.isArray(m.skills)) {
+          SKILLS_ITEMS = m.skills.map(normSkill).filter(Boolean);
+          Object.keys(skillDeleted).forEach(n => { if (!SKILLS_ITEMS.some(r => r.name === n)) delete skillDeleted[n]; });
+        }
+        if (Array.isArray(m.loaded)) SKILLS_LOADED = m.loaded.map(x => String(x)).filter(Boolean);
+        renderSkillSettings();
+      } catch (e) {}
+    }
+    else if (m.type === "skill") {
+      try { if (m.sid && sessionId && m.sid !== sessionId) return; renderSkillCard(m); } catch (e) {}
     }
     else if (m.type === "toolPolicy") {
       renderToolPolicy(Array.isArray(m.tools) ? m.tools : null, (m.policy && typeof m.policy === "object") ? m.policy : null);
+    }
+    else if (m.type === "toolsCatalog") {
+      try {
+        const wq = String(m.query == null ? "" : m.query);
+        const wl = Number(m.limit == null ? 30 : m.limit);
+        if ((wq + "\n" + wl) !== toolCatalogWant) return;
+        renderToolBrowser(Array.isArray(m.tools) ? m.tools : []);
+      } catch (e) {}
+    }
+    else if (m.type === "toolDescribe") {
+      try { renderToolSchema(m); } catch (e) {}
     }
 
     else if (m.type === "compacted") {
@@ -3874,6 +4663,14 @@
       renderMcpServers();
       if (mcpListPending) { mcpListPending = false; try { systemCard(`<div class="card"><div class="answer">${renderMarkdown(mcpListText(mcpServers))}</div></div>`); } catch (e) {} }
     }
+    else if (m.type === "mcpRoots") {
+      try {
+        const rs = Array.isArray(m.roots) ? m.roots.filter((r) => r && (r.uri != null || r.name != null)).map((r) => ({ name: String(r.name == null ? "" : r.name), uri: String(r.uri == null ? "" : r.uri) })) : [];
+        MCP_ROOTS = { roots: rs, configured: !!m.configured };
+        renderMcpRoots();
+        if (mcpRootsPending) { mcpRootsPending = false; systemCard(mcpRootsCard()); }
+      } catch (e) {}
+    }
 
     else if (m.type === "notifyConfig") {
       if ($("notifytgl")) $("notifytgl").checked = !!m.on;
@@ -3926,7 +4723,7 @@
     }
 
     else if (m.type === "step") { if (!working || !turn) return; stepLine(m.agent, m.gloss, m.state, m.result); }
-    else if (m.type === "status") { if (!working || !turn) return; stepLine(null, m.message, "run"); }
+    else if (m.type === "status") { if (working && turn) stepLine(null, m.message, "run"); else if (m.message) systemCard(String(m.message).replace(/</g, "&lt;")); }
 
     else if (m.type === "attached") { showChip(m.name); }
     else if (m.type === "attachCleared") { hideChip(); }
@@ -4045,6 +4842,16 @@
       systemCard(m.interrupted ? "Continuing from the interruption…" : "Continuing…");
     }
     else if (m.type === "forked") {
+      const fkSid = m.sid != null ? String(m.sid) : "";
+      const fkPar = m.sourceSid != null ? String(m.sourceSid) : "";
+      const fkRaw = m.turnIndex;
+      const fkTurn = (fkRaw === undefined || fkRaw === null || fkRaw === "") ? null : (Number.isFinite(Number(fkRaw)) ? Number(fkRaw) : fkRaw);
+      if (fkSid) PENDING_FORK[fkSid] = { parentSid: fkPar, forkTurn: fkTurn };
+      try {
+        const fAll = loadSessions();
+        const fS = fkSid ? fAll.find(x => x.id === fkSid) : null;
+        if (fS && fkPar) { fS.parentSid = fkPar; fS.forkTurn = fkTurn; saveSessions(fAll); }
+      } catch (eF) {}
       sessionId = m.sid || sessionId;
       systemCard(`<div class="card"><div class="top"><span class="name">Forked into a new chat</span><span class="tag">branch</span></div><div class="sub">This turn starts a new session — send a prompt to continue on the branch.</div></div>`);
       renderHistoryList(); renderCtx();
@@ -4151,8 +4958,26 @@
     else if (m.type === "agentLimits") { try { renderAgentLimits(m); } catch (e) {} }
     else if (m.type === "agentTrace") { try { renderAgentTrace(m); } catch (e) {} }
     else if (m.type === "agentStatus") { try { renderAgentStatus(m); } catch (e) {} }
-    // safety net: an unknown TERMINAL card must still stop the gerund + end the turn (never leave it looping).
-    // Known informational traffic is ignored instead — it must never abort a live run.
+    else if (m.type === "commands") {
+      try {
+        BUILTIN_COMMANDS = Array.isArray(m.builtIn) ? m.builtIn.filter(b => b && b.name).map(b => ({ name: String(b.name), description: String(b.description || "") })) : [];
+        CUSTOM_COMMANDS = {};
+        (Array.isArray(m.custom) ? m.custom : []).forEach(c => { const n = normCustomCmd(c); if (n) CUSTOM_COMMANDS[n.name] = n; });
+        cmdDeleted = {};
+        renderCmdSettings();
+      } catch (e) {}
+    }
+    else if (m.type === "todos") {
+      try {
+        if (m.sid && sessionId && m.sid !== sessionId) return;
+        if (m.sid !== undefined) TODOS_SID = m.sid || TODOS_SID || sessionId;
+        else if (sessionId) TODOS_SID = TODOS_SID || sessionId;
+        TODOS_ITEMS = todosNorm(m.todos);
+        renderTodos();
+        try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (ef) {}
+      } catch (e) {}
+    }
+    else if (m.type === "plan") { try { if (m.sid && sessionId && m.sid !== sessionId) return; renderPlan(m); } catch (e) {} }
     else if (working && !INFORMATIONAL_TYPES.has(String(m.type || ""))) { finish(m.info ? `<div class="card ok"><div class="sub">${String(m.info).replace(/</g,"<")}</div></div>` : ""); }
   }
 
@@ -4923,6 +5748,479 @@
   renderPill();
   try { wireAgentLimits(); } catch (e) {}
 
+  function normRule(c) {
+    if (!c || typeof c !== "object") return null;
+    const name = String(c.name || "").trim();
+    if (!name) return null;
+    return { name: name.slice(0, 80), body: String(c.body != null ? c.body : "") };
+  }
+  function ruleListForScope() { return ruleScope === "project" ? RULES_PROJECT : RULES_GLOBAL; }
+  function renderRuleSettings() {
+    try {
+      const seg = $("ruleseg");
+      if (seg) Array.prototype.forEach.call(seg.querySelectorAll("button"), b => { b.classList.toggle("on", (b.getAttribute("data-scope") || "") === ruleScope); });
+      const sub = $("rulesub");
+      if (sub) {
+        if (ruleScope === "project") sub.textContent = RULES_PROJECT_KEY ? "Active assembly project: " + RULES_PROJECT_KEY : "No project active — showing project rules (global only applies).";
+        else sub.textContent = RULES_PROJECT_KEY ? "Global — applies to every project (active: " + RULES_PROJECT_KEY + ")." : "Global — applies to every project.";
+      }
+      const host = $("rulelist");
+      if (!host) return;
+      host.innerHTML = "";
+      const all = ruleListForScope() || [];
+      const names = all.slice(0, 20);
+      if (!names.length) {
+        const em = document.createElement("div");
+        em.className = "cempty";
+        em.textContent = ruleScope === "project" ? (RULES_PROJECT_KEY ? "no project rules yet — + Add to create one." : "no project active — + Add still works for this session.") : "no global rules yet — + Add to create one.";
+        host.appendChild(em);
+      }
+      names.forEach((r, i) => {
+        const row = document.createElement("div");
+        row.className = "crow";
+        const nm = document.createElement("span"); nm.className = "cid"; nm.textContent = r.name;
+        const pv = document.createElement("span"); pv.className = "clab";
+        pv.textContent = String(r.body || "").replace(/\s+/g, " ").slice(0, 80) || "—";
+        pv.style.maxWidth = "90px";
+        const eb = document.createElement("button"); eb.className = "editprov"; eb.title = "Edit"; eb.setAttribute("aria-label", "Edit rule " + r.name); eb.textContent = "✎";
+        eb.addEventListener("click", () => openRuleEditor(i));
+        const db = document.createElement("button"); db.title = "Delete"; db.setAttribute("aria-label", "Delete rule " + r.name); db.textContent = "✕";
+        db.addEventListener("click", () => {
+          const arr = ruleListForScope();
+          const gone = arr.splice(i, 1)[0];
+          if (gone) ruleDeleted[ruleScope][gone.name] = true;
+          if (ruleEditIdx === i) closeRuleEditor();
+          else if (ruleEditIdx > i) ruleEditIdx--;
+          renderRuleSettings();
+          postRulesSave();
+        });
+        row.append(nm, pv, eb, db);
+        row.title = String(r.body || "");
+        host.appendChild(row);
+      });
+      if (all.length > names.length) {
+        const more = document.createElement("div");
+        more.className = "cempty";
+        more.textContent = "+" + (all.length - names.length) + " more (cap 20 shown)";
+        host.appendChild(more);
+      }
+      const add = $("ruleadd");
+      if (add) add.textContent = ruleScope === "project" ? "+ Add to project" : "+ Add global";
+    } catch (e) {}
+  }
+  function openRuleEditor(i) {
+    try {
+      const arr = ruleListForScope();
+      const r = (typeof i === "number" && i >= 0 && arr[i]) ? arr[i] : null;
+      ruleEditIdx = r ? i : -1;
+      $("rulename").value = r ? r.name : "";
+      $("rulename").disabled = !!r;
+      $("rulebody").value = r ? (r.body || "") : "";
+      $("ruleedit").style.display = "";
+      try { const f = r ? $("rulebody") : $("rulename"); if (f && f.focus) f.focus(); } catch (e2) {}
+    } catch (e) {}
+  }
+  function closeRuleEditor() { try { $("ruleedit").style.display = "none"; ruleEditIdx = -1; } catch (e) {} }
+  function postRulesSave() {
+    try {
+      const arr = ruleListForScope().map(r => ({ name: r.name, body: r.body || "" }));
+      Object.keys(ruleDeleted[ruleScope] || {}).forEach(n => { arr.push({ name: n, delete: true }); });
+      if (!hasBridge) { systemCard(needBridgeMsg("Saving rules")); return; }
+      post({ action: "rulesSave", scope: ruleScope, rules: arr });
+    } catch (e) {}
+  }
+  let cmdEditName = null;
+  function renderCmdSettings() {
+    try {
+      const host = $("cmdlist");
+      if (!host) return;
+      host.innerHTML = "";
+      const all = Object.keys(CUSTOM_COMMANDS).sort();
+      const names = all.slice(0, 50);
+      if (!names.length) {
+        const em = document.createElement("div");
+        em.className = "cempty";
+        em.textContent = "no custom commands yet — + Add to create one.";
+        host.appendChild(em);
+      }
+      names.forEach(n => {
+        const c = CUSTOM_COMMANDS[n];
+        const row = document.createElement("div");
+        row.className = "crow";
+        const nm = document.createElement("span"); nm.className = "cid"; nm.textContent = c.name;
+        const lab = document.createElement("span"); lab.className = "clab";
+        lab.textContent = String(c.argumentHint || c.description || "custom").slice(0, 60);
+        const eb = document.createElement("button"); eb.className = "editprov"; eb.title = "Edit"; eb.setAttribute("aria-label", "Edit command " + c.name); eb.textContent = "✎";
+        eb.addEventListener("click", () => openCmdEditor(c.name));
+        const db = document.createElement("button"); db.title = "Delete"; db.setAttribute("aria-label", "Delete command " + c.name); db.textContent = "✕";
+        db.addEventListener("click", () => {
+          delete CUSTOM_COMMANDS[c.name];
+          cmdDeleted[c.name] = true;
+          renderCmdSettings();
+          postCommandsSave();
+        });
+        row.append(nm, lab, eb, db);
+        row.title = (c.description || "") + ((c.model || "").trim() ? " · model: " + c.model.trim() : "");
+        host.appendChild(row);
+      });
+      if (all.length > names.length) {
+        const more = document.createElement("div");
+        more.className = "cempty";
+        more.textContent = "+" + (all.length - names.length) + " more (cap 50 shown)";
+        host.appendChild(more);
+      }
+    } catch (e) {}
+  }
+  function openCmdEditor(name) {
+    try {
+      const c = (name && CUSTOM_COMMANDS[name]) || null;
+      cmdEditName = c ? c.name : null;
+      $("cmdname").value = c ? c.name : "";
+      $("cmdname").disabled = !!c;
+      $("cmddesc").value = c ? (c.description || "") : "";
+      $("cmdhint").value = c ? (c.argumentHint || "") : "";
+      $("cmdmodel").value = c ? (c.model || "") : "";
+      $("cmdbody").value = c ? (c.body || "") : "";
+      $("cmdedit").style.display = "";
+      try { ((c ? $("cmddesc") : $("cmdname")) || {}).focus(); } catch (e) {}
+    } catch (e) {}
+  }
+  function closeCmdEditor() { try { $("cmdedit").style.display = "none"; cmdEditName = null; } catch (e) {} }
+  function postCommandsSave() {
+    try {
+      const arr = Object.values(CUSTOM_COMMANDS).map(c => {
+        const o = { name: c.name, description: c.description || "", argumentHint: c.argumentHint || "", body: c.body || "" };
+        if ((c.model || "").trim()) o.model = c.model.trim();
+        return o;
+      });
+      Object.keys(cmdDeleted).forEach(n => { if (!CUSTOM_COMMANDS[n]) arr.push({ name: n, delete: true }); });
+      post({ action: "commandsSave", commands: arr });
+    } catch (e) {}
+  }
+  let cmpOpen = false, cmpItems = [], cmpIdx = 0;
+  function cmdAll() {
+    const built = SLASH_CMDS.map(c => ({ name: c[0], desc: c[1], kind: "built-in", hint: "" }));
+    const customs = Object.values(CUSTOM_COMMANDS).map(c => ({ name: c.name, desc: c.description || "custom command", kind: "custom", hint: c.argumentHint || "", body: c.body || "" }));
+    return built.concat(customs);
+  }
+  function cmpFilter() {
+    const q = ($("cmpinput").value || "").toLowerCase().replace(/^\//, "");
+    const score = (name, desc) => {
+      if (!q) return 2;
+      if (name === q) return 3;
+      if (name.indexOf(q) === 0) return 2;
+      if ((name + " " + desc).toLowerCase().indexOf(q) >= 0) return 1;
+      return 0;
+    };
+    cmpItems = cmdAll().map(c => ({ name: c.name, desc: c.desc, kind: c.kind, hint: c.hint, body: c.body, s: score(c.name, c.desc) }))
+      .filter(x => x.s > 0)
+      .sort((a, b) => b.s - a.s || (a.kind === b.kind ? 0 : a.kind === "built-in" ? -1 : 1) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .slice(0, 50);
+    cmpIdx = 0;
+    cmpRender();
+  }
+  function cmpRender() {
+    const list = $("cmplist");
+    if (!list) return;
+    list.innerHTML = "";
+    if (!cmpItems.length) {
+      const em = document.createElement("div");
+      em.className = "cempty";
+      em.textContent = "no matching commands";
+      list.appendChild(em);
+    }
+    cmpItems.forEach((c, i) => {
+      const row = document.createElement("div");
+      row.className = "mrow" + (i === cmpIdx ? " kb" : "");
+      const label = (c.kind === "custom" && c.hint) ? c.desc + " [" + c.hint + "]" : c.desc;
+      row.innerHTML = `<span class="mname"><span class="mcmd">/${c.name.replace(/</g, "&lt;")}</span><span class="mdesc">${String(label).replace(/</g, "&lt;")}</span></span><span class="mtag">${c.kind}</span>`;
+      row.addEventListener("mousedown", (e) => { e.preventDefault(); cmpAccept(i); });
+      list.appendChild(row);
+    });
+    $("cmpcount").textContent = cmpItems.length + " commands";
+    try { const rows = list.querySelectorAll(".mrow"); if (rows[cmpIdx]) rows[cmpIdx].scrollIntoView({ block: "nearest" }); } catch (e) {}
+  }
+  function cmpCloseFn() { cmpOpen = false; const p = $("cmdpalette"); if (p) p.style.display = "none"; }
+  function cmpOpenFn() {
+    if (working) { systemCard("Still working — stop the run first"); return; }
+    closeOthers("cmdpalette");
+    cmpOpen = true;
+    const p = $("cmdpalette");
+    if (!p) { cmpOpen = false; return; }
+    p.style.display = "flex";
+    try { p.style.maxHeight = ""; } catch (e) {}
+    $("cmpinput").value = "";
+    cmpFilter();
+    setTimeout(() => { try { $("cmpinput").focus(); } catch (e) {} }, 0);
+  }
+  function toggleCmdPalette() { if (cmpOpen && $("cmdpalette").style.display !== "none") { cmpCloseFn(); intent.focus(); } else cmpOpenFn(); }
+  const SHORTCUTS = [
+    { g: "Compose", k: ["Enter"], d: "Send the prompt" },
+    { g: "Compose", k: ["Shift+Enter"], d: "New line in the composer" },
+    { g: "History", k: ["Up"], d: "Previous prompt at first line" },
+    { g: "History", k: ["Down"], d: "Next prompt or restore draft at last line" },
+    { g: "Search", k: ["Ctrl/Cmd+F"], d: "Search this chat" },
+    { g: "Search", k: ["Ctrl/Cmd+K"], d: "Command palette" },
+    { g: "Search", k: ["Esc"], d: "Close popover, then stop run, then dismiss approval" },
+    { g: "Search", k: ["?"], d: "Show this shortcut list outside text fields" },
+    { g: "Editing", k: ["Ctrl/Cmd+Z"], d: "Restore draft from before Enhance" },
+    { g: "Editing", k: ["Shift+Tab"], d: "Cycle reasoning effort on supported models" },
+    { g: "Commands", k: ["/"], d: "Slash commands: Enter or Tab accepts, Up and Down move, Esc closes" },
+    { g: "Commands", k: ["@"], d: "Mention a file: Enter or Tab accepts, Up and Down move, Esc closes" },
+    { g: "Commands", k: ["Ctrl+V"], d: "Paste files to attach them" },
+    { g: "Commands", k: ["/shortcuts", "/keys"], d: "Show this shortcut list" },
+    { g: "Turn actions", k: ["revert"], d: "Revert to here, edit and resend, per-turn click" },
+    { g: "Turn actions", k: ["resend"], d: "Re-run this turn, per-turn click" },
+    { g: "Turn actions", k: ["copy"], d: "Copy this answer, per-turn click" },
+    { g: "Turn actions", k: ["fork"], d: "Fork a new chat from this turn, per-turn click" },
+    { g: "Turn actions", k: ["continue"], d: "Continue the interrupted turn, per-turn click" }
+  ];
+  function renderShortcuts() {
+    const q = ($("shortcutsearch").value || "").toLowerCase().trim();
+    const box = $("shortcutlist"); box.innerHTML = "";
+    let lastG = "";
+    SHORTCUTS.forEach(s => {
+      const hay = (s.k.join(" ") + " " + s.d + " " + s.g).toLowerCase();
+      if (q && hay.indexOf(q) < 0) return;
+      if (s.g !== lastG) { lastG = s.g; const gh = document.createElement("div"); gh.className = "sgroup"; gh.textContent = s.g; box.appendChild(gh); }
+      const row = document.createElement("div"); row.className = "mrow";
+      const nm = document.createElement("span"); nm.className = "mname"; nm.textContent = s.d; row.appendChild(nm);
+      const ks = document.createElement("span"); ks.className = "skeys";
+      s.k.forEach(k => { const kb = document.createElement("span"); kb.className = "kbd"; kb.textContent = k; ks.appendChild(kb); });
+      row.appendChild(ks); box.appendChild(row);
+    });
+    if (!box.children.length) { const em = document.createElement("div"); em.className = "mrow"; em.textContent = "No matches"; box.appendChild(em); }
+  }
+  function openShortcuts() {
+    closeOthers("shortcuthelp");
+    try { $("shortcutsearch").value = ""; } catch (e) {}
+    renderShortcuts();
+    const h = $("shortcuthelp"); h.style.display = "flex";
+    setTimeout(() => { try { $("shortcutsearch").focus(); } catch (e2) {} }, 0);
+  }
+  $("shortcutbtn").addEventListener("click", (e) => { e.stopPropagation(); const h = $("shortcuthelp"); if (h && h.style.display !== "none") { h.style.display = "none"; intent.focus(); } else openShortcuts(); });
+  $("shortcutclose").addEventListener("click", () => { $("shortcuthelp").style.display = "none"; intent.focus(); });
+  $("shortcuthelp").addEventListener("click", (e) => { if (e.target === $("shortcuthelp")) { $("shortcuthelp").style.display = "none"; intent.focus(); } });
+  $("shortcutsearch").addEventListener("input", () => renderShortcuts());
+  $("shortcutsearch").addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); $("shortcuthelp").style.display = "none"; intent.focus(); } });
+  function cmpAccept(i) {
+    const c = cmpItems[i];
+    if (!c) return;
+    cmpCloseFn();
+    if (c.kind !== "custom") {
+      intent.value = "/" + c.name + " ";
+      try { intent.setSelectionRange(intent.value.length, intent.value.length); } catch (e) {}
+      grow(); intent.focus();
+      return;
+    }
+    const cc = CUSTOM_COMMANDS[c.name];
+    if (cc && !(cc.argumentHint || "").trim() && !/\$ARGUMENTS|\{\{args\}\}|\$args|\$[1-9]/.test(cc.body || "")) { slashRun("/" + c.name); return; }
+    intent.value = "/" + c.name + " ";
+    try { intent.setSelectionRange(intent.value.length, intent.value.length); } catch (e) {}
+    grow(); intent.focus();
+  }
+  if ($("ruleseg")) $("ruleseg").addEventListener("click", (e) => { const b = e.target.closest("button[data-scope]"); if (!b) return; ruleScope = b.getAttribute("data-scope") === "project" ? "project" : "global"; closeRuleEditor(); renderRuleSettings(); });
+  if ($("ruleadd")) $("ruleadd").addEventListener("click", () => openRuleEditor(-1));
+  if ($("rulecancel")) $("rulecancel").addEventListener("click", closeRuleEditor);
+  if ($("rulesaveone")) $("rulesaveone").addEventListener("click", () => {
+    try {
+      const arr = ruleListForScope();
+      const body = ($("rulebody").value || "").trim();
+      if (ruleEditIdx >= 0 && arr[ruleEditIdx]) {
+        arr[ruleEditIdx].body = $("rulebody").value || "";
+        delete ruleDeleted[ruleScope][arr[ruleEditIdx].name];
+      } else {
+        const nm = ($("rulename").value || "").trim();
+        if (!nm) { systemCard("Name the rule first — e.g. <b>units-mm</b>."); return; }
+        if (!body) { systemCard("Give <b>" + escHtml(nm) + "</b> a body first — that's the text injected on every run."); return; }
+        if (arr.some(r => String(r.name || "").toLowerCase() === nm.toLowerCase())) { systemCard("A rule named <b>" + escHtml(nm) + "</b> already exists in this scope — edit it instead."); return; }
+        arr.push({ name: nm.slice(0, 80), body: $("rulebody").value || "" });
+        delete ruleDeleted[ruleScope][nm];
+      }
+      closeRuleEditor(); renderRuleSettings(); postRulesSave();
+    } catch (e) {}
+  });
+  renderRuleSettings();
+  function normSkill(c) {
+    if (!c || typeof c !== "object") return null;
+    const name = String(c.name || "").trim();
+    if (!name) return null;
+    return { name: name.slice(0, 80), description: String(c.description != null ? c.description : ""), body: String(c.body != null ? c.body : "") };
+  }
+  function isSkillLoaded(nm) { try { return SKILLS_LOADED.some(x => String(x).toLowerCase() === String(nm).toLowerCase()); } catch (e) { return false; } }
+  function skillSlashCard() {
+    const items = (SKILLS_ITEMS || []).slice(0, 50);
+    if (!items.length) return `<div class="card"><div class="top"><span class="name">Skills</span><span class="tag">built-in</span></div><div class="sub">No skills yet — add some in Settings → Skills.</div></div>`;
+    const rows = items.map(s => {
+      const loaded = isSkillLoaded(s.name);
+      return `<div class="sub">${loaded ? "● " : "○ "}<b>${escHtml(s.name)}</b>${s.description ? " — " + escHtml(String(s.description).slice(0, 140)) : ""}${loaded ? ` <span class="tag">loaded</span>` : ""}</div>`;
+    }).join("");
+    return `<div class="card"><div class="top"><span class="name">Skills</span><span class="tag">/skills</span></div>${rows}<div class="sub">manage in Settings → Skills</div></div>`;
+  }
+  function renderSkillSettings() {
+    try {
+      const host = $("skilllist");
+      if (!host) return;
+      host.innerHTML = "";
+      const all = SKILLS_ITEMS || [];
+      const names = all.slice(0, 50);
+      if (!names.length) {
+        const em = document.createElement("div");
+        em.className = "cempty";
+        em.textContent = "no skills yet — + Add to create one.";
+        host.appendChild(em);
+      }
+      names.forEach((r, i) => {
+        const row = document.createElement("div");
+        row.className = "crow";
+        const nm = document.createElement("span"); nm.className = "cid"; nm.textContent = r.name;
+        const pv = document.createElement("span"); pv.className = "clab";
+        pv.textContent = String(r.description || r.body || "").replace(/\s+/g, " ").slice(0, 80) || "—";
+        pv.style.maxWidth = "90px";
+        row.title = String(r.description || "") + (r.body ? "\n---\n" + String(r.body).slice(0, 500) : "");
+        if (isSkillLoaded(r.name)) {
+          const tag = document.createElement("span"); tag.className = "tag"; tag.textContent = "Loaded";
+          tag.style.cssText = "font-size:10px;padding:1px 7px;border-radius:20px;background:var(--mint-soft);color:var(--mint);border:1px solid rgba(126,211,160,.30);";
+          row.append(nm, pv, tag);
+        } else { row.append(nm, pv); }
+        const lb = document.createElement("button"); lb.className = "editprov"; lb.title = "Load " + r.name; lb.setAttribute("aria-label", "Load skill " + r.name); lb.textContent = "Load";
+        lb.style.cssText = "font-size:10.5px;";
+        lb.addEventListener("click", () => { try { if (!hasBridge) { systemCard(needBridgeMsg("Loading a skill")); return; } post({ action: "skillLoad", name: r.name }); } catch (e) {} });
+        const eb = document.createElement("button"); eb.className = "editprov"; eb.title = "Edit"; eb.setAttribute("aria-label", "Edit skill " + r.name); eb.textContent = "✎";
+        eb.addEventListener("click", () => openSkillEditor(i));
+        const db = document.createElement("button"); db.title = "Delete"; db.setAttribute("aria-label", "Delete skill " + r.name); db.textContent = "✕";
+        db.addEventListener("click", () => {
+          const gone = SKILLS_ITEMS.splice(i, 1)[0];
+          if (gone) skillDeleted[gone.name] = true;
+          if (skillEditIdx === i) closeSkillEditor();
+          else if (skillEditIdx > i) skillEditIdx--;
+          renderSkillSettings();
+          postSkillsSave();
+        });
+        row.append(lb, eb, db);
+        host.appendChild(row);
+      });
+      if (all.length > names.length) {
+        const more = document.createElement("div");
+        more.className = "cempty";
+        more.textContent = "+" + (all.length - names.length) + " more (cap 50 shown)";
+        host.appendChild(more);
+      }
+    } catch (e) {}
+  }
+  function openSkillEditor(i) {
+    try {
+      const r = (typeof i === "number" && i >= 0 && SKILLS_ITEMS[i]) ? SKILLS_ITEMS[i] : null;
+      skillEditIdx = r ? i : -1;
+      $("skillname").value = r ? r.name : "";
+      $("skillname").disabled = !!r;
+      $("skilldesc").value = r ? (r.description || "") : "";
+      $("skillbody").value = r ? (r.body || "") : "";
+      $("skilledit").style.display = "";
+      try { const f = r ? $("skillbody") : $("skillname"); if (f && f.focus) f.focus(); } catch (e2) {}
+    } catch (e) {}
+  }
+  function closeSkillEditor() { try { $("skilledit").style.display = "none"; skillEditIdx = -1; } catch (e) {} }
+  function postSkillsSave() {
+    try {
+      const arr = SKILLS_ITEMS.map(r => ({ name: r.name, description: r.description || "", body: r.body || "" }));
+      Object.keys(skillDeleted || {}).forEach(n => { arr.push({ name: n, description: "", body: "", delete: true }); });
+      if (!hasBridge) { systemCard(needBridgeMsg("Saving skills")); return; }
+      post({ action: "skillsSave", skills: arr });
+    } catch (e) {}
+  }
+  function skillBodyHtml(body) {
+    const src = String(body == null ? "" : body);
+    if (!src.trim()) return `<div class="sub">No body.</div>`;
+    try { if (typeof renderMarkdown === "function") { const h = renderMarkdown(src); if (h) return h; } } catch (e) {}
+    return `<pre>${escHtml(src)}</pre>`;
+  }
+  function renderSkillCard(m) {
+    try {
+      if (!m || typeof m !== "object") return;
+      const name = String(m.name == null ? "" : m.name);
+      if (!name) return;
+      if (m.sid !== undefined && m.sid) SKILLS_SID = m.sid;
+      const desc = String(m.description == null ? "" : m.description);
+      const body = String(m.body == null ? "" : m.body);
+      const note = String(m.note == null ? "" : m.note);
+      const wasBottom = nearBottom();
+      const em = $("empty"); if (em) em.remove();
+      let card = null;
+      try { card = transcript.querySelector('.skillcard[data-skill-name="' + name.replace(/"/g, "") + '"]'); if (card && !card.isConnected) card = null; } catch (e0) { card = null; }
+      let wrap = card && card.closest ? card.closest(".skillcard-turn") : null;
+      if (!wrap || !wrap.isConnected) {
+        wrap = document.createElement("div");
+        wrap.className = "turn skillcard-turn";
+        wrap.setAttribute("tabindex", "-1");
+        card = document.createElement("div");
+        card.className = "card skillcard collapsed";
+        wrap.appendChild(card);
+        transcript.appendChild(wrap);
+      }
+      card.setAttribute("data-skill-name", name);
+      card.innerHTML = `<div class="shead" role="button" tabindex="0" aria-expanded="false"><span class="name">Skill loaded</span><span class="tag sloadtag">${escHtml(name)}</span><span class="sub">${escHtml(desc.slice(0, 140))}</span></div><div class="sbody">${skillBodyHtml(body)}${note ? `<div class="sub">${escHtml(note)}</div>` : ""}</div>`;
+      const head = card.querySelector(".shead");
+      const toggle = () => { card.classList.toggle("collapsed"); try { head.setAttribute("aria-expanded", card.classList.contains("collapsed") ? "false" : "true"); } catch (e2) {} };
+      if (head) {
+        head.addEventListener("click", toggle);
+        head.addEventListener("keydown", (e2) => { if (e2.key === "Enter" || e2.key === " ") { e2.preventDefault(); toggle(); } });
+      }
+      if (wasBottom) scroll();
+      try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (ef) {}
+    } catch (e) {}
+  }
+  function clearSkillCard() { SKILLS_SID = null; try { transcript.querySelectorAll(":scope > .skillcard-turn").forEach(function (n) { n.remove(); }); } catch (e) {} }
+  if ($("skilladd")) $("skilladd").addEventListener("click", () => openSkillEditor(-1));
+  if ($("skillcancel")) $("skillcancel").addEventListener("click", closeSkillEditor);
+  if ($("skillsaveone")) $("skillsaveone").addEventListener("click", () => {
+    try {
+      const body = ($("skillbody").value || "").trim();
+      const desc = ($("skilldesc").value || "").trim();
+      if (skillEditIdx >= 0 && SKILLS_ITEMS[skillEditIdx]) {
+        SKILLS_ITEMS[skillEditIdx].description = $("skilldesc").value || "";
+        SKILLS_ITEMS[skillEditIdx].body = $("skillbody").value || "";
+        delete skillDeleted[SKILLS_ITEMS[skillEditIdx].name];
+      } else {
+        const nm = ($("skillname").value || "").trim();
+        if (!nm) { systemCard("Name the skill first — e.g. <b>review-checklist</b>."); return; }
+        if (/\s/.test(nm)) { systemCard("Skill names can't contain spaces — use <b>" + escHtml(nm.replace(/\s+/g, "-")) + "</b> instead."); return; }
+        if (!body && !desc) { systemCard("Give <b>" + escHtml(nm) + "</b> a description or body first."); return; }
+        if (SKILLS_ITEMS.some(r => String(r.name || "").toLowerCase() === nm.toLowerCase())) { systemCard("A skill named <b>" + escHtml(nm) + "</b> already exists — edit it instead."); return; }
+        SKILLS_ITEMS.push({ name: nm.slice(0, 80), description: $("skilldesc").value || "", body: $("skillbody").value || "" });
+        delete skillDeleted[nm];
+      }
+      closeSkillEditor(); renderSkillSettings(); postSkillsSave();
+    } catch (e) {}
+  });
+  if ($("skillsaveall")) $("skillsaveall").addEventListener("click", () => { renderSkillSettings(); postSkillsSave(); });
+  renderSkillSettings();
+  $("cmdadd").addEventListener("click", () => openCmdEditor(null));
+  $("cmdcancel").addEventListener("click", closeCmdEditor);
+  $("cmdsaveone").addEventListener("click", () => {
+    const nm = ($("cmdname").value || "").trim().toLowerCase();
+    const body = $("cmdbody").value || "";
+    if (!nm) { systemCard("Name the command first — e.g. <b>shorthand</b>."); return; }
+    if (/\s/.test(nm)) { systemCard("Command names can't contain spaces — use <b>" + escHtml(nm.replace(/\s+/g, "-")) + "</b> instead."); return; }
+    if (!body.trim()) { systemCard("Give <b>/" + escHtml(nm) + "</b> a body first — that's the prompt it runs."); return; }
+    if (!cmdEditName && CUSTOM_COMMANDS[nm]) { systemCard("A command named <b>/" + escHtml(nm) + "</b> already exists — edit it instead."); return; }
+    CUSTOM_COMMANDS[nm] = { name: nm, description: $("cmddesc").value || "", argumentHint: $("cmdhint").value || "", body: body, model: ($("cmdmodel").value || "").trim() };
+    delete cmdDeleted[nm];
+    closeCmdEditor(); renderCmdSettings(); postCommandsSave();
+  });
+  $("cmpinput").addEventListener("input", () => { cmpIdx = 0; cmpFilter(); });
+  $("cmpinput").addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K") && !e.altKey) { e.preventDefault(); e.stopPropagation(); toggleCmdPalette(); return; }
+    e.stopPropagation();
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (cmpItems.length) { cmpIdx = (cmpIdx + (e.key === "ArrowDown" ? 1 : cmpItems.length - 1)) % cmpItems.length; cmpRender(); } }
+    else if (e.key === "Home") { e.preventDefault(); cmpIdx = 0; cmpRender(); }
+    else if (e.key === "End") { e.preventDefault(); cmpIdx = Math.max(0, cmpItems.length - 1); cmpRender(); }
+    else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); cmpAccept(cmpIdx); }
+    else if (e.key === "Escape") { e.preventDefault(); cmpCloseFn(); intent.focus(); }
+  });
+  document.addEventListener("click", (e) => { if (cmpOpen && !e.target.closest("#cmdpalette")) cmpCloseFn(); });
+  renderCmdSettings();
+
   // feedback
   function fbThanks() { $("fbthx").textContent = "thanks!"; }
   $("fbup").addEventListener("click", () => { post({ action:"feedback", sentiment:1 }); fbThanks(); });
@@ -4932,4 +6230,4 @@
   });
 </script>
 </body>
-</html>
+</html>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            

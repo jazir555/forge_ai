@@ -45,11 +45,13 @@ From the repo root:
 
 ```
 dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64
+dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R2026x\SOLIDWORKS\api\redist"
+dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="..\lib\sw-interop"
 ```
 
-Close SolidWorks before every rebuild — the DLL is locked while SW is open (error MSB3027).
+Close SolidWorks before every rebuild — the DLL is locked while SW is open (error MSB3027). SW process gating still applies to all three forms above.
 
-If your SolidWorks install is not under the default path, add `-p:SwInteropRoot="<install>\SOLIDWORKS\api\redist"` to the build (see `docs/BUILD.md`).
+If your SolidWorks install is not under the default path, add `-p:SwInteropRoot="<install>\SOLIDWORKS\api\redist"` (absolute, used unchanged) to the build (see `docs/BUILD.md`). A relative explicit path such as `-p:SwInteropRoot="..\lib\sw-interop"` resolves against the project directory (`solidworks/`), not the shell CWD.
 
 ## Install
 
@@ -128,9 +130,9 @@ Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom 
 | `workStyle` | `"review-first"` or `"high-autonomy"` (default high-autonomy). `review-first` sets auto-approve master OFF; `high-autonomy` sets it ON. Both leave destructive gated. | Settings → Work style |
 | `reasoningEffort` | `none`, `low`, `medium`, `high`, `xhigh`, `max` (global); per-model override as `reasoningEffort_<modelKey>` | Model-picker effort row, Shift+Tab cycling |
 | `compactOn` | bool | Settings → Auto-compact |
-| `compactThresholdPct` | 1–100 % (default 60); clamped on both host and Settings input; 0/negative keeps the default | Settings → Compact at |
-| `compactReservedTokens` | 0/negative = keep default `min(20 000, model max output)`; a positive value overrides | Settings → Reserved tokens |
-| `compactTailTurns` | 0/negative = keep default 2; 1–10 overrides (higher values clamped to 10) | Settings → Tail turns |
+| `compactThresholdPct` | 1–100 % (default 60); clamped on host `setCompact` and Settings input; 0/negative keeps the default (host falls back to stored config, then 60) | Settings → Compact at |
+| `compactReservedTokens` | ≤ 0 = unset sentinel, resolved per run to `min(20 000, per-model max output)` (`ResolveCompactionReserve`, via `DefaultMaxOutput()`); a positive value overrides | Settings → Reserved tokens |
+| `compactTailTurns` | Normalizes to 2..10: ≤ 0 → 2, > 10 → 10 (`ConfigureCompaction`, re-applied in `CompactHistoryIfNeeded`; panel clamps 1–10) | Settings → Tail turns |
 | `customModels.<slug>` | `[{ "id": "...", "label": "..." }]` | Settings → Custom models |
 | `customProviders[]` | `{ "slug", "label", "kind": "openai-compatible"|"anthropic", "baseUrl", "headers": {...} }` | Settings → Custom providers |
 | `agents[]` | `[{ "name", "description", "systemPrompt", "tools[]", "model" }]` — max 12 roles, unique non-empty names, built-in names (`general`/`explore`/`verifier`) overridable once; `tools` is an array of tool-name strings (blank = all tools); `model` blank/`null` = current chat model | `/agents` roster, Settings → Subagents, hand-edited `config.json` |
@@ -174,6 +176,16 @@ Settings → MCP servers exposes the ordered list with add/edit (`mcpAdd`/`mcpUp
 
 Tool names are namespaced `{server}_{tool}` for permission keys; calls resolve qualified name → bare name → glob for back-compat. A winning server's `initialize` instructions are injected into the agent system prompt (4 KB cap) and omitted when every tool of that server is denied. Five read-only tools — `list_mcp_resources`, `list_mcp_resource_templates`, `read_mcp_resource`, `list_mcp_prompts`, `get_mcp_prompt` — expose MCP resources and prompts to the agent (all approval-gated, 8 KB result caps). When a server's tool list changes, the host forwards `mcpToolsChanged` and the panel shows a non-blocking toast ("the next run will use the new list").
 
+### Workspace roots
+
+The client declares `roots:{listChanged:true}` in the MCP `initialize` handshake. Computed roots are the active assembly directory (named from file/folder) plus `%APPDATA%\Forge` ("Forge configuration"), exposed as `file:///` URIs via `McpBridge.ConfigureRoots` / `ToRootsFileUri` (`RootsSnapshot` / `SnapshotRoots`).
+
+Incoming server→client `roots/list` requests are answered with `{roots:[{uri,name}]}` over all three transports (stdio `WriteLine`, http `PostRootsReplyAsync`, sse `TryReplyRootsRequest` paths in `McpBridge`): requests without an `id` are notifications and are ignored, and empty roots are still answered. On scope change (`SyncMcpProjectScope`), the host sends `notifications/roots/list_changed` (`NotifyRootsChanged`).
+
+Host action `mcpRoots` returns `{type:"mcpRoots",roots,configured}` (`RootsPayload` via `TryGetMcpRoots` / `SendMcpRootsBestEffort`) at startup and on request; failures are non-terminal `{type:"status"}` messages and `mcpRoots` is informational (never finishes a live turn). The panel shows `/roots` (reserved in `ForgeCommands`, listed in `SLASH_KNOWN`) as a Workspace-roots card (`MCP_ROOTS` / `mcpRootsCard`, 20-row display cap in Settings) with name + uri and a `roots/list` note, plus a Settings → MCP read-only Workspace roots list (`#mcprootslist`) with Refresh (`#mcprootsrefresh` posts `mcpRoots`).
+
+Known delta: roots are derived only (no arbitrary user-edited root list), held as an in-process snapshot only, with no MCP sampling/elicitation support.
+
 ### Project-scoped MCP config
 
 When a SolidWorks document is open, server edits are written per project to `%APPDATA%\Forge\mcp-projects\<hash>.json`, keyed by the active document's path (`ProjectKeyForAssembly(ActiveAssemblyPath())`); project entries are merged over the global `mcp.json` by server name. With no document open, edits go to the global file.
@@ -192,6 +204,25 @@ The composer is a single box pinned to the bottom. Its textarea grows to `50vh` 
 
 `Enter` sends · `Shift+Enter` inserts a line · `Esc` closes popovers, then stops a run · `↑`/`↓` recalls sent prompts (draft preserved) · `Ctrl/Cmd+F` opens the transcript find bar · `/` opens the slash-command dropdown · `Shift+Tab` in the composer cycles reasoning effort when the current model supports it.
 
+### Keyboard shortcuts
+
+Press `?` (Shift+/) outside any input, type `/shortcuts` or `/keys`, or click the `?` button in the top bar to open the shortcut overlay. Type to filter the rows; `Esc` or clicking outside the card closes it.
+
+| Keys | Action |
+|---|---|
+| `Enter` | Send the prompt |
+| `Shift+Enter` | New line in the composer |
+| `↑` / `↓` | Previous / next sent prompt (draft preserved; only at the first / last line) |
+| `Ctrl/Cmd+F` | Transcript find (`#findbar`, match count, match-case toggle) |
+| `Ctrl/Cmd+K` | Command palette (`#cmdpalette`) |
+| `Esc` | Close popovers, then stop the run, then dismiss approval |
+| `Ctrl/Cmd+Z` | Restore the draft from before Enhance |
+| `Shift+Tab` | Cycle reasoning effort (on models that support it) |
+| `/` | Slash-command autocomplete (`Enter`/`Tab` accepts, arrows move, `Esc` closes) |
+| `@` | Mention a file (`Enter`/`Tab` accepts, arrows move, `Esc` closes) |
+| `Ctrl+V` | Paste files to attach them (10 MB per file, first 3 files) |
+| per-turn row | `↩ revert` · `↻ resend` · `⧉ copy` · `⑂ fork` · `⤷ continue` (interrupted turns) — click any of them |
+
 ### Streaming and turn actions
 
 Thinking blocks stream live with a `live · Ns` timer; a 120-second inactivity watchdog marks a silent block `Interrupted — partial thinking kept` rather than dropping it. Each finished turn gets a small action row: `↩ revert` (conversation-only — the CAD model is untouched), `↻ resend` (revert then re-run that prompt, no duplicate user turn), `⧉ copy` (answer), `⑂ fork` (start a new local chat from that turn), and, on an interrupted turn, `⤷ continue` (re-run the prompt without adding a new user turn).
@@ -199,6 +230,24 @@ Thinking blocks stream live with a `live · Ns` timer; a 120-second inactivity w
 ### Follow-up queue
 
 Sending while a run is active adds the message to a per-chat follow-up queue instead of starting a second run. The queue strip lets you edit (`✎`), move up/down (`↑`/`↓`), send now (`➤`), delete (`✕`) or pause/resume the whole queue. Each chat's queue is saved under `%APPDATA%\Forge\agent\<sid>.queue.json` and the next item auto-dispatches when the current run finishes.
+
+### Task list / todos
+
+The agent-maintained task list (the Kilo analogue is the agent task/todo list shown in the UI). Each session keeps its own list in `%APPDATA%\Forge\agent\<safe-sid>.todos.json`. Items are `{id, content, status, priority}` with `status` one of `pending` / `in_progress` / `completed` / `cancelled` and `priority` one of `high` / `medium` / `low`. Limits: max 50 items, `id` must match `^[A-Za-z0-9_-]{1,64}$`, `content` 1–240 chars; writes replace the whole list atomically and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
+
+Agent tools (in both plan and agent-loop catalogs): `list_todos` (no args) reads the current list, `write_todos {todos:[...]}` replaces it; both emit `{type:"todos", sid, todos:[...]}` to the panel. Host actions: `todosGet {sid?}` (request the list), `todosSet {sid, id}` (toggle one item) and optional `todosReplace {sid, todos}` (whole-list replace); the host sends the `todos` payload on request, after every toggle/replace, and on session restore.
+
+The panel renders a distinct `.todocard` with progress plus one row per todo (checkbox + priority badge, 50-row display cap): clicking a checkbox posts `todosSet` to toggle that item. `/todos` lists the current session's todos in chat. `todos` is informational (`INFORMATIONAL_TYPES`) and never finishes a live turn. The card clears on an empty list or new chat and rehydrates from the `todos` payload on history restore. `/todos` is a reserved built-in in `ForgeCommands`, so it appears in the command-palette roster and cannot be overridden by a custom command.
+
+### Plan approval
+
+The Kilo analogue is the plan/act flow with `plan` + `plan_exit` (a plan is presented for user approval before execution).
+
+Agent tools (in both plan and agent-loop catalogs): `present_plan {title, steps, risks}` emits a review card and awaits the user's decision; `plan_status` reports the pending/last plan. Schemas/caps: `title` 1–200 chars, `steps` 1–30 items of 1–240 chars each, `risks` 0–30 items of 1–240 chars each; validation failures arrive as non-terminal `{type:"status"}` messages. The tool waits up to 10 minutes for a decision and honors run cancellation (stop/`Esc` releases the wait); on approve it returns `Ok:true, Text:"Plan approved. Proceed."`, on reject/revise `Ok:false, Text:"Plan rejected/revised — <note>"`, on timeout `Ok:false` with a timeout note.
+
+Host action: `planDecision {sid, id, decision, note}` with `decision` one of `approve`/`reject`/`revise`; failures are non-terminal `{type:"status"}` and never `answer`. Host→panel payload: `{type:"plan", sid, id, title, steps, risks, status:"pending|approved|rejected|revised|timeout", note}` — sent on present, on every decision/timeout, and on session restore; the card passes through Send funnels unchanged. `plan` is informational (`INFORMATIONAL_TYPES`) and never ends a live turn. The last plan per session persists to `%APPDATA%\Forge\agent\<safe-sid>.plan.json` (`ForgePlans.PendingPlan`/`LastPlan`/`Payload`, resolved via `McpBuild.ResolvePlan(sid,id,decision,note)` → bool).
+
+The panel renders a distinct `.plancard` with Approve / Revise / Reject buttons (Revise/Reject attach the note typed with the card), a status badge (`pending`/`approved`/`rejected`/`revised`/`timeout`), and collapse-on-terminal; `clearPanel` clears the card. `/plan` re-requests the current session's plan status in chat. `/plan` is a reserved built-in in `ForgeCommands`, so it appears in the command-palette roster and cannot be overridden by a custom command.
 
 ### Model picker
 
@@ -216,13 +265,21 @@ OpenAI-compatible providers fetch a live list on Refresh; for `opencode-go` the 
 
 The chat-history popover (`🕘` / `/history`) lists chats most-recent-first with relative time, turn count and the model they were saved under. Search filters by title or prompt text; clicking a row restores that transcript and loads its agent conversation host-side, `✎` renames inline, `✕` deletes one chat, and `+ New chat` clears the panel. History is quota-safe: on a full localStorage it progressively drops older turns, then whole chats, then strips thinking blocks; if it still cannot save, the chats stay in memory for the session and a warning is shown. If the browser cache is empty, the host can rebuild the visible transcript from its own persisted turns (`turns_data`).
 
+### Session tree
+
+The history popover has a List / Tree toggle `#htreeview` persisted as `forge_history_view` (`setHistView`/`syncHistView`; `renderHistoryList` dispatches to `renderHistoryFlat` / `renderHistoryTree`). Tree view nests by `parentOf` (`parentSid || subParentSid`, orphans as roots), includes ancestors of search matches, sorts siblings/roots newest-first, caps depth at 8 and rows at 30, shows `⑂ turn N` and `subagent` badges, and shares the `historyRow()` restore/rename/delete/keyboard handlers.
+
+Host `forked` carries `{sid, sourceSid, turnIndex}` (`ForgePanel` send); the panel `PENDING_FORK` producer in the `{type:"forked"}` handler (plus immediate row patch) is consumed in `recordTurn()` as `parentSid`/`forkTurn` in `forge_sessions` (`loadSessions()` carries `parentSid`/`forkTurn`/`subParentSid`) and `subParentSid` is populated from `sub.parentSid` on `historyLoaded` (`SubagentSessionsFor` sidecars). `/tree` explicit `case` opens history in Tree view; it is reserved in `ForgeCommands` (`SLASH_KNOWN`) and present in the palette `builtIn` roster.
+
+Known delta: the tree is derived from panel-local metadata (server-side `ForkSession` copies the transcript to a new `fork-*` sid with no parent links), subagent nodes come from sidecars, and there is no filesystem/git snapshot per branch.
+
 ### Revert, unrevert, regen
 
 `↩ revert` (and `/undo`) stops any in-flight run, drops that turn and everything after it, truncates the host agent history to the kept turn count, puts the prompt back in the composer, and stashes the removed turns for one step. `/unrevert` (alias `/redo`) restores that stash — same chat only; a chat switch, provider change, or new message clears it. `↻` and `/regen` re-run the last non-command prompt. Revert is **conversation-only**: no SolidWorks document snapshot is taken or restored, so rebuild the model by re-running the prompt.
 
 ### Transcript compaction
 
-`/compact` (aliases `/summarize`, `/smol`, `/condense`) folds older turns into a collapsed block; with a provider connected the host summarizes the folded text, otherwise a numbered titles digest is kept. Settings holds `Auto-compact`, `Compact at` (context-% threshold, default 60, clamped to 1–100 on both host and UI), `Reserved tokens` and `Tail turns`. A value of 0 (or negative) for the threshold keeps the current default (host falls back to stored config, then 60); 0/negative reserved tokens or tail turns likewise keep their defaults — reserved defaults to `min(20 000, the model's max output)` and tail turns to 2 (positive tail values clamp to 10). The host fires once session context usage reaches that % of the model window and keeps the newest tail turns; unknown windows are approximate. The `Auto-compact` toggle disables it entirely. A 200-step runaway breaker caps agent loops regardless of approvals.
+`/compact` (aliases `/summarize`, `/smol`, `/condense`) folds older turns into a collapsed block; with a provider connected the host summarizes the folded text, otherwise a numbered titles digest is kept. Settings holds `Auto-compact`, `Compact at` (context-% threshold, default 60, clamped to 1–100 on both host `setCompact` and UI), `Reserved tokens` and `Tail turns`. A value of 0 (or negative) for the threshold keeps the current default (host falls back to stored config, then 60); a reserved value ≤ 0 is an unset sentinel resolved per run to `min(20 000, the model's max output)` (`ResolveCompactionReserve`, via `DefaultMaxOutput()`); tail normalizes to 2..10 (≤ 0 → 2, > 10 → 10; the panel clamps 1–10 before sending). The host fires once session context usage reaches that % of the model window and keeps the newest tail turns; unknown windows are approximate. The `Auto-compact` toggle disables it entirely. A 200-step runaway breaker caps agent loops regardless of approvals.
 
 ### Top bar
 
@@ -230,9 +287,9 @@ The `%` pill shows live context usage (used ÷ model window) with an "approx" la
 
 ### Slash commands
 
-The dispatcher (`slashRun`) supports exactly these commands (aliases in parentheses):
+The dispatcher (`slashRun`) handles these built-in commands (aliases in parentheses), plus any custom commands from Settings → Commands:
 
-`/new` (`/clear`) · `/compact` (`/summarize`, `/smol`, `/condense`) · `/undo` · `/redo` (`/unrevert`) · `/regen` (`/regenerate`) · `/copy` (`/copy-session`) · `/export` · `/model` (`/models`) · `/provider` (`/connect`) · `/mcps` · `/agents` · `/settings` · `/history` (`/sessions`, `/resume`, `/continue`) · `/rename` · `/thinking` (`/toggle-thinking`) · `/status` · `/review` · `/about` · `/help` · `/allow` · `/deny` (`/undeny`) · `/auto-approve` (`/autoapprove`, `/approve-all`, `/approveall`) · `/diff` · `/timeline` · `/share` · `/init` · `/themes`
+`/new` (`/clear`) · `/compact` (`/summarize`, `/smol`, `/condense`) · `/undo` · `/redo` (`/unrevert`) · `/regen` (`/regenerate`) · `/copy` (`/copy-session`) · `/export` · `/model` (`/models`) · `/provider` (`/connect`) · `/mcps` · `/agents` · `/settings` · `/history` (`/sessions`, `/resume`, `/continue`) · `/rename` · `/thinking` (`/toggle-thinking`) · `/status` · `/review` · `/about` · `/help` · `/allow` · `/deny` (`/undeny`) · `/auto-approve` (`/autoapprove`, `/approve-all`, `/approveall`) · `/diff` · `/timeline` · `/share` · `/init` · `/themes` · `/tree` · `/roots` · `/todos` · `/plan` · `/skills` · `/tools` · `/shortcuts` (`/keys`)
 
 Notes: `/export` downloads rendered turns as `forge-chat.md`; `/share` saves the transcript to a local file (local-only export — no remote link service; `revokeShare` is an unwired stub); `/diff` and `/timeline` are host-generated views; `/init` captures CAD context (below); `/themes` offers Dark/Light; `/agents` lists the subagent roster (below). `/continue` resumes the interrupted turn (falls back to opening chat history when nothing is interrupted) — the per-turn `⤷ continue` button does the same without opening history. Leading-`/` input never reaches the agent; unknown commands render the help text. There is no `/fork` or `/goal` slash command (forking is the per-turn button).
 
@@ -265,6 +322,68 @@ Settings holds `Auto-approve` (master) plus `Read tools`, `Build tools`, `Destru
 - Built-ins: `general` (all tools), `explore` (read-only CAD analysis), `verifier` (read-only + measurement). A custom entry with the same name overrides the built-in once (duplicates are rejected).
 
 The main agent delegates through the **`spawn_agent`** tool (role + task), with serialized CAD tool access (one SolidWorks mutation path — no parallel CAD writes) and host-enforced depth / fan-out / child-turn / result-cap limits. Per-child status events (`started`/`queued`/`done`/`stopped`/`failed` with `parentSid`, `childSid`, `role`, `name`, `summary`) render as a distinct `.agentcard` in the transcript — header with role badge + name + status badge + expand/collapse caret + an independent Stop button (`{action:"agentStop", childSid}`, disabled/hidden once done/failed/stopped). The expanded body has tabs: Transcript (step/think/result trace), Actions (tool calls + child-tagged approval cards) and Summary (final `agentStatus` report). `agentTrace` (`parentSid`, `childSid`, `kind:"step"|"think"|"tool"|"error"|"result"`, `label`, `detail`, `at`) appends only inside that child's tabs — never as normal transcript steps — with a 200-entry cap per card so finished work stays collapsed to a compact summary line and never pollutes the parent chat. `agentLimits` and `agentTrace` are informational (`INFORMATIONAL_TYPES`) and never finish a live turn. Child sessions carry a persisted subagent marker and stay in chat history with a `subagent` tag: each `historyLoaded` reply includes a `subagents` array (`SubagentSessionsFor`, rows may include a persisted `trace`) that the panel merges into the history list, and restoring one uses the normal `loadHistory` path since child sids are persisted host-side — the card tabs hydrate from that persisted trace when available, otherwise the Transcript tab shows "Trace not saved for this subagent". Pressing Stop / `Esc` still cancels the run along with its child sessions; the per-card Stop halts one child independently.
+
+### Custom commands
+
+User slash commands live in `%APPDATA%\Forge\commands\<name>.md` (the Kilo analogue is `.kilo/command/*.md` — no repository-local directory is read). Each file is `---` frontmatter plus a prompt body:
+
+```md
+---
+description: Summarize this part for a review
+argument-hint: <part-name>
+model: deepseek-flash
+---
+Summarize $ARGUMENTS for a design review, listing materials and key features.
+```
+
+- Frontmatter supports `description`, `argument-hint` and optional `model` only (not Kilo's `agent`/`tools` fields).
+- Invocation: `/name` expands `$ARGUMENTS`, `{{args}}`, `$args`, and `$1`..`$9`. When args are missing but the command declares an argument-hint, the panel shows a usage card instead of running. An optional `model` pre-selects the picker before the run. Customs merge into slash autocomplete and `/help`. `commands` results are informational and never finish a live turn.
+- Reserved names: built-in slash-command names are reserved and cannot be used for customs.
+- Validation limits: name `^[a-z0-9][a-z0-9-_]{0,39}$`, unique case-insensitive, max 50 commands, body ≤ 8192 chars, description ≤ 160, argument-hint ≤ 120, model ≤ 200. Whole-save writes are atomic — any bad item aborts the save with no partial state.
+- Host actions `commandsGet` / `commandsSave`; host→panel `{type:"commands", custom:[...], builtIn:[...]}` is sent at startup, navigation, and after saves. Validation errors arrive as non-terminal `{type:"status"}` messages and never interrupt a run.
+- Settings → Commands adds/edits/deletes customs with a full-array save. Ctrl/Cmd+K opens the command palette searching built-ins + customs: it inserts `/name ` when the command has an argument hint or its body contains any args token (`$ARGUMENTS`, `{{args}}`, `$args`, `$1`..`$9`), or executes directly otherwise (args then expand to empty strings).
+
+### Rules / instructions
+
+Always-loaded instructions (the Kilo analogue is `AGENTS.md` / `.kilo/rules/*.md`). Forge stores global rules in `%APPDATA%\Forge\rules\*.md` and project rules in `%APPDATA%\Forge\rules-projects\<assembly-key>\*.md`, plain markdown files.
+
+- File naming/validation limits: name `^[a-z0-9][a-z0-9-_]{0,39}$`, case-insensitive unique, max 20 per scope, body <=4096 chars, total <=24000 chars per scope, atomic whole-save.
+- Host actions `rulesGet` / `rulesSave {scope, rules}`; host→panel `{type:"rules", global, project, projectKey}` sent at startup/navigation/after saves/on request.
+- `McpBuild.ContextSection()` injects at most 8192 chars into the system prompt on each run (global first, then project), with honest truncation.
+- Settings → Rules workflow: Global / Active project scopes editor; `/rules` lists loaded rule names; `rules` is informational and never ends a live turn; Settings changes apply to the next run without restart.
+- Validation failures and other rule errors arrive as non-terminal `{type:"status"}` messages and never interrupt a run.
+
+### Skills
+
+On-demand instructions (the Kilo analogue is `.kilo/skills/<name>/SKILL.md` with frontmatter, loaded on demand via a skill tool — no repo-local `.kilo/skills` directory is read). Forge stores one file per skill at `%APPDATA%\Forge\skills\<safe-name>\SKILL.md`:
+
+```md
+---
+description: Refine sheet-metal bend notes for a review
+---
+
+Check bend radii against the shop table, then list ...
+```
+
+- Directory/frontmatter: each skill is `<safe-name>\SKILL.md` with `---\ndescription: ...\n---\n\n<body>`.
+- Validation caps: name `^[a-z0-9][a-z0-9-_]{0,39}$`, case-insensitive unique, max 50 skills, description <=200 chars, body <=16384 chars; whole-save writes are atomic and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
+- Agent tools (in both plan and agent-loop catalogs): `list_skills` (no args) reads the catalog, `load_skill {name}` loads one skill by name; `load_skill` returns the body immediately to the agent in the current run, and both tools emit host→panel events (`skills` / `skill`).
+- Host actions/payloads: `skillsGet` (request the catalog), `skillsSave {skills}` (whole-array save), `skillLoad {name}` (load one skill); host→panel `{type:"skills", skills, loaded}` sent at startup/navigation/after saves/on request and `{type:"skill", sid, name, description, body, status, note}` sent on load; both are informational and never finish a live turn.
+- Settings editor + Load: Settings → Skills adds/edits/deletes skills with a full-array save via `skillsSave`; each row has a Load button that posts `skillLoad`.
+- `.skillcard`: the panel renders a distinct `.skillcard` for the loaded skill body (collapsible, markdown-rendered).
+- `/skills`: lists skills in chat with loaded markers. `/skills` is a reserved built-in in `ForgeCommands`, so it appears in the command-palette roster and cannot be overridden by a custom command.
+- Loaded-section next-run behavior: loaded names persist per session at `%APPDATA%\Forge\agent\<safe-sid>.skills.json`; `ForgeSkills.LoadedSection(sid)` folds loaded skills into the system prompt (cap 8192 chars) on the next run. Loaded skills are prompt context, not executable code or tool grants; there are no bundled resource files and no invocation arguments beyond the name.
+
+### Tool discovery
+
+On-demand tool search (the Kilo analogue is the tool catalog discovery for large MCP tool sets). The catalog is the live local built-in + MCP tool list — no remote registry.
+
+- Agent tools (in both plan and agent-loop catalogs): `search_tools {query, limit?}` searches the catalog, `describe_tool {name}` describes one tool by name. Both are read-only introspection: no approval gate, `SeenTools` recorded, never throws into the loop.
+- Host actions/payloads: `toolsCatalog {query, limit}` → `{type:"toolsCatalog", query, limit, tools}` and `toolDescribe {name}` → `{type:"toolDescribe", name, tool}`; unknown names and errors arrive as non-terminal `{type:"status"}` messages, never `answer`.
+- Settings → Tools browser: debounced search posts `toolsCatalog`, a query/limit echo drops stale replies, each row shows a policy badge plus a schema expander with escaped JSON; 100-row display cap.
+- `/tools`: opens the Tools browser when typed in chat. `/tools` is not reserved in `ForgeCommands`, so a custom command named `tools` can be saved, but the panel's explicit `case "tools"` wins — the built-in browser always runs.
+- `toolsCatalog` / `toolDescribe` are informational (`INFORMATIONAL_TYPES`) and never finish a live turn.
+- Policy caveat: policy editing stays in the existing tool-policy UI; the browser is read-only for policy unless integration was feasible.
 
 ### @-mentions
 

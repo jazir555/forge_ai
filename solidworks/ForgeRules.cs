@@ -1,0 +1,408 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using Newtonsoft.Json.Linq;
+using SolidWorks.Interop.sldworks;
+
+namespace Forge.SolidWorks
+{
+    public static class ForgeRules
+    {
+        public const int MaxFiles = 20;
+        public const int MaxBodyChars = 4096;
+        public const int MaxTotalChars = 24000;
+        public const int MaxSectionChars = 8192;
+
+        private static readonly Regex NameRe = new Regex("^[a-z0-9][a-z0-9-_]{0,39}$", RegexOptions.Compiled);
+
+        private sealed class PendingRule
+        {
+            public string Name;
+            public string Body;
+        }
+
+        private static string GlobalDir
+        {
+            get { return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "rules"); }
+        }
+
+        public static string CurrentProjectKey()
+        {
+            try
+            {
+                string active = ResolveActiveProjectKey();
+                if (!string.IsNullOrWhiteSpace(active)) return active;
+            }
+            catch { }
+            return "no-project";
+        }
+
+        private static string ResolveActiveProjectKey()
+        {
+            try
+            {
+                string path = null;
+                try
+                {
+                    var app = SwAddin.SwApp;
+                    var doc = app != null ? app.ActiveDoc as IModelDoc2 : null;
+                    if (doc != null) path = doc.GetPathName();
+                }
+                catch { path = null; }
+                string keyed = null;
+                try { keyed = McpBridge.ProjectKeyForAssembly(path); } catch { keyed = null; }
+                if (!string.IsNullOrWhiteSpace(keyed)) return keyed.Trim();
+            }
+            catch { }
+            try
+            {
+                string fallback = McpBridge.ProjectKey;
+                if (!string.IsNullOrWhiteSpace(fallback)) return fallback.Trim();
+            }
+            catch { }
+            return "no-project";
+        }
+
+        private static string SafeProjectDirKey(string projectKey)
+        {
+            try
+            {
+                string k = (projectKey ?? "").Trim();
+                if (k.Length == 0) return "no-project";
+                if (string.Equals(k, "no-project", StringComparison.OrdinalIgnoreCase)) return "no-project";
+                byte[] hash;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    hash = sha.ComputeHash(Encoding.UTF8.GetBytes(k));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 12; i++) sb.Append(hash[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                return sb.ToString();
+            }
+            catch { return "no-project"; }
+        }
+
+        private static string ProjectDir(string projectKey)
+        {
+            return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "rules-projects", SafeProjectDirKey(projectKey));
+        }
+
+        private static string ScopeDir(string scope, string projectKey)
+        {
+            if (string.Equals((scope ?? "").Trim(), "project", StringComparison.OrdinalIgnoreCase))
+                return ProjectDir(projectKey ?? CurrentProjectKey());
+            return GlobalDir;
+        }
+
+        public static JObject BuildPayload()
+        {
+            try
+            {
+                return BuildPayloadFor(CurrentProjectKey());
+            }
+            catch
+            {
+                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = "no-project" }; }
+                catch { return new JObject { ["type"] = "rules" }; }
+            }
+        }
+
+        private static JObject BuildPayloadFor(string projectKey)
+        {
+            try
+            {
+                JArray g = ReadScopeArray(GlobalDir);
+                JArray p = ReadScopeArray(ProjectDir(projectKey));
+                return new JObject { ["type"] = "rules", ["global"] = g, ["project"] = p, ["projectKey"] = SafeProjectDirKey(projectKey) };
+            }
+            catch
+            {
+                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = SafeProjectDirKey(projectKey) }; }
+                catch { return new JObject { ["type"] = "rules" }; }
+            }
+        }
+
+        public static string TrySave(string scope, JToken rulesToken, out JObject payload)
+        {
+            payload = null;
+            try
+            {
+                string s = (scope ?? "").Trim().ToLowerInvariant();
+                if (s != "global" && s != "project")
+                    return "Rule scope must be \"global\" or \"project\" — nothing saved.";
+                if (rulesToken == null || rulesToken.Type == JTokenType.Null || rulesToken.Type == JTokenType.Undefined)
+                    return "Rules must be sent as an array — nothing saved.";
+                JArray arr = rulesToken as JArray;
+                if (arr == null)
+                    return "Rules must be sent as an array — nothing saved.";
+                string projectKey = CurrentProjectKey();
+                string dir = ScopeDir(s, projectKey);
+                List<PendingRule> pendings = new List<PendingRule>();
+                List<string> deletes = new List<string>();
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                int index = 0;
+                foreach (JToken item in arr)
+                {
+                    index++;
+                    JObject o = item as JObject;
+                    if (o == null)
+                        return "Rule #" + index + " must be an object with a name — nothing saved.";
+                    bool isDelete = GetDeleteFlag(o);
+                    string rawName = GetFirstString(o, "name");
+                    string name = NormalizeName(rawName);
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        string shown = (rawName ?? "").Trim();
+                        if (shown.Length == 0)
+                            return "Rule #" + index + " needs a name (a-z, 0-9, - or _, up to 40 chars) — nothing saved.";
+                        return "Rule '" + Bound(shown, 60) + "' must match ^[a-z0-9][a-z0-9-_]{0,39}$ (lowercase, up to 40 chars) — nothing saved.";
+                    }
+                    if (!NameRe.IsMatch(name))
+                        return "Rule '" + name + "' must match ^[a-z0-9][a-z0-9-_]{0,39}$ (lowercase, up to 40 chars) — nothing saved.";
+                    if (!seen.Add(name))
+                        return "Duplicate rule '" + name + "' — names are case-insensitive and must be unique. Nothing saved.";
+                    if (isDelete)
+                    {
+                        deletes.Add(name);
+                        continue;
+                    }
+                    string body = GetFirstString(o, "body") ?? "";
+                    if (body.Length > MaxBodyChars)
+                        return "Rule '" + name + "' body is too long (" + body.Length + " chars, cap is 4096) — shorten it, then save again.";
+                    pendings.Add(new PendingRule { Name = name, Body = body });
+                }
+                Dictionary<string, string> existing = ReadScopeMap(dir);
+                Dictionary<string, string> finalSet = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, string> kv in existing)
+                {
+                    bool removed = false;
+                    foreach (string d in deletes)
+                    {
+                        if (string.Equals(kv.Key, d, StringComparison.OrdinalIgnoreCase)) { removed = true; break; }
+                    }
+                    if (!removed) finalSet[kv.Key] = kv.Value;
+                }
+                foreach (PendingRule p in pendings) finalSet[p.Name] = p.Body;
+                if (finalSet.Count > MaxFiles)
+                    return "Too many rules (" + finalSet.Count + ", cap is 20 per scope) — remove some, then save again.";
+                long total = 0;
+                foreach (KeyValuePair<string, string> kv in finalSet) total += (kv.Value ?? "").Length;
+                if (total > MaxTotalChars)
+                    return "Rules total " + total + " chars, cap is 24000 per scope — shorten or remove some, then save again.";
+                try
+                {
+                    Directory.CreateDirectory(dir);
+                }
+                catch (Exception ex)
+                {
+                    return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
+                }
+                try
+                {
+                    foreach (string d in deletes) DeleteRuleFile(dir, d);
+                    foreach (PendingRule p in pendings) WriteRuleFileAtomic(dir, p.Name, p.Body);
+                }
+                catch (Exception ex)
+                {
+                    return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
+                }
+                payload = BuildPayloadFor(projectKey);
+                return null;
+            }
+            catch (Exception ex)
+            {
+                payload = null;
+                return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
+            }
+        }
+
+        public static string ContextSection()
+        {
+            try
+            {
+                Dictionary<string, string> g = ReadScopeMap(GlobalDir);
+                Dictionary<string, string> p = ReadScopeMap(ProjectDir(CurrentProjectKey()));
+                if (g.Count == 0 && p.Count == 0) return "";
+                StringBuilder sb = new StringBuilder();
+                sb.Append("## Project rules (always loaded)");
+                if (AppendScope(sb, "global", g)) return sb.ToString();
+                AppendScope(sb, "project", p);
+                return sb.ToString();
+            }
+            catch { return ""; }
+        }
+
+        private static bool AppendScope(StringBuilder sb, string scope, Dictionary<string, string> map)
+        {
+            try
+            {
+                List<string> names = new List<string>(map.Keys);
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach (string n in names)
+                {
+                    string chunk = "\n\n### " + scope + " / " + n + "\n" + (map[n] ?? "");
+                    if (sb.Length + chunk.Length <= MaxSectionChars) { sb.Append(chunk); continue; }
+                    string marker = "… (truncated)";
+                    int room = MaxSectionChars - sb.Length;
+                    if (room > marker.Length) sb.Append(chunk.Substring(0, room - marker.Length) + marker);
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static JArray ReadScopeArray(string dir)
+        {
+            JArray arr = new JArray();
+            try
+            {
+                Dictionary<string, string> map = ReadScopeMap(dir);
+                List<string> names = new List<string>(map.Keys);
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+                foreach (string n in names) arr.Add(new JObject { ["name"] = n, ["body"] = map[n] ?? "" });
+            }
+            catch { }
+            return arr;
+        }
+
+        private static Dictionary<string, string> ReadScopeMap(string dir)
+        {
+            Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return map;
+                string[] files;
+                try { files = Directory.GetFiles(dir, "*.md"); }
+                catch { return map; }
+                foreach (string f in files)
+                {
+                    try
+                    {
+                        string baseName = Path.GetFileNameWithoutExtension(f) ?? "";
+                        string norm = NormalizeName(baseName);
+                        if (string.IsNullOrEmpty(norm) || !NameRe.IsMatch(norm)) continue;
+                        if (map.ContainsKey(norm)) continue;
+                        string text = File.ReadAllText(f) ?? "";
+                        if (text.Length > MaxBodyChars) text = text.Substring(0, MaxBodyChars);
+                        map[norm] = text;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return map;
+        }
+
+        private static void DeleteRuleFile(string dir, string name)
+        {
+            string direct = Path.Combine(dir, name + ".md");
+            try
+            {
+                if (File.Exists(direct)) { File.Delete(direct); return; }
+            }
+            catch { throw; }
+            try
+            {
+                if (!Directory.Exists(dir)) return;
+                string[] files = Directory.GetFiles(dir, "*.md");
+                foreach (string f in files)
+                {
+                    try
+                    {
+                        string baseName = Path.GetFileNameWithoutExtension(f) ?? "";
+                        if (string.Equals(NormalizeName(baseName), name, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { File.Delete(f); } catch { throw; }
+                            return;
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch { throw; }
+        }
+
+        private static void WriteRuleFileAtomic(string dir, string name, string body)
+        {
+            string dest = Path.Combine(dir, name + ".md");
+            string tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllText(tmp, body ?? "");
+                if (File.Exists(dest)) File.Replace(tmp, dest, null);
+                else File.Move(tmp, dest);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
+        }
+
+        private static string NormalizeName(string raw)
+        {
+            try
+            {
+                if (raw == null) return null;
+                string s = raw.Trim();
+                if (s.StartsWith("/")) s = s.Substring(1);
+                s = s.Trim();
+                if (s.Length == 0) return null;
+                return s;
+            }
+            catch { return null; }
+        }
+
+        private static string GetFirstString(JObject o, params string[] keys)
+        {
+            try
+            {
+                foreach (string k in keys)
+                {
+                    try
+                    {
+                        JToken t = o[k];
+                        if (t == null || t.Type == JTokenType.Null || t.Type == JTokenType.Undefined) continue;
+                        if (t.Type == JTokenType.String) return (string)t ?? "";
+                        if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float || t.Type == JTokenType.Boolean)
+                            return t.ToString();
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static bool GetDeleteFlag(JObject o)
+        {
+            try
+            {
+                JToken t = o["delete"];
+                if (t == null || t.Type == JTokenType.Null || t.Type == JTokenType.Undefined) return false;
+                if (t.Type == JTokenType.Boolean) return (bool)t;
+                if (t.Type == JTokenType.Integer) return Convert.ToInt64((object)t) != 0;
+                if (t.Type == JTokenType.Float) return Convert.ToDouble((object)t) != 0;
+                if (t.Type == JTokenType.String)
+                {
+                    string s = ((string)t ?? "").Trim().ToLowerInvariant();
+                    return s == "1" || s == "true" || s == "yes" || s == "on";
+                }
+                try { return Convert.ToBoolean((object)t); } catch { return false; }
+            }
+            catch { return false; }
+        }
+
+        private static string Bound(string s, int max)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return "unexpected error";
+                s = s.Trim();
+                return s.Length <= max ? s : s.Substring(0, max) + "…";
+            }
+            catch { return "unexpected error"; }
+        }
+    }
+}

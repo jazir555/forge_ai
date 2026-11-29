@@ -91,6 +91,10 @@ namespace Forge.SolidWorks
             {
                 Send(new { type = "telemetryState", on = Telemetry.Enabled });
                 try { Send(AgentLimitsPayload()); } catch { }
+                try { Send(ForgeCommands.BuildPayload()); } catch { }
+                try { Send(ForgeRules.BuildPayload()); } catch { }
+                try { Send(ForgeSkillsPayload(QueueActiveSid())); } catch { }
+                try { SendMcpRootsBestEffort(); } catch { }
                 if (!_firstrunShown) { _firstrunShown = true; Send(new { type = "firstrun" }); }
             };
 
@@ -220,8 +224,29 @@ namespace Forge.SolidWorks
 
         private static void SyncMcpProjectScope()
         {
+            string asm = null;
+            try { asm = ActiveAssemblyPath(); } catch { asm = null; }
+            string prevKey = null;
+            try { prevKey = McpBridge.ProjectKey; } catch { prevKey = null; }
             try { McpBridge.ProjectKey = McpBridge.ProjectKeyForAssembly(ActiveAssemblyPath()); }
             catch { McpBridge.ProjectKey = ""; }
+            try
+            {
+                var m = typeof(McpBridge).GetMethod("ConfigureRoots", BindingFlags.Public | BindingFlags.Static);
+                if (m != null) m.Invoke(null, new object[] { asm });
+            }
+            catch { }
+            try
+            {
+                string cur = null;
+                try { cur = McpBridge.ProjectKey; } catch { cur = null; }
+                if (!string.Equals(prevKey, cur, StringComparison.Ordinal))
+                {
+                    var n = typeof(McpBridge).GetMethod("NotifyRootsChanged", BindingFlags.Public | BindingFlags.Static);
+                    if (n != null) n.Invoke(null, null);
+                }
+            }
+            catch { }
         }
 
         private static string ConfiguredReasoningEffort(string model = null)
@@ -459,6 +484,177 @@ namespace Forge.SolidWorks
                     try { ApplyAgentLimitsFromConfig(ReadForgeConfig()); } catch { }
                     try { Send(AgentLimitsPayload()); } catch { }
                 }
+                else if (action == "commandsGet")
+                {
+                    try { Send(ForgeCommands.BuildPayload()); }
+                    catch (Exception ex) { Send(new { type = "status", message = "Couldn't load custom commands (" + BoundDetail(ex.Message, 200) + ")." }); }
+                }
+                else if (action == "commandsSave")
+                {
+                    JToken commandsTok = null;
+                    try { commandsTok = msg.commands as JToken; } catch { commandsTok = null; }
+                    JObject commandsPayload = null;
+                    string commandsErr = null;
+                    try { commandsErr = ForgeCommands.TrySave(commandsTok, out commandsPayload); }
+                    catch (Exception ex) { commandsErr = "Couldn't save custom commands (" + BoundDetail(ex.Message, 200) + ") — try again."; }
+                    if (commandsErr != null) { Send(new { type = "status", message = commandsErr }); return; }
+                    try { Send(commandsPayload); } catch { }
+                }
+                else if (action == "rulesGet")
+                {
+                    try { SyncMcpProjectScope(); } catch { }
+                    try { Send(ForgeRules.BuildPayload()); }
+                    catch (Exception ex) { Send(new { type = "status", message = "Couldn't load rules (" + BoundDetail(ex.Message, 200) + ")." }); }
+                }
+                else if (action == "rulesSave")
+                {
+                    JToken rulesTok = null;
+                    string rulesScope = null;
+                    try { rulesTok = msg.rules as JToken; } catch { rulesTok = null; }
+                    try { rulesScope = (string)msg.scope; } catch { rulesScope = null; }
+                    JObject rulesPayload = null;
+                    string rulesErr = null;
+                    try { SyncMcpProjectScope(); } catch { }
+                    try { rulesErr = ForgeRules.TrySave(rulesScope, rulesTok, out rulesPayload); }
+                    catch (Exception ex) { rulesErr = "Couldn't save rules (" + BoundDetail(ex.Message, 200) + ") — try again."; }
+                    if (rulesErr != null) { Send(new { type = "status", message = rulesErr }); return; }
+                    try { Send(rulesPayload); } catch { }
+                }
+                else if (action == "skillsGet")
+                {
+                    string ssid = null;
+                    try { ssid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(ssid)) ssid = QueueActiveSid();
+                    try
+                    {
+                        JObject skillsPayload = ForgeSkillsPayload(ssid);
+                        if (skillsPayload == null) Send(new { type = "status", message = "Skills are unavailable — reload the panel and try again." });
+                        else Send(skillsPayload);
+                    }
+                    catch (Exception ex) { Send(new { type = "status", message = "Couldn't load skills (" + BoundDetail(ex.Message, 200) + ")." }); }
+                }
+                else if (action == "skillsSave")
+                {
+                    JToken skillsTok = null;
+                    try { skillsTok = msg.skills as JToken; } catch { skillsTok = null; }
+                    JObject skillsPayload = null;
+                    string skillsErr = null;
+                    try { skillsErr = ForgeSkillsSave(skillsTok, out skillsPayload); }
+                    catch (Exception ex) { skillsErr = "Couldn't save skills (" + BoundDetail(ex.Message, 200) + ") — try again."; }
+                    if (skillsErr != null) { Send(new { type = "status", message = skillsErr }); return; }
+                    try { Send(skillsPayload); } catch { }
+                }
+                else if (action == "skillLoad")
+                {
+                    string ssid = null;
+                    try { ssid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(ssid)) ssid = QueueActiveSid();
+                    string sname = null;
+                    try { sname = (string)msg.name; } catch { }
+                    if (string.IsNullOrWhiteSpace(sname)) { Send(new { type = "status", message = "Give a skill name to load — nothing loaded." }); return; }
+                    JObject skillPayload = null;
+                    string skillErr = null;
+                    try { skillErr = ForgeSkillsLoad(ssid, sname.Trim(), out skillPayload); }
+                    catch (Exception ex) { skillErr = "Couldn't load the skill (" + BoundDetail(ex.Message, 200) + ")."; }
+                    if (skillErr != null) { Send(new { type = "status", message = skillErr }); return; }
+                    try { Send(skillPayload); } catch { }
+                }
+                else if (action == "toolsCatalog")
+                {
+                    string tq = null;
+                    try { tq = (string)msg.query; } catch { tq = null; }
+                    if (tq == null) tq = "";
+                    try { tq = tq.Trim(); } catch { tq = ""; }
+                    if (tq.Length > 200) tq = tq.Substring(0, 200);
+                    int tlimit = 30;
+                    try { var tlv = msg.limit; if (tlv != null) tlimit = Convert.ToInt32((object)tlv); } catch { tlimit = 30; }
+                    if (tlimit < 1) tlimit = 1;
+                    if (tlimit > 100) tlimit = 100;
+                    JArray ttools = null;
+                    bool tok = false;
+                    try { tok = TryForgeToolsCatalog(tq, tlimit, out ttools); } catch { tok = false; ttools = null; }
+                    if (!tok || ttools == null) { Send(new { type = "status", message = "Tool catalog is unavailable — reload the panel and try again." }); return; }
+                    try { Send(new { type = "toolsCatalog", query = tq, limit = tlimit, tools = ttools }); } catch { }
+                    return;
+                }
+                else if (action == "toolDescribe")
+                {
+                    string tname = null;
+                    try { tname = (string)msg.name; } catch { tname = null; }
+                    if (tname == null) tname = "";
+                    try { tname = tname.Trim(); } catch { tname = ""; }
+                    JObject ttool = null;
+                    bool tok = false;
+                    try { tok = TryForgeToolDescribe(tname, out ttool); } catch { tok = false; ttool = null; }
+                    if (!tok) { Send(new { type = "status", message = "Tool catalog is unavailable — reload the panel and try again." }); return; }
+                    if (ttool == null) { Send(new { type = "status", message = "Unknown tool '" + tname + "'." }); return; }
+                    try { Send(new { type = "toolDescribe", name = tname, tool = ttool }); } catch { }
+                    return;
+                }
+                else if (action == "mcpRoots")
+                {
+                    JObject rootsPayload = null;
+                    bool rootsOk = false;
+                    try { rootsOk = TryGetMcpRoots(out rootsPayload); } catch { rootsOk = false; rootsPayload = null; }
+                    if (!rootsOk || rootsPayload == null) { Send(new { type = "status", message = "MCP roots are unavailable — reload the panel and try again." }); return; }
+                    try { Send(rootsPayload); } catch { }
+                    return;
+                }
+                else if (action == "todosGet")
+                {
+                    string tsid = null;
+                    try { tsid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(tsid)) tsid = QueueActiveSid();
+                    try { Send(ForgeTodosPayload(tsid)); }
+                    catch (Exception ex) { Send(new { type = "status", message = "Couldn't load the task list (" + BoundDetail(ex.Message, 200) + ")." }); }
+                }
+                else if (action == "todosSet")
+                {
+                    string tsid = null;
+                    try { tsid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(tsid)) tsid = QueueActiveSid();
+                    string tid = null;
+                    try { tid = (string)msg.id; } catch { }
+                    string terr = null;
+                    try { terr = ForgeTodosToggle(tsid, tid); }
+                    catch (Exception ex) { terr = "Couldn't update the task (" + BoundDetail(ex.Message, 200) + ")."; }
+                    if (terr != null) { Send(new { type = "status", message = terr }); return; }
+                    try { Send(ForgeTodosPayload(tsid)); } catch { }
+                }
+                else if (action == "todosReplace")
+                {
+                    string tsid = null;
+                    try { tsid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(tsid)) tsid = QueueActiveSid();
+                    JToken tlist = null;
+                    try { tlist = msg.todos as JToken; } catch { tlist = null; }
+                    string terr = null;
+                    try { terr = ForgeTodosReplace(tsid, tlist); }
+                    catch (Exception ex) { terr = "Couldn't replace the task list (" + BoundDetail(ex.Message, 200) + ")."; }
+                    if (terr != null) { Send(new { type = "status", message = terr }); return; }
+                    try { Send(ForgeTodosPayload(tsid)); } catch { }
+                }
+                else if (action == "planDecision")
+                {
+                    try
+                    {
+                        string psid = null, pid = null, pdecision = null, pnote = null;
+                        try { psid = (string)msg.sid; } catch { }
+                        try { pid = (string)msg.id; } catch { }
+                        try { pdecision = (string)msg.decision; } catch { }
+                        try { pnote = (string)msg.note; } catch { }
+                        if (string.IsNullOrWhiteSpace(psid)) psid = QueueActiveSid();
+                        string pdec = (pdecision ?? "").Trim().ToLowerInvariant();
+                        if (pdec != "approve" && pdec != "reject" && pdec != "revise")
+                        { Send(new { type = "status", message = "Unknown plan decision — use approve, reject, or revise." }); return; }
+                        bool ok = false;
+                        try { ok = ForgeResolvePlan(psid, (pid ?? "").Trim(), pdec, pnote); }
+                        catch (Exception ex) { Send(new { type = "status", message = "Couldn't record the plan decision (" + BoundDetail(ex.Message, 200) + ")." }); return; }
+                        if (ok) return;
+                        Send(new { type = "status", message = "No pending plan '" + ((pid ?? "").Trim()) + "' — it may already be decided or timed out." });
+                    }
+                    catch (Exception ex) { try { Send(new { type = "status", message = "Couldn't record the plan decision (" + BoundDetail(ex.Message, 200) + ")." }); } catch { } }
+                }
                 else if (action == "agentStop")
                 {
                     string csid = null;
@@ -499,7 +695,7 @@ namespace Forge.SolidWorks
                     string newSid;
                     try { newSid = ForkSession(fsid, fTurn >= 0 ? (int?)fTurn : null); }
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't fork that chat (" + BoundDetail(ex.Message, 200) + ") — try again." }); return; }
-                    Send(new { type = "forked", sid = newSid, sourceSid = fsid });
+                    Send(new { type = "forked", sid = newSid, sourceSid = fsid, turnIndex = (fTurn >= 0 ? (int?)fTurn : null) });
                 }
                 else if (action == "share")
                 {
@@ -924,6 +1120,8 @@ namespace Forge.SolidWorks
                             JArray subagents = new JArray();
                             try { subagents = McpBuild.SubagentSessionsFor(lsid) as JArray ?? new JArray(); } catch { subagents = new JArray(); }
                             Send(new { type = "historyLoaded", turns = McpBuild.HistoryCount(), sid = lsid, turns_data = turnsData, subagents = subagents });
+                            try { Send(ForgeTodosPayload(lsid)); } catch { }
+                            try { Send(ForgeSkillsPayload(lsid)); } catch { }
                         }
                     }
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't load chat history (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
@@ -4346,6 +4544,283 @@ namespace Forge.SolidWorks
             return s;
         }
 
+        private static Type ForgeTodosType()
+        {
+            try { return typeof(McpBuild).Assembly.GetType("Forge.SolidWorks.ForgeTodos"); }
+            catch { return null; }
+        }
+
+        private static JObject ForgeTodosPayload(string sid)
+        {
+            string key = SafeSidLocal(sid);
+            try
+            {
+                Type t = ForgeTodosType();
+                var m = t != null ? t.GetMethod("Payload", BindingFlags.Public | BindingFlags.Static) : null;
+                if (m != null)
+                {
+                    object r = m.Invoke(null, new object[] { sid });
+                    JObject jo = r as JObject;
+                    if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
+                    if (jo != null) return jo;
+                }
+            }
+            catch { }
+            return new JObject { ["type"] = "todos", ["sid"] = key, ["todos"] = new JArray() };
+        }
+
+        private static string ForgeTodosToggle(string sid, string id)
+        {
+            try
+            {
+                Type t = ForgeTodosType();
+                var m = t != null ? t.GetMethod("Toggle", BindingFlags.Public | BindingFlags.Static) : null;
+                if (m == null) return "Task list is unavailable — reload the panel and try again.";
+                object[] args = new object[] { sid, id, null };
+                try { m.Invoke(null, args); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                string err = null;
+                try { err = args[2] as string; } catch { err = null; }
+                return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+            }
+            catch (Exception ex) { return "Couldn't update the task (" + BoundDetail(ex.Message, 200) + ")."; }
+        }
+
+        private static string ForgeTodosReplace(string sid, JToken todos)
+        {
+            try
+            {
+                Type t = ForgeTodosType();
+                var m = t != null ? t.GetMethod("Replace", BindingFlags.Public | BindingFlags.Static) : null;
+                if (m == null) return "Task list is unavailable — reload the panel and try again.";
+                object[] args = new object[] { sid, todos, null };
+                try { m.Invoke(null, args); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                string err = null;
+                try { err = args[2] as string; } catch { err = null; }
+                return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+            }
+            catch (Exception ex) { return "Couldn't replace the task list (" + BoundDetail(ex.Message, 200) + ")."; }
+        }
+
+        private static Type ForgeSkillsType()
+        {
+            try { return typeof(McpBuild).Assembly.GetType("Forge.SolidWorks.ForgeSkills"); }
+            catch { return null; }
+        }
+
+        private static JObject ForgeSkillsPayload(string sid)
+        {
+            try
+            {
+                Type t = ForgeSkillsType();
+                if (t == null) return null;
+                System.Reflection.MethodInfo withSid = null, noArg = null;
+                try
+                {
+                    foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                    {
+                        if (!string.Equals(m.Name, "Payload", StringComparison.OrdinalIgnoreCase)) continue;
+                        var ps = m.GetParameters();
+                        if (ps.Length == 1 && withSid == null) withSid = m;
+                        else if (ps.Length == 0 && noArg == null) noArg = m;
+                    }
+                }
+                catch { return null; }
+                object r = null;
+                try
+                {
+                    if (withSid != null) r = withSid.Invoke(null, new object[] { sid });
+                    else if (noArg != null) r = noArg.Invoke(null, null);
+                    else return null;
+                }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                JObject jo = r as JObject;
+                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
+                return jo;
+            }
+            catch { return null; }
+        }
+
+        private static string ForgeSkillsSave(JToken skills, out JObject payload)
+        {
+            payload = null;
+            try
+            {
+                Type t = ForgeSkillsType();
+                if (t == null) return "Skills are unavailable — reload the panel and try again.";
+                System.Reflection.MethodInfo m = null;
+                try
+                {
+                    foreach (var c in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                    {
+                        if (!string.Equals(c.Name, "TrySave", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (c.GetParameters().Length == 2) { m = c; break; }
+                    }
+                }
+                catch { m = null; }
+                if (m == null) return "Skills are unavailable — reload the panel and try again.";
+                object[] args = new object[] { skills, null };
+                object r;
+                try { r = m.Invoke(null, args); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                if (m.ReturnType == typeof(string))
+                {
+                    try { payload = args[1] as JObject; } catch { payload = null; }
+                    if (payload == null && args[1] != null) { try { payload = JObject.FromObject(args[1]); } catch { payload = null; } }
+                    string err = null;
+                    try { err = r as string; } catch { err = null; }
+                    return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+                }
+                string emsg = null;
+                try { emsg = args[1] as string; } catch { emsg = null; }
+                if (!string.IsNullOrWhiteSpace(emsg)) return emsg.Trim();
+                JObject jo = r as JObject;
+                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
+                if (jo == null) return "Couldn't save skills — nothing saved.";
+                payload = jo;
+                return null;
+            }
+            catch (Exception ex) { payload = null; return "Couldn't save skills (" + BoundDetail(ex.Message, 200) + ") — try again."; }
+        }
+
+        private static string ForgeSkillsLoad(string sid, string name, out JObject payload)
+        {
+            payload = null;
+            try
+            {
+                Type t = ForgeSkillsType();
+                if (t == null) return "Skills are unavailable — reload the panel and try again.";
+                System.Reflection.MethodInfo m = null;
+                try
+                {
+                    foreach (var c in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                    {
+                        if (!string.Equals(c.Name, "Load", StringComparison.OrdinalIgnoreCase)) continue;
+                        if (c.GetParameters().Length == 3) { m = c; break; }
+                    }
+                }
+                catch { m = null; }
+                if (m == null) return "Skills are unavailable — reload the panel and try again.";
+                object[] args = new object[] { sid, name, null };
+                object r;
+                try { r = m.Invoke(null, args); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                if (m.ReturnType == typeof(string))
+                {
+                    try { payload = args[2] as JObject; } catch { payload = null; }
+                    if (payload == null && args[2] != null) { try { payload = JObject.FromObject(args[2]); } catch { payload = null; } }
+                    string err = null;
+                    try { err = r as string; } catch { err = null; }
+                    return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+                }
+                string emsg = null;
+                try { emsg = args[2] as string; } catch { emsg = null; }
+                if (!string.IsNullOrWhiteSpace(emsg)) return emsg.Trim();
+                JObject jo = r as JObject;
+                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
+                if (jo == null) return "Couldn't load the skill '" + name + "' — nothing loaded.";
+                payload = jo;
+                return null;
+            }
+            catch (Exception ex) { payload = null; return "Couldn't load the skill (" + BoundDetail(ex.Message, 200) + ")."; }
+        }
+
+        private static bool TryGetMcpRoots(out JObject payload)
+        {
+            payload = null;
+            try
+            {
+                var m = typeof(McpBridge).GetMethod("RootsPayload", BindingFlags.Public | BindingFlags.Static);
+                if (m == null) return false;
+                object r = null;
+                try { r = m.Invoke(null, null); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                if (r == null) return false;
+                JObject jo = r as JObject;
+                if (jo == null)
+                {
+                    try { jo = JObject.FromObject(r); } catch { jo = null; }
+                }
+                if (jo == null) return false;
+                payload = jo;
+                return true;
+            }
+            catch { payload = null; return false; }
+        }
+
+        private void SendMcpRootsBestEffort()
+        {
+            try
+            {
+                JObject p = null;
+                try { if (!TryGetMcpRoots(out p)) return; } catch { return; }
+                if (p == null) return;
+                try { Send(p); } catch { }
+            }
+            catch { }
+        }
+
+        private static bool TryForgeToolsCatalog(string query, int limit, out JArray tools)
+        {
+            tools = null;
+            try
+            {
+                var m = typeof(McpBuild).GetMethod("ToolCatalog", BindingFlags.Public | BindingFlags.Static);
+                if (m == null) return false;
+                object r = null;
+                try { r = m.Invoke(null, new object[] { query, limit }); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                if (r == null) { tools = new JArray(); return true; }
+                JArray arr = r as JArray;
+                if (arr == null)
+                {
+                    try { arr = JArray.FromObject(r); } catch { arr = null; }
+                }
+                if (arr == null) return false;
+                tools = arr;
+                return true;
+            }
+            catch { tools = null; return false; }
+        }
+
+        private static bool TryForgeToolDescribe(string name, out JObject tool)
+        {
+            tool = null;
+            try
+            {
+                var m = typeof(McpBuild).GetMethod("DescribeTool", BindingFlags.Public | BindingFlags.Static);
+                if (m == null) return false;
+                object r = null;
+                try { r = m.Invoke(null, new object[] { name }); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                if (r == null) { tool = null; return true; }
+                JObject jo = r as JObject;
+                if (jo == null)
+                {
+                    try { jo = JObject.FromObject(r); } catch { jo = null; }
+                }
+                if (jo == null) return false;
+                tool = jo;
+                return true;
+            }
+            catch { tool = null; return false; }
+        }
+
+        private static bool ForgeResolvePlan(string sid, string planId, string decision, string note)
+        {
+            try
+            {
+                var m = typeof(McpBuild).GetMethod("ResolvePlan", BindingFlags.Public | BindingFlags.Static);
+                if (m == null) return false;
+                object r = null;
+                try { r = m.Invoke(null, new object[] { sid, planId, decision, note }); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
+                try { return r is bool && (bool)r; } catch { return false; }
+            }
+            catch { return false; }
+        }
+
         private static string AgentSessionPath(string sid)
         {
             return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", SafeSidLocal(sid) + ".json");
@@ -4927,6 +5402,10 @@ namespace Forge.SolidWorks
                 try { ConfigureAgentsFromConfig(); } catch { }
                 try { ApplyAgentLimitsFromConfig(cfg); } catch { }
                 try { Send(AgentLimitsPayload()); } catch { }
+                try { Send(ForgeCommands.BuildPayload()); } catch { }
+                try { Send(ForgeRules.BuildPayload()); } catch { }
+                try { Send(ForgeSkillsPayload(QueueActiveSid())); } catch { }
+                try { SendMcpRootsBestEffort(); } catch { }
             }
             catch { }
         }
