@@ -258,6 +258,7 @@ namespace Forge.SolidWorks
         private static readonly Dictionary<string, bool> Dispatching = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> LastIntentBySid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, bool> InterruptedBySid = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, bool> RevertedBySid = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private static string _lastRunSid;
         private static string _activeRunSid;
         private static int CompactReservedTokens = 16000;
@@ -1157,6 +1158,16 @@ namespace Forge.SolidWorks
                     string csid = null;
                     try { csid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(csid)) csid = QueueActiveSid();
+                    bool wasReverted = false;
+                    lock (RevertedBySid) { wasReverted = RevertedBySid.ContainsKey(csid) && RevertedBySid[csid]; }
+                    if (wasReverted)
+                    { Send(new { type = "error", message = "That turn was reverted — resend the prompt instead of continuing. History is untouched.", sid = csid }); return; }
+                    bool pendingAppr = false;
+                    try { pendingAppr = McpBuild.HasPendingApprovals(csid); } catch { pendingAppr = false; }
+                    if (pendingAppr)
+                    { Send(new { type = "error", message = "An approval is still pending — answer the approval card first, then continue. History is untouched.", sid = csid }); return; }
+                    if (_pendingConfirm != null || !string.IsNullOrWhiteSpace(_pendingIntent))
+                    { Send(new { type = "error", message = "A question is waiting for your reply — answer it first, then continue. History is untouched.", sid = csid }); return; }
                     string last = LastIntent(csid);
                     if (string.IsNullOrWhiteSpace(last))
                     { Send(new { type = "error", message = "Nothing to continue in this chat — send a prompt first." }); return; }
@@ -1303,7 +1314,8 @@ namespace Forge.SolidWorks
                         if (at < 1) at = 1; if (at > 100) at = 100;
                         int reserve = CompactReservedTokens, tail = CompactTailTurns;
                         try { var rv = msg.reservedTokens; if (rv != null) { int v = Convert.ToInt32((object)rv); if (v > 0) reserve = v; } } catch { }
-                        try { var tv = msg.tailTurns; if (tv != null) { int v = Convert.ToInt32((object)tv); if (v > 0) tail = v; } } catch { }
+                        try { var tv = msg.tailTurns; if (tv != null) { int v = Convert.ToInt32((object)tv); if (v >= 0) tail = v; } } catch { }
+                        if (tail < 0) tail = 0;
                         if (tail > 10) tail = 10;
                         McpBuild.ConfigureCompaction(on, at, reserve, tail);
                         CompactReservedTokens = reserve;
@@ -1315,17 +1327,27 @@ namespace Forge.SolidWorks
                         cfg["compactTailTurns"] = tail;
                         WriteForgeConfigAtomic(cfg);
                         Send(new { type = "compactConfig", on, thresholdPct = at, reservedTokens = reserve, tailTurns = tail });
+                        if (tail == 0) Send(new { type = "status", message = "Compaction tail 0 = disabled: the whole history is eligible for compaction once the threshold is reached." });
                     }
                     catch { }
                 }
                 else if (action == "setAutoApprove")   // Kilo-style approval policy from the settings cog
                 {
+                    bool oldMaster = McpBuild.ApproveMaster;
                     try
                     {
                         try { McpBuild.ApproveMaster = (bool)msg.master; } catch { }
                         try { McpBuild.ApproveRead = (bool)msg.read; } catch { }
                         try { McpBuild.ApproveBuild = (bool)msg.build; } catch { }
                         try { McpBuild.ApproveDestructive = (bool)msg.destructive; } catch { }
+                    }
+                    catch { }
+                    try
+                    {
+                        if (McpBuild.ApproveMaster != oldMaster)
+                        {
+                            try { McpBuild.CancelPendingApprovals(oldMaster ? "auto-approve master switched off" : "auto-approve master switched on"); } catch { }
+                        }
                     }
                     catch { }
                     try
@@ -1708,7 +1730,7 @@ namespace Forge.SolidWorks
                         catch { haveKeep = false; }
                         if (string.IsNullOrWhiteSpace(rsid)) McpBuild.ClearHistory();
                         else if (!haveKeep) Send(new { type = "error", message = "Couldn't rewind — I lost track of which turn to keep to, so history is untouched. Click a turn's ↩ revert button to rewind." });
-                        else McpBuild.TruncateHistory(rsid, keep);
+                        else { McpBuild.TruncateHistory(rsid, keep); try { string rk = McpBuild.SafeSid(rsid); lock (RevertedBySid) { RevertedBySid[rk] = true; } } catch { } }
                         try { SendUsage(); } catch { } // pill recomputes from kept history immediately
                     }
                     catch { }
@@ -1753,6 +1775,7 @@ namespace Forge.SolidWorks
                     try { McpBuild.DeleteHistory(dkey); } catch { }
                     lock (LastIntentBySid) { try { LastIntentBySid.Remove(dkey); } catch { } }
                     lock (InterruptedBySid) { try { InterruptedBySid.Remove(dkey); } catch { } }
+                    lock (RevertedBySid) { try { RevertedBySid.Remove(dkey); } catch { } }
                     string delPath = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", dkey + ".queue.json");
                     long delVer = 0;
                     lock (QueueLock)
@@ -3627,7 +3650,7 @@ namespace Forge.SolidWorks
 
         private static void ReadAgentLimits(JObject cfg, out int maxDepth, out int maxFanout, out int maxChildTurns, out int maxResultCap)
         {
-            maxDepth = 2; maxFanout = 4; maxChildTurns = 30; maxResultCap = 8192;
+            maxDepth = 1; maxFanout = 4; maxChildTurns = 30; maxResultCap = 8192;
             try
             {
                 var lim = cfg != null ? cfg["agentLimits"] as JObject : null;
@@ -3673,7 +3696,7 @@ namespace Forge.SolidWorks
                 ReadAgentLimits(ReadForgeConfig(), out d, out f, out t, out c);
                 return new JObject { ["type"] = "agentLimitsError", ["maxDepth"] = d, ["maxFanout"] = f, ["maxChildTurns"] = t, ["maxResultCap"] = c, ["comSerialized"] = true };
             }
-            catch { return new JObject { ["type"] = "agentLimitsError", ["maxDepth"] = 2, ["maxFanout"] = 4, ["maxChildTurns"] = 30, ["maxResultCap"] = 8192, ["comSerialized"] = true }; }
+            catch { return new JObject { ["type"] = "agentLimitsError", ["maxDepth"] = 1, ["maxFanout"] = 4, ["maxChildTurns"] = 30, ["maxResultCap"] = 8192, ["comSerialized"] = true }; }
         }
 
         private static bool TryAgentLimitField(object raw, out int value)
@@ -5564,8 +5587,9 @@ namespace Forge.SolidWorks
                 string key = null;
                 try { key = McpBuild.SafeSid(sid); } catch { key = (sid ?? "").Trim(); }
                 if (string.IsNullOrWhiteSpace(key)) key = "default";
-                lock (LastIntentBySid) { try { LastIntentBySid.Remove(key); } catch { } }
-                lock (InterruptedBySid) { try { InterruptedBySid.Remove(key); } catch { } }
+            lock (LastIntentBySid) { try { LastIntentBySid.Remove(key); } catch { } }
+            lock (InterruptedBySid) { try { InterruptedBySid.Remove(key); } catch { } }
+            lock (RevertedBySid) { try { RevertedBySid.Remove(key); } catch { } }
                 string evictPath = null;
                 long evictVer = 0;
                 try { evictPath = QueueFilePath(key); } catch { evictPath = null; }
@@ -6492,6 +6516,7 @@ namespace Forge.SolidWorks
             _lastRunSid = sid;
             _activeRunSid = sid;
             if (continued) lock (InterruptedBySid) { InterruptedBySid[sid] = false; }
+            else lock (RevertedBySid) { try { RevertedBySid.Remove(sid); } catch { } }
             Func<string> priorSidProvider = null;
             string priorMcpBuildSid = null;
             try
@@ -6883,18 +6908,21 @@ namespace Forge.SolidWorks
 
         private static void ApplyWorkStyle(string style)
         {
+            bool oldMaster = McpBuild.ApproveMaster;
             if (string.Equals(style, "review-first", StringComparison.OrdinalIgnoreCase))
             {
                 McpBuild.ApproveMaster = false;
                 McpBuild.ApproveRead = true;
                 McpBuild.ApproveBuild = true;
                 McpBuild.ApproveDestructive = false;
+                if (oldMaster) { try { McpBuild.CancelPendingApprovals("work style set to review-first"); } catch { } }
                 return;
             }
             McpBuild.ApproveMaster = true;
             McpBuild.ApproveRead = true;
             McpBuild.ApproveBuild = true;
             McpBuild.ApproveDestructive = false;
+            if (!oldMaster) { try { McpBuild.CancelPendingApprovals("work style set to high-autonomy"); } catch { } }
         }
 
         private static int DefaultMaxOutput()

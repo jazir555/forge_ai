@@ -498,8 +498,12 @@
     display:flex; flex-direction:column; gap:8px; box-shadow:0 12px 40px rgba(0,0,0,.5); }
   .ctxpop .crow { display:flex; justify-content:space-between; font-size:12px; color:var(--soft); }
   .ctxpop .crow b { color:var(--ink); font-weight:600; }
-  .ctxpop .cbar { height:6px; border-radius:3px; background:var(--bg); overflow:hidden; }
+  .ctxpop .cbar { height:6px; border-radius:3px; background:var(--bg); overflow:hidden; display:flex; }
   .ctxpop .cbar i { display:block; height:100%; background:var(--accent); border-radius:3px; }
+  .ctxpop .cbar i#ctxres { background:var(--soft); opacity:.55; border-radius:0 3px 3px 0; }
+  .ctxpill.hot { color:var(--red); border-color:var(--red); }
+  .ctxpill.skel { animation:forgePulse 1.2s ease-in-out infinite; }
+  @keyframes forgePulse { 0%,100% { opacity:1; } 50% { opacity:.35; } }
   .usage .urow { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--soft); }
   .usage .urow b { color:var(--ink); font-weight:600; }
   .usage .ubar { height:6px; border-radius:3px; background:var(--bg); overflow:hidden; margin:3px 0 7px; }
@@ -1007,7 +1011,7 @@
     </div>
     <div class="ctxpop" id="ctxpop" style="display:none" role="dialog" aria-modal="true" aria-label="Usage details" tabindex="-1">
       <div class="crow"><span>Context used</span><b id="ctxpct">–</b></div>
-      <div class="cbar"><i id="ctxbar" style="width:0%"></i></div>
+      <div class="cbar"><i id="ctxbar" style="width:0%"></i><i id="ctxres" style="width:0%"></i></div>
       <div class="crow"><span>Window size</span><b id="ctxstore">–</b></div>
       <div class="crow"><span>Turns (live / stored)</span><b id="ctxturns">–</b></div>
       <div class="crow"><span>Provider · model</span><b id="ctxprov">–</b></div>
@@ -1021,6 +1025,8 @@
     <input id="findinput" placeholder="Search this chat…" autocomplete="off" />
     <span class="fcount" id="fcount"></span>
     <button id="fcase" title="Match case" aria-pressed="false">Aa</button>
+    <button id="fword" title="Whole word" aria-pressed="false">W</button>
+    <button id="frgx" title="Regular expression" aria-pressed="false">.*</button>
     <button id="fprev" title="Previous match">↑</button>
     <button id="fnext" title="Next match">↓</button>
     <button id="fx" title="Close search">✕</button>
@@ -1707,7 +1713,7 @@
   // ---- auto-approval policy (Kilo parity: master + per-category, persisted, pushed to host) ----
   const apprKey = (k, d) => { try { const v = safeGet(k); return v === null ? d : v === "1"; } catch (e) { return d; } };
   function loadApprCfg() {
-    $("apprtgl").checked = apprKey("forge_appr_master", true);
+    $("apprtgl").checked = apprKey("forge_appr_master", false);
     $("apprread").checked = apprKey("forge_appr_read", true);
     $("apprbuild").checked = apprKey("forge_appr_build", true);
     $("apprdest").checked = apprKey("forge_appr_dest", false);
@@ -2093,7 +2099,7 @@
     try {
       post({
         action: "setAutoApprove",
-        master: safeGet("forge_appr_master") !== "0",
+        master: safeGet("forge_appr_master") === "1",
         read: safeGet("forge_appr_read") !== "0",
         build: safeGet("forge_appr_build") !== "0",
         destructive: safeGet("forge_appr_dest") === "1"
@@ -2160,14 +2166,20 @@
     const win = Number(ctx.window || 0);
     const approx = !win || !!ctx.approx;
     const wlabel = win > 0 ? win : 128000; // default window when unknown (labeled approx)
+    const busyUnknown = working && !win;
     const pct = wlabel > 0 ? Math.min(99, Math.floor(used / wlabel * 100)) : 0;
+    const res = Math.max(0, Math.min(Number(ctx.out || 0), wlabel - used));
+    const rpct = wlabel > 0 ? Math.min(100 - pct, Math.floor(res / wlabel * 100)) : 0;
     const modelName = shortModel(curModel) || ctx.model || "–";
-    $("ctxpill").textContent = pct + "%";
-    $("ctxpill").title = `Context ${fmtTok(used)} / ${fmtTok(wlabel)} tokens (~${pct}%)${approx ? " · window approx" : ""} · ${modelName} — click for details`;
+    $("ctxpill").textContent = busyUnknown ? "…" : pct + "%";
+    $("ctxpill").classList.toggle("hot", pct >= 50);
+    $("ctxpill").classList.toggle("skel", !!busyUnknown);
+    $("ctxpill").title = `Context ${fmtTok(used)} / ${fmtTok(wlabel)} tokens (~${pct}%)${res > 0 ? ` · ${fmtTok(res)} reserved for output` : ""}${approx ? " · window approx" : ""} · ${modelName} — click for details`;
     let live = 0; try { live = transcript.querySelectorAll(":scope > .turn").length; } catch (e) {}
     let stored = 0; try { stored = loadSessions().reduce((a, s) => a + s.turns.length, 0); } catch (e2) {}
     $("ctxpct").textContent = pct + "%";
     $("ctxbar").style.width = pct + "%";
+    $("ctxres").style.width = rpct + "%";
     $("ctxstore").textContent = `${fmtTok(used)} / ${fmtTok(wlabel)} tok${approx ? " (~window)" : ""}`;
     $("ctxturns").textContent = live + " / " + stored;
     $("ctxprov").textContent = `${provLabel(curSlug)} · ${modelName}`;
@@ -2193,7 +2205,7 @@
   document.addEventListener("click", (e) => { if (menOpen && !e.target.closest("#menpop") && e.target !== intent) menClose(); });
 
   // transcript find: highlight all matches, jump between them
-  let findMarks = [], findIdx = -1, findCase = false;
+  let findMarks = [], findIdx = -1, findCase = false, findWhole = false, findRegex = false;
   let findPending = false;
   function clearFind() {
     findPending = false;
@@ -2217,11 +2229,15 @@
     $("fcount").title = findMarks.length ? "" : "No matches — keep typing, or Esc closes search";
   }
   function runFind() {
-    if (working) { findPending = true; return; }
     findPending = false;
     clearFind();
     const q = $("findinput").value;
     if (!q) return;
+    let rx = null;
+    if (findRegex || findWhole) {
+      try { rx = new RegExp(findRegex ? q : "(?<!\\w)" + escRx(q) + "(?!\\w)", "g" + (findCase ? "" : "i")); }
+      catch (err) { $("fcount").textContent = "bad regex"; $("fcount").title = "Invalid regular expression: " + ((err && err.message) || err); return; }
+    }
     const ql = findCase ? q : q.toLowerCase();
     const FIND_MAX = 400;
     const walker = document.createTreeWalker(transcript, NodeFilter.SHOW_TEXT);
@@ -2235,13 +2251,38 @@
         if (hideThinks && el.classList && el.classList.contains("think")) { hidden = true; break; }
         el = el.parentElement;
       }
-      if (!hidden && (findCase ? n.nodeValue : n.nodeValue.toLowerCase()).includes(ql)) { nodes.push(n); if (nodes.length >= FIND_MAX) break; }
+      if (hidden) continue;
+      if (rx) { rx.lastIndex = 0; if (rx.test(n.nodeValue)) { nodes.push(n); if (nodes.length >= FIND_MAX) break; } }
+      else if ((findCase ? n.nodeValue : n.nodeValue.toLowerCase()).includes(ql)) { nodes.push(n); if (nodes.length >= FIND_MAX) break; }
     }
     let capped = false;
     for (const tn of nodes) {
       if (findMarks.length >= FIND_MAX) { capped = true; break; }
       const frag = document.createDocumentFragment();
-      const val = tn.nodeValue, low = findCase ? val : val.toLowerCase();
+      const val = tn.nodeValue;
+      if (rx) {
+        const re = new RegExp(rx.source, rx.flags);
+        let i = 0, m;
+        re.lastIndex = 0;
+        while ((m = re.exec(val)) !== null) {
+          if (findMarks.length >= FIND_MAX) { capped = true; break; }
+          const pos = m.index;
+          if (pos > i) frag.append(document.createTextNode(val.slice(i, pos)));
+          if (m[0].length) {
+            const mk = document.createElement("mark"); mk.className = "fhl"; mk.textContent = val.slice(pos, pos + m[0].length);
+            frag.append(mk); findMarks.push(mk); i = pos + m[0].length;
+          } else {
+            frag.append(document.createTextNode(val.slice(pos, pos + 1))); i = pos + 1;
+          }
+          re.lastIndex = i;
+          if (i > val.length) break;
+        }
+        if (capped) { frag.append(document.createTextNode(val.slice(i))); tn.replaceWith(frag); break; }
+        if (i < val.length) frag.append(document.createTextNode(val.slice(i)));
+        tn.replaceWith(frag);
+        continue;
+      }
+      const low = findCase ? val : val.toLowerCase();
       let i = 0, pos;
       while ((pos = low.indexOf(ql, i)) >= 0) {
         if (findMarks.length >= FIND_MAX) { capped = true; break; }
@@ -2273,6 +2314,8 @@
     else if (e.key === "Escape") toggleFind(false);
   });
   $("fcase").addEventListener("click", () => { findCase = !findCase; $("fcase").classList.toggle("on", findCase); $("fcase").setAttribute("aria-pressed", findCase ? "true" : "false"); runFind(); });
+  $("fword").addEventListener("click", () => { findWhole = !findWhole; $("fword").classList.toggle("on", findWhole); $("fword").setAttribute("aria-pressed", findWhole ? "true" : "false"); runFind(); });
+  $("frgx").addEventListener("click", () => { findRegex = !findRegex; $("frgx").classList.toggle("on", findRegex); $("frgx").setAttribute("aria-pressed", findRegex ? "true" : "false"); runFind(); });
   $("fprev").addEventListener("click", () => { if (findMarks.length) { findIdx = (findIdx + findMarks.length - 1) % findMarks.length; paintFind(); } });
   $("fnext").addEventListener("click", () => { if (findMarks.length) { findIdx = (findIdx + 1) % findMarks.length; paintFind(); } });
   $("fx").addEventListener("click", () => toggleFind(false));
@@ -2626,8 +2669,8 @@
       // Staged Esc: popovers first (no side effects), then stop-run, then idle gate-dismiss.
       const anyPop = ["settings", "history", "ctxpop", "modelpop", "slashpop", "cmdpalette", "shortcuthelp"].some(id => { const el = $(id); return el && el.style.display !== "none"; })
         || ($("findbar") && $("findbar").style.display !== "none");
-      closePops();
-      if (anyPop) { intent.focus(); return; } // closing a popover must not stop the run or touch approvals
+      if (anyPop) { closePops(); intent.focus(); return; }
+      if (thinkLive()) { cancelThink(); intent.focus(); return; }
       if (working || enhanceActive) { if (working) { markInterrupted(); expireStoppingApprovals(); } e.stopPropagation(); post({ action: "stop" }); armStopTimer(); if (enhanceActive) ebReset(); intent.focus(); return; }
       // Idle with a ConfirmGate showing: Esc means "Not yet".
       const nope = document.querySelector(".gate .nope, .appr:not(.done) .abtns button:last-child");
@@ -2672,7 +2715,7 @@
       systemCard("Reasoning effort: <b>" + escHtml(reasoningEffort) + "</b> for " + escHtml(shortModel(curModel) || curSlug || "this model") + ".");
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitText(); }
+    if (e.key === "Enter" && !e.shiftKey) { if (e.isComposing || e.keyCode === 229) return; e.preventDefault(); submitText(); }
     // Kilo parity: Ctrl/Cmd+Z right after an enhance restores the pre-enhance draft.
     if ((e.key === "z" || e.key === "Z") && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && preEnhance !== null) {
       e.preventDefault();
@@ -2683,6 +2726,7 @@
     // Kilo-style history: ↑ older, ↓ newer. Only hijacks at the first/last line so multiline
     // editing keeps caret movement. The unsent draft is stashed on first ↑ and restored on ↓
     // past the newest — an enhanced prompt can never be lost to a stray keypress.
+    if ((e.key === "ArrowUp" || e.key === "ArrowDown") && intent.selectionStart !== intent.selectionEnd) return;
     const caret = () => {
       const pos = intent.selectionStart || 0, v = intent.value;
       return { first: !v.slice(0, pos).includes("\n"), last: !v.slice(pos).includes("\n") };
@@ -2763,7 +2807,7 @@
           return !nm || new RegExp("(?:^|\\s)@" + escRx(nm) + "(?=[\\s,.;:!?\\)\\]\"']|$)").test(text);
         });
         enqueueText(text, mpaths);
-        intent.value = ""; grow();
+        intent.value = ""; grow(); draftClear();
         mentionPaths.length = 0; renderChips(); menClose();
         preEnhance = null; $("enhanceUndo").style.display = "none";
         return;
@@ -2773,7 +2817,8 @@
     else if (mentionPaths.length || ($("chip") && $("chip").style.display !== "none")) systemCard("Add a prompt to send with those files — e.g. “compare these”, then Enter.");
   }
   function setWorking(on) {
-    const stopping = (typeof on === "boolean") ? on : !!(working || enhanceActive);
+    const hasInput = intent.value.trim() || mentionPaths.length > 0;
+    const stopping = ((typeof on === "boolean") ? on : !!(working || enhanceActive)) && !hasInput;
     const sb = $("send");
     if (sb) {
       sb.textContent = stopping ? "■" : "➤";
@@ -2788,7 +2833,8 @@
     if (turn && turn.el) turn.el.dataset.interrupted = "1";
   }
   $("send").addEventListener("click", () => {
-    if (working || enhanceActive) {
+    const typed = intent.value.trim() || mentionPaths.length > 0;
+    if ((working || enhanceActive) && !typed) {
       if (working) { markInterrupted(); expireStoppingApprovals(); }
       try { post({ action: "stop" }); } catch (e) {}
       armStopTimer();
@@ -2808,7 +2854,7 @@
   }
 
   // ---- @-mention files (Kilo-style): @ triggers a host file search, pick to attach ----
-  let menOpen = false, menItems = [], menIdx = 0, menTimer = null, menStart = -1, menSentQ = null;
+  let menOpen = false, menItems = [], menIdx = 0, menTimer = null, menStart = -1, menSentQ = null, menReq = 0, menItemsReq = 0;
   const mentionPaths = []; // {name, path} for this draft; sent with generate, cleared on send
   function menQuery() {
     const pos = intent.selectionStart || 0;
@@ -2856,6 +2902,7 @@
     }
   } catch (x) {}
   function menAccept(i) {
+    if (menItemsReq !== menReq) { menClose(); return; }
     const it = menItems[i];
     const q = menQuery(); // recompute: the debounced files reply may predate the latest keystroke
     if (!q) { menClose(); return; }
@@ -2916,7 +2963,7 @@
     }
     menStart = q.start;
     clearTimeout(menTimer);
-    menTimer = setTimeout(() => { menSentQ = q.q; post({ action: "files", q: q.q }); }, 250);
+    menTimer = setTimeout(() => { menSentQ = q.q; post({ action: "files", q: q.q, req: ++menReq }); }, 250);
   }
   intent.addEventListener("input", menCheck);
   intent.addEventListener("paste", (e) => {
@@ -3014,6 +3061,14 @@
   }
   function slashAccept(i) {
     const c = slashItems[i]; if (!c) return;
+    if (c.kind === "skill") {
+      slashClose();
+      try {
+        if (!hasBridge) systemCard(needBridgeMsg("Loading a skill"));
+        else post({ action: "skillLoad", name: c.base || c.name });
+      } catch (e) {}
+      grow(); intent.focus(); return;
+    }
     const pos = intent.selectionStart || 0;
     if (!/^\/[^\s]*$/.test(intent.value.slice(0, pos))) { slashClose(); return; }
     intent.value = "/" + c.name + " " + intent.value.slice(pos);
@@ -3026,17 +3081,30 @@
     const before = intent.value.slice(0, pos);
     if (!/^\/[^\s]*$/.test(before)) { if (slashOpen) slashClose(); return; }
     const q = before.slice(1).toLowerCase();
-    const score = (name, desc) => {
-      if (name === q) return 3;
-      if (name.indexOf(q) === 0) return 2;
-      if ((name + " " + desc).toLowerCase().indexOf(q) >= 0) return 1;
+    const slashAliases = (d) => { try { return ((String(d || "").match(/\/[\w-]+/g) || []).join(" ")); } catch (e) { return ""; } };
+    const score = (name, desc, hints) => {
+      const nm = String(name || "").toLowerCase();
+      if (nm === q) return 3;
+      if (nm.indexOf(q) === 0) return 2;
+      if ((String(desc || "") + " " + String(hints || "")).toLowerCase().indexOf(q) >= 0) return 1;
       return 0;
     };
     const slashBase = (Array.isArray(BUILTIN_COMMANDS) && BUILTIN_COMMANDS.length ? BUILTIN_COMMANDS.map(b => ({ name: String(b.name), desc: String(b.description || "") })) : SLASH_CMDS.map(c => ({ name: c[0], desc: c[1] })));
     const slashSeen = new Set();
+    const slashTaken = new Set();
     const slashSrc = [];
-    slashBase.forEach((c, i) => { const k = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has(k)) return; slashSeen.add(k); slashSrc.push({ name: c.name, desc: c.desc, i: i, s: score(c.name, c.desc) }); });
-    Object.values(CUSTOM_COMMANDS).forEach((c, k) => { const kk = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has(kk)) return; slashSeen.add(kk); slashSrc.push({ name: c.name, desc: c.description || "custom command", i: 1000 + k, s: score(c.name, c.description || "") }); });
+    slashBase.forEach((c, i) => { const k = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has("cmd:" + k)) return; slashSeen.add("cmd:" + k); slashTaken.add(k); slashSrc.push({ name: c.name, desc: c.desc, hints: slashAliases(c.desc), kind: "cmd", i: i, s: score(c.name, c.desc, slashAliases(c.desc)) }); });
+    Object.values(CUSTOM_COMMANDS).forEach((c, k) => { const kk = String(c.name || "").toLowerCase(); if (!c.name || slashSeen.has("cmd:" + kk)) return; slashSeen.add("cmd:" + kk); slashTaken.add(kk); const hints = [c.argumentHint, slashAliases(c.description)].join(" "); slashSrc.push({ name: c.name, desc: c.description || "custom command", hints: hints, kind: "cmd", i: 1000 + k, s: score(c.name, c.description || "", hints) }); });
+    (SKILLS_ITEMS || []).forEach((s, k) => {
+      if (!s || !s.name) return;
+      let nm = String(s.name);
+      const kk = nm.toLowerCase();
+      if (slashTaken.has(kk)) nm = nm + ":skill";
+      const key = "skill:" + nm.toLowerCase();
+      if (slashSeen.has(key)) return;
+      slashSeen.add(key);
+      slashSrc.push({ name: nm, desc: s.description || "skill", hints: "", kind: "skill", base: String(s.name), i: 2000 + k, s: score(nm, s.description || "", "") });
+    });
     slashItems = slashSrc.filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.i - b.i).slice(0, 40);
     slashIdx = 0;
     if (!slashItems.length) { if (slashOpen) slashClose(); return; }
@@ -3050,7 +3118,7 @@
     slashItems.forEach((c, i) => {
       const row = document.createElement("div");
       row.className = "mrow" + (i === slashIdx ? " kb" : "");
-      row.innerHTML = `<span class="mname"><span class="mcmd">/${escHtml(c.name)}</span><span class="mdesc">${escHtml(c.desc)}</span></span>`;
+      row.innerHTML = `<span class="mname"><span class="mcmd">/${escHtml(c.name)}</span><span class="mdesc">${escHtml(c.desc)}</span></span>${c.kind === "skill" ? `<span class="mtag">skill</span>` : ""}`;
       row.addEventListener("mousedown", (e) => { e.preventDefault(); slashAccept(i); });
       list.appendChild(row);
     });
@@ -3117,6 +3185,20 @@
   try { const v = JSON.parse(safeGet("forge_history")); histList = Array.isArray(v) ? v : []; } catch (e) { histList = []; }
   let hIdx = -1, draftStash = null;
   const histSave = () => { try { safeSet("forge_history", JSON.stringify(histList.slice(-100))); } catch (e) {} };
+  function histPush(text) {
+    const raw = String(text == null ? "" : text);
+    if (!raw.trim()) return;
+    const t = raw.slice(0, 10000);
+    if (histList[histList.length - 1] === t) return;
+    const ix = histList.indexOf(t);
+    if (ix >= 0) histList.splice(ix, 1);
+    histList.push(t); histSave();
+  }
+  let draftTimer = null;
+  const draftKey = (sid) => "forge_draft_" + (sid || sessionId || "new");
+  function draftSave() { try { safeSet(draftKey(), intent.value); } catch (e) {} }
+  function draftClear() { try { const k = draftKey(); try { localStorage.removeItem(k); } catch (e) {} try { delete memStore[k]; } catch (e2) {} } catch (e3) {} }
+  intent.addEventListener("input", () => { setWorking(); try { if (draftTimer) clearTimeout(draftTimer); } catch (e) {} draftTimer = setTimeout(draftSave, 300); });
   let turn = null, thinkEl = null;          // { steps, thinking, result } DOM refs for the active Forge turn
   let wordTimer = null;
   let thinkTimer = null, lastBaseUrl = "";
@@ -3137,6 +3219,8 @@
       } catch (e) {} thinkTimer = null;
     }, 120000);
   }
+  function thinkLive() { try { if (!thinkEl || !thinkEl.isConnected) return false; const hd = thinkEl.querySelector(".thead"); return !!hd && /\(live/.test(hd.textContent || ""); } catch (e) { return false; } }
+  function cancelThink() { try { const el = thinkEl; thinkEl = null; clearThinkTick(el); clearThinkTimeout(); if (el && el.isConnected) { const hd = el.querySelector(".thead"); if (hd && /\(live/.test(hd.textContent || "")) { hd.textContent = "Thought (dismissed — click to expand)"; hd.setAttribute("aria-expanded", "false"); } el.classList.add("collapsed"); } } catch (e) {} }
   function expireApprovals() {
     try {
       transcript.querySelectorAll(".appr:not(.done)").forEach(box => {
@@ -3477,7 +3561,7 @@
     lastPrompt = text;
     if (!sessionId) sessionId = "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
     currentSid = sessionId; currentRunId = null;
-    histList.push(text); histSave(); hIdx = -1; draftStash = null;
+    histPush(text); hIdx = -1; draftStash = null;
     const e = $("empty"); if (e) e.remove();
 
     // user bubble
@@ -3503,7 +3587,7 @@
     startWords();
 
     // CLEAR the input — like any chat
-    intent.value = ""; grow();
+    intent.value = ""; grow(); draftClear();
     preEnhance = null; $("enhanceUndo").style.display = "none";
 
     const mpaths = mentionPaths.map(p => p.path).filter(p => {
@@ -4413,7 +4497,7 @@
         more.innerHTML = `<span class="glyph">…</span><span>${exp ? "showing all steps — click to collapse" : more.dataset.label}</span>`;
       } else if (more) { more.remove(); delete stepsEl.dataset.exp; }
     } catch (e) {}
-    try { if (working) { findPending = true; } else if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) { try { if (findTimer) clearTimeout(findTimer); } catch (e2) {} findTimer = setTimeout(runFind, 400); } } catch (e3) {}
+    try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) { try { if (findTimer) clearTimeout(findTimer); } catch (e2) {} findTimer = setTimeout(runFind, 400); } } catch (e3) {}
     if (wasBottom) scroll();
   }
 
@@ -4662,6 +4746,11 @@
             saveSessions(allH); renderHistoryList();
           }
         } catch (eHC) {}
+        try {
+          const dk = "forge_draft_" + (m.sid || sessionId || "new");
+          const dv = safeGet(dk);
+          if (dv && !intent.value) { intent.value = String(dv); grow(); }
+        } catch (eD) {}
         scroll(true);
       }
       try {
@@ -4713,7 +4802,7 @@
         closeOthers(); clearFind();
         working = true; continuation = false; runInterrupted = false; setWorking(true);
         if (!sessionId && m.sid) sessionId = String(m.sid);
-        if (m.intent) lastPrompt = String(m.intent);
+        if (m.intent) { lastPrompt = String(m.intent); histPush(m.intent); }
         const e0 = $("empty"); if (e0) e0.remove();
         const t = document.createElement("div"); t.className = "turn";
         const u = document.createElement("div"); u.className = "bubble user";
@@ -4802,7 +4891,7 @@
         }
         const now = Date.now();
         if (!thinkEl._st || now - thinkEl._st > 250) { thinkEl._st = now; try { if (!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) scroll(); } catch (eRM3) {} }
-        if (working) { findPending = true; } else if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) { try { if (findTimer) clearTimeout(findTimer); } catch (e2) {} findTimer = setTimeout(runFind, 400); }
+        if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) { try { if (findTimer) clearTimeout(findTimer); } catch (e2) {} findTimer = setTimeout(runFind, 400); }
       }
     }
     else if (m.type === "thinkEnd") {
@@ -4885,6 +4974,7 @@
       btns.append(mk("Allow once", "approve", "go"), mk("Allow always", "always"), mk("Reject", "reject"));
       box.append(hd, ag, btns);
       turn.result.appendChild(box);
+      try { notifyAttention("Forge approval needed", "Call tool " + (m.tool || "unknown tool")); } catch (eN) {}
       pinned = true; scroll(true); // attention-required: a gate hidden above the fold reads as a stuck run
       try { btns.querySelector("button").focus({ preventScroll: true }); } catch (e2) {}
     }
@@ -4959,8 +5049,10 @@
     else if (m.type === "files") {
       const cur = menQuery();
       if (!cur) { menClose(); return; } // async reply outlived the @ query — never leave a stale popover open
-      if (cur.q !== menSentQ) { menSentQ = cur.q; clearTimeout(menTimer); menTimer = setTimeout(() => { menSentQ = cur.q; post({ action: "files", q: cur.q }); }, 250); menClose(); return; } // typed on: drop stale, re-ask
+      if (cur.q !== menSentQ) { menSentQ = cur.q; clearTimeout(menTimer); menTimer = setTimeout(() => { menSentQ = cur.q; post({ action: "files", q: cur.q, req: ++menReq }); }, 250); menClose(); return; } // typed on: drop stale, re-ask
+      if (m.req != null && m.req !== menReq) return;
       menItems = (m.files || []).slice(0, 50);
+      menItemsReq = (m.req != null ? m.req : menReq);
       menIdx = 0;
       menOpen = true; showPop("menpop"); renderMenList();
     }
@@ -5060,7 +5152,7 @@
         if (m.slug && prevSlug && m.slug !== prevSlug) {
           chatModels = []; renderModelList($("msearch") ? $("msearch").value : "");
           try { transcript.querySelectorAll(".appr:not(.done)").forEach(box => { box.classList.add("done"); box.querySelectorAll("button").forEach(x => { x.disabled = true; }); const hd = box.querySelector(".ahead"); if (hd && hd.firstChild) hd.firstChild.textContent = "△ Expired — provider switched"; }); } catch (eex) {}
-          try { post({ action: "setAutoApprove", master: safeGet("forge_appr_master") !== "0", read: safeGet("forge_appr_read") !== "0", build: safeGet("forge_appr_build") !== "0", destructive: safeGet("forge_appr_dest") === "1" }); } catch (eap) {}
+          try { post({ action: "setAutoApprove", master: safeGet("forge_appr_master") === "1", read: safeGet("forge_appr_read") !== "0", build: safeGet("forge_appr_build") !== "0", destructive: safeGet("forge_appr_dest") === "1" }); } catch (eap) {}
           syncShield();
         } else if (!curDynamic) { chatModels = []; renderModelList($("msearch") ? $("msearch").value : ""); }
         syncEffortUI();
@@ -5183,6 +5275,7 @@
           <span class="reasons" style="display:none">
             <button data-r="wrong_parts">wrong parts</button><button data-r="too_much">did too much</button><button data-r="didnt_work">didn't work</button>
           </span></div>` : "";
+      try { notifyAttention("Forge run complete", String(m.answer || "").replace(/\s+/g, " ").slice(0, 200)); } catch (eN) {}
       finish(`<div class="card"><div class="answer">${renderMarkdown(m.answer || "")}</div>${thumbs}</div>`);
     }
 
@@ -5235,6 +5328,7 @@
         <div class="sub">${escHtml(m.summary || "")}</div>
         <div class="sub" style="margin-top:4px">Ask: <i>"does this board change affect my part?"</i></div>
       </div>`);
+      try { notifyAttention("Board change from " + (m.source || "another tool"), m.summary || ""); } catch (eN) {}
     }
     else if (m.type === "incoming") {
       const lines = (m.diff || []).map(d => `<div class="sub">• ${escHtml(String(d))}</div>`).join("");
@@ -5242,6 +5336,7 @@
         <div class="top"><span class="name">👥 ${escHtml(m.summary || "A teammate shared a version")}</span><span class="tag">team</span></div>
         ${lines}<div class="sub" style="margin-top:4px">Reply <b>"apply"</b> to update your model to match.</div>
       </div>`);
+      try { notifyAttention("Teammate shared a version", m.summary || ""); } catch (eN) {}
     }
 
     else if (m.type === "queued") {
@@ -5449,6 +5544,19 @@
     }
     else if (m.type === "plan") { try { if (m.sid && sessionId && m.sid !== sessionId) return; renderPlan(m); } catch (e) {} }
     else if (working && !INFORMATIONAL_TYPES.has(String(m.type || ""))) { finish(m.info ? `<div class="card ok"><div class="sub">${escHtml(String(m.info))}</div></div>` : ""); }
+  }
+
+  let lastBalloon = { text: "", t: 0 };
+  function notifyAttention(title, text) {
+    try {
+      const body = String(text == null ? "" : text);
+      if (!body) return;
+      const now = Date.now();
+      if (body === lastBalloon.text && now - lastBalloon.t < 5000) return;
+      lastBalloon = { text: body, t: now };
+      try { if (document.hasFocus && document.hasFocus()) return; } catch (e) {}
+      post({ action: "attention", title: String(title || "Forge"), text: body });
+    } catch (e) {}
   }
 
   function systemCard(html) {

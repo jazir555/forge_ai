@@ -362,16 +362,16 @@ namespace Forge.SolidWorks
             if (p.Kind == "circle")
             {
                 if (p.A >= small)
-                    return "A " + Trim(p.A) + "mm " + sh + " is as wide as the top face's shorter side (" + Trim(small) +
-                           "mm) — it wouldn't sit on it. Pick a smaller size, say " + Trim(Math.Max(1.0, small * 0.4)) + "mm.";
+                    return "A " + Trim(p.A) + "mm " + sh + " won't sit on the top face (" + Trim(large) + "×" + Trim(small) +
+                           "mm, shorter side " + Trim(small) + "mm) — it is as wide as that shorter side. Pick a smaller size, say " + Trim(Math.Max(1.0, small * 0.4)) + "mm.";
                 return null;
             }
             if (p.Kind == "rect")
             {
                 bool fits = (p.A <= large && p.B <= small) || (p.A <= small && p.B <= large);
                 if (!fits)
-                    return "A " + Trim(p.A) + "×" + Trim(p.B) + "mm " + sh + " is bigger than the top face (" + Trim(large) + "×" + Trim(small) +
-                           "mm) in every orientation — it wouldn't sit on it. Pick a smaller size.";
+                    return "A " + Trim(p.A) + "×" + Trim(p.B) + "mm " + sh + " won't sit on the top face (" + Trim(large) + "×" + Trim(small) +
+                           "mm) in any orientation — it is bigger than that face. Pick a smaller size.";
             }
             return null;
         }
@@ -381,10 +381,11 @@ namespace Forge.SolidWorks
         private sealed class TopFace
         {
             public Face2 Face;
-            public double[] Centroid;      // a point ON the face (model metres)
+            public double[] Centroid;
             public double[] Normal;
             public double SmallSpanMm;
             public double LargeSpanMm;
+            public double AreaMm2;
         }
 
         // The TOP planar face of the solid: the planar face whose outward normal points most up (+Y/+Z in the SW frame,
@@ -419,20 +420,22 @@ namespace Forge.SolidWorks
                         sSpan = d[1];
                         lSpan = d[2];
                     }
+                    double areaMm2 = 0;
+                    try { areaMm2 = face.GetArea() * 1e6; } catch { }
 
-                    tops.Add(new TopFace { Face = face, Centroid = centroid, Normal = n, SmallSpanMm = sSpan, LargeSpanMm = lSpan });
+                    tops.Add(new TopFace { Face = face, Centroid = centroid, Normal = n, SmallSpanMm = sSpan, LargeSpanMm = lSpan, AreaMm2 = areaMm2 });
                 }
             }
             if (tops.Count == 0) return null;
 
             // the face that genuinely faces up (+Y or +Z, the proven AddBoss upward pick) — for every from-scratch
             // primitive this is the +Z cap the extrude produced.
-            TopFace best = null; double bestUp = -2;
+            TopFace best = null; double bestUp = -2; double bestUpArea = -1;
             foreach (var t in tops)
             {
                 if (t.Normal == null || t.Normal.Length < 3) continue;
                 double up = Math.Max(t.Normal[1], t.Normal[2]);
-                if (up > bestUp) { bestUp = up; best = t; }
+                if (up > bestUp + 1e-9 || (Math.Abs(up - bestUp) <= 1e-9 && t.AreaMm2 > bestUpArea)) { bestUp = up; best = t; bestUpArea = t.AreaMm2; }
             }
             if (best != null && bestUp > 0.5) return best;   // a genuine flat top landing
 

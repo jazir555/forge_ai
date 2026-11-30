@@ -128,3 +128,41 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
      03 runned PASS).
   2. Run-08 refusal size rationale needs a fix wave (suspect 8 mm claim).
   3. `delta-scheduled-goals-cron` row still has no executable coverage.
+
+### wave-5 — 2026-11-30
+
+- **Scope:** full-parity push on already-ported features — gap analysis of
+  all 80 claimed rows vs `kilo@286c1cc`, then panel/host/ledger fix waves.
+- **Findings by severity:** critical 0 / major 0 / minor 2 —
+  (a) wave-5a implementer left the provider-switch approve resync at
+  null→true while the fresh-load default went null→false (caught by blind
+  validator, fixed same wave); (b) run-08 compound refusal rationale
+  confirmed as a gauge face-pick bug (side face tying top on max-normal
+  won; message quoted wrong shorter side).
+- **Fixes applied:** 10 panel parity fixes (IME guard, stop-morph hasInput
+  gate, history dedup/10k/selection guard, find wholeWord+regex live,
+  slash hints + `:skill` disambiguation, mention request-id stale guard,
+  per-sid draft persist/restore, notification dedup + focused suppression,
+  context-pill reserved/hot/skeleton, Esc truth table, approve-master
+  default false incl. provider-switch resync); 6 host parity fixes
+  (ApproveMaster default false, compaction tail 0 = disabled end-to-end,
+  /continue reverted/pending guards, subagent default depth 1 with
+  ceilings, compound gauge area tie-break + quoted dims, approval drain
+  on master flip + work-style); 21 ledger/docs rows corrected
+  (re-scopes, Close marks, NO-COUNTERPART ref fixes, subset docs).
+- **Verifier verdict:** ALL-CLEAR — two independent blind validators
+  re-proved all 16 fixes from source (17/17 PASS incl. node --check and a
+  temp-output 0/0 build); full regression gate re-run on real bins: 9/9;
+  gauge fix proven LIVE (run-10: same 20 mm-boss intent refused in run-08
+  now secondary created+verified, +3142 mm³).
+- **Regressions introduced:** 0.
+- **Behavioral deltas vs Kilo now closed:** IME commit, stop-morph gating,
+  history semantics, find parity, slash disambiguation, mention staleness,
+  draft persistence, attention dedup, pill segments, Esc ordering,
+  approval default/drain, compaction tail-0, continue guards, depth
+  default, compound gauge.
+- **Open carryover (3):**
+  1. Panel wave-5a fixes are source-proven + gate-proven, not yet
+     UI-observed in a live panel session (statuses stay `claimed`).
+  2. Fixtures 01/02/04/05 still unrunned (need a model file).
+  3. `delta-scheduled-goals-cron` row still has no executable coverage.

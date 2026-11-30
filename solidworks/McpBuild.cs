@@ -339,7 +339,7 @@ namespace Forge.SolidWorks
             try { LoadToolPolicy(); } catch { }
             try { LoadSeenTools(); } catch { }
         }
-        public static bool ApproveMaster = true;
+        public static bool ApproveMaster = false;
         public static bool ApproveRead = true;
         public static bool ApproveBuild = true;
         public static bool ApproveDestructive = false;
@@ -1056,6 +1056,58 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        public static bool HasPendingApprovals(string sid)
+        {
+            try
+            {
+                lock (PendingApprovals)
+                {
+                    if (PendingApprovals.Count == 0) return false;
+                    if (string.IsNullOrWhiteSpace(sid)) return true;
+                }
+                string want = SafeSid(sid ?? "");
+                lock (ApprovalSidById)
+                {
+                    if (ApprovalSidById.Count == 0) return true;
+                    foreach (var kv in ApprovalSidById)
+                    {
+                        try
+                        {
+                            if (string.Equals(SafeSid(kv.Value ?? ""), want, StringComparison.OrdinalIgnoreCase)) return true;
+                        }
+                        catch { }
+                    }
+                }
+                return false;
+            }
+            catch { return false; }
+        }
+
+        public static int CancelPendingApprovals(string note)
+        {
+            System.Collections.Generic.List<System.Threading.Tasks.TaskCompletionSource<string>> wake;
+            System.Collections.Generic.List<string> sids = new System.Collections.Generic.List<string>();
+            lock (PendingApprovals) { wake = new System.Collections.Generic.List<System.Threading.Tasks.TaskCompletionSource<string>>(PendingApprovals.Values); PendingApprovals.Clear(); }
+            lock (ApprovalSidById) { try { foreach (var kv in ApprovalSidById) sids.Add(kv.Value); } catch { } ApprovalSidById.Clear(); }
+            lock (ApprovalToolById) { ApprovalToolById.Clear(); }
+            lock (ApprovalRunById) { ApprovalRunById.Clear(); }
+            lock (ApprovalParentById) { ApprovalParentById.Clear(); }
+            lock (ApprovalChildById) { ApprovalChildById.Clear(); }
+            foreach (var t in wake) try { t.TrySetResult("reject"); } catch { }
+            try
+            {
+                var s = CardSender;
+                if (s != null && wake.Count > 0)
+                {
+                    string msg = "Pending approvals cancelled (" + wake.Count + "): " + (string.IsNullOrWhiteSpace(note) ? "auto-approve policy changed" : note.Trim());
+                    string esid = sids.Count > 0 ? (sids[0] ?? "") : (CurrentSidSnapshot() ?? "");
+                    s(new JObject { ["type"] = "status", ["message"] = msg, ["sid"] = esid, ["runId"] = CurrentRunIdSnapshot() ?? "" });
+                }
+            }
+            catch { }
+            return wake.Count;
+        }
+
         /// <summary>Resolve an approval card reply from the panel (approve / always / reject).</summary>
         public static void ResolveApproval(string id, string decision, string sid = null, string runId = null, string childSid = null)
         {
@@ -1318,7 +1370,7 @@ namespace Forge.SolidWorks
             if (thresholdPct < 1) thresholdPct = 1;
             if (thresholdPct > 100) thresholdPct = 100;
             if (reservedTokens <= 0) reservedTokens = 0;
-            if (tailTurns <= 0) tailTurns = 2;
+            if (tailTurns < 0) tailTurns = 0;
             else if (tailTurns > 10) tailTurns = 10;
             lock (CompactCfgLock)
             {
@@ -1362,7 +1414,7 @@ namespace Forge.SolidWorks
             {
                 lock (CompactCfgLock)
                 {
-                    if (_compactionTailTurns >= 1) return Math.Min(10, _compactionTailTurns);
+                    if (_compactionTailTurns >= 0) return Math.Min(10, _compactionTailTurns);
                 }
                 return 2;
             }
@@ -2131,7 +2183,7 @@ namespace Forge.SolidWorks
                 tail = _compactionTailTurns;
             }
             if (reserved <= 0) reserved = ResolveCompactionReserve(model);
-            if (tail <= 0) tail = 2;
+            if (tail < 0) tail = 0;
             else if (tail > 10) tail = 10;
             if (!on) return;
             if (at < 1) at = 1; if (at > 100) at = 100;
@@ -2141,11 +2193,12 @@ namespace Forge.SolidWorks
             {
                 count = session.Msgs.Count;
                 cut = -1;
-                int keepTail = tail < 1 ? 1 : tail;
+                int keepTail = tail < 0 ? 0 : tail;
                 if (session.TurnStarts.Count > keepTail)
                 {
-                    cut = session.TurnStarts[session.TurnStarts.Count - keepTail];
+                    cut = keepTail == 0 ? count : session.TurnStarts[session.TurnStarts.Count - keepTail];
                     if (cut < 1) cut = 1;
+                    if (keepTail == 0 && cut > count) cut = count;
                 }
             }
             double pct = 0; long cur = 0; int window = 0;
@@ -2163,7 +2216,7 @@ namespace Forge.SolidWorks
                 if (count <= 60) return;
             }
             if (cut < 1) cut = count - 30;
-            if (cut < 2 || cut > count - 1) return;
+            if (cut < 2 || cut > count - (tail == 0 ? 0 : 1)) return;
             List<JObject> old;
             lock (session.Msgs)
             {
@@ -3482,12 +3535,12 @@ namespace Forge.SolidWorks
         private const int AgentMaxChildrenCeiling = 32;
         private const int AgentMaxChildTurnsCeiling = 500;
         private const int AgentResultCapCeiling = 65536;
-        private const int AgentDefaultDepth = 2;
+        private const int AgentDefaultDepth = 1;
         private const int AgentDefaultChildren = 4;
         private const int AgentDefaultChildTurns = 30;
         private const int AgentDefaultResultCap = 8192;
         private static readonly object AgentLimitsLock = new object();
-        private static int _agentMaxDepth = 2;
+        private static int _agentMaxDepth = 1;
         private static int _agentMaxChildren = 4;
         private static int _agentMaxChildTurns = 30;
         private static int _agentMaxResultCap = 8192;
