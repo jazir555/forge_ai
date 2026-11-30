@@ -1087,7 +1087,7 @@
       <span>Useful so far?</span>
       <button class="fbbtn" id="fbup" title="Yes">👍</button>
       <button class="fbbtn" id="fbdown" title="Not really">👎</button>
-      <input class="fbtxt" id="fbtxt" placeholder="tell Ravi more (optional)" />
+      <input class="fbtxt" id="fbtxt" placeholder="tell us more (optional)" />
       <span class="fbthx" id="fbthx"></span>
     </div>
   </div>
@@ -5240,7 +5240,7 @@
         <option value="opencode-go">OpenCode Go — requires an OpenCode Go subscription key</option>
         <option value="ollama">Ollama — local, no key needed</option>
       </select>
-      <input class="obkey" id="obkey" aria-label="Provider key" placeholder="Paste a provider key (optional) — or get a free one" />
+      <input class="obkey" id="obkey" aria-label="Provider key" placeholder="Paste a provider key (optional) — or Skip to stay keyless" />
       <select class="obkey" id="obmodel" aria-label="Model" style="display:none"></select>
       <button class="obghost obpill" id="obreload" style="display:none">↻ Load models served right now</button>
       <div class="obsub" id="obmstat" style="display:none;font-size:12px"></div>
@@ -5250,8 +5250,8 @@
       <div class="obtrust">
         <div><span class="glyph2">✓</span>we never get your model geometry</div>
         <div><span class="glyph2">✓</span>no IP · no file names · no dimensions</div>
-        <div><span class="glyph2">✓</span>your key never leaves your machine</div>
-        <div><span class="glyph2">✓</span>off is off — nothing leaves</div>
+        <div><span class="glyph2">✓</span>your key is encrypted with Windows secure storage at rest; still sent to your selected provider on each request</div>
+        <div><span class="glyph2">✓</span>off is off for usage analytics only — the hosted router still sends the prompt + dimension values to getforge.build and provider calls send prompts to the chosen provider</div>
       </div>
       <button class="obpill" id="obnext">Continue</button>`;
     const page3 = `<span class="obdiamond">◆</span><h1>Try it</h1>

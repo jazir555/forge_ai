@@ -12,6 +12,29 @@ import { OnshapeClient } from "./onshape/client";
 const app = document.querySelector<HTMLElement>("#app")!;
 const LS_KEYS = "forge.onshape.keys";
 
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;",
+  );
+}
+
+function loadKeys(): { accessKey: string; secretKey: string } | null {
+  const raw = localStorage.getItem(LS_KEYS);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) throw new Error("bad shape");
+    const ak = (parsed as Record<string, unknown>).accessKey;
+    const sk = (parsed as Record<string, unknown>).secretKey;
+    if (typeof ak !== "string" || !ak.trim() || typeof sk !== "string" || !sk.trim())
+      throw new Error("bad fields");
+    return { accessKey: ak, secretKey: sk };
+  } catch {
+    localStorage.removeItem(LS_KEYS);
+    return null;
+  }
+}
+
 function render(el: string): void {
   app.innerHTML = el;
 }
@@ -20,7 +43,7 @@ function keyForm(message = ""): void {
   render(`
     <h1>Forge <span>for Onshape</span></h1>
     <p class="dim">Your keys stay in this browser (localStorage), calls go straight to Onshape. No Forge server.</p>
-    ${message ? `<p class="err">${message}</p>` : ""}
+    ${message ? `<p class="err">${esc(message)}</p>` : ""}
     <label for="ak">Onshape API access key</label>
     <input id="ak" autocomplete="off" placeholder="from the Onshape dev portal" />
     <label for="sk">Secret key</label>
@@ -40,32 +63,32 @@ function keyForm(message = ""): void {
 }
 
 async function connect(url: string): Promise<void> {
-  const saved = localStorage.getItem(LS_KEYS);
-  if (!saved) return keyForm();
-  const client = new OnshapeClient(JSON.parse(saved));
+  const keys = loadKeys();
+  if (!keys) return keyForm("Saved keys are missing or corrupt — paste both keys again.");
+  const client = new OnshapeClient(keys);
   const adapter = new OnshapeAdapter(client);
 
   render(`<h1>Forge <span>for Onshape</span></h1><p class="dim">Connecting…</p>`);
 
   const opened = await adapter.documents.open(url);
-  if (!opened.ok) return keyForm(opened.error);
+  if (!opened.ok) return keyForm(opened.error ?? "Couldn't open that document.");
 
   const b = adapter.current()!;
-  const elements = await client.listElements(b.did, b.wid).catch(() => null);
+  const elements = await client.listElements(b.did, b.wv, b.wid).catch(() => null);
   const partStudio = elements?.find((e) => e.elementType === "PARTSTUDIO");
-  if (partStudio && !b.eid) adapter.bind(b.did, b.wid, partStudio.id, opened.document!.title);
+  if (partStudio && !b.eid && partStudio.id) adapter.bind(b.did, b.wv, b.wid, partStudio.id, opened.document!.title);
 
   const mp = await adapter.geometry.massProperties();
 
   const caps = Object.entries(adapter.capabilities)
-    .map(([k, c]) => `<li>${k}: ${c.level === "supported" ? "✅" : c.level === "degraded" ? "🟡" : "❌"}${c.reason ? ` <span class="dim">— ${c.reason}</span>` : ""}</li>`)
+    .map(([k, c]) => `<li>${esc(k)}: ${c.level === "supported" ? "✅" : c.level === "degraded" ? "🟡" : "❌"}${c.reason ? ` <span class="dim">— ${esc(c.reason)}</span>` : ""}</li>`)
     .join("");
 
   render(`
     <h1>Forge <span>for Onshape</span></h1>
     <div class="card">
-      <strong>${opened.document!.title || "(untitled document)"}</strong>
-      <div class="dim">${elements ? `${elements.length} elements` : "element list unavailable"}${partStudio ? ` · part studio: ${partStudio.name}` : ""}</div>
+      <strong>${esc(opened.document!.title || "(untitled document)")}</strong>
+      <div class="dim">${elements ? `${elements.length} elements` : "element list unavailable"}${partStudio ? ` · part studio: ${esc(partStudio.name)}` : ""}</div>
     </div>
     <div class="card">
       ${
@@ -76,7 +99,7 @@ async function connect(url: string): Promise<void> {
                <li>mass ${mp.massTrustworthy ? `${mp.massKg!.toFixed(3)} kg` : "unknown (no material density)"}</li>
                <li>centre of mass (${mp.centerOfMassMm!.map((v) => v.toFixed(1)).join(", ")}) mm</li>
              </ul>`
-          : `<span class="err">${mp.error}</span>`
+          : `<span class="err">${esc(mp.error ?? "Mass properties failed.")}</span>`
       }
     </div>
     <div class="card"><strong>Capabilities</strong><ul>${caps}</ul></div>
@@ -85,7 +108,7 @@ async function connect(url: string): Promise<void> {
 }
 
 // Boot: with saved keys we still ask for the document URL each session (documents aren't secrets).
-const boot = localStorage.getItem(LS_KEYS);
+const boot = loadKeys();
 if (boot) {
   render(`
     <h1>Forge <span>for Onshape</span></h1>

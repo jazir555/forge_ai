@@ -5717,13 +5717,13 @@ namespace Forge.SolidWorks
             { if (myIdR != _currentRunId) return; Send(new { type = "step", agent = a, gloss = g, state = s, result = r }); await Task.Delay(60); };
             CreateFromRecipe.RecipeCreateOutcome rc;
             try { rc = await CreateFromRecipe.Run(App, intent, emitR, ct); }
-            catch (OperationCanceledException) { if (myIdR == _currentRunId) Send(new { type = "answer", answer = "Interrupted — nothing was built. Edit and resend, or ↩ revert to an earlier prompt.", runId = _currentRunId, handler = "create_recipe" }); return true; }
-            catch (Exception ex) { if (myIdR == _currentRunId) Send(new { type = "answer", answer = "Recipe build failed (" + BoundDetail(ex.Message, 300) + ") — nothing was built; edit and resend.", runId = _currentRunId, handler = "create_recipe" }); return true; }
-            if (myIdR != _currentRunId) return true; // superseded: don't attribute our answer to the new run
-            if (rc == null || !rc.Attempted) return false; // no provider / not claimable: existing paths keep behaviour
+            catch (OperationCanceledException) { if (myIdR == _currentRunId) Send(new { type = "error", message = "Interrupted — what built so far stays open; check the model, then edit and resend.", runId = _currentRunId, handler = "create_recipe" }); return true; }
+            catch (Exception ex) { if (myIdR == _currentRunId) Send(new { type = "error", message = "Recipe build failed (" + CleanDetail(ex.Message, 300) + ") — what built so far stays open; check the model, then edit and resend.", runId = _currentRunId, handler = "create_recipe" }); return true; }
+            if (myIdR != _currentRunId) return true;
+            if (rc == null || !rc.Attempted) return false;
             if (!string.IsNullOrEmpty(rc.Error))
             {
-                Send(new { type = "answer", answer = rc.Error, runId = _currentRunId, handler = "create_recipe" });
+                Send(new { type = "error", message = rc.Error, runId = _currentRunId, handler = "create_recipe" });
                 return true;
             }
             Send(new { type = "answer", answer = rc.Summary, runId = _currentRunId, handler = "create_recipe" });
@@ -5764,8 +5764,8 @@ namespace Forge.SolidWorks
                 {
                     if (!ct.IsCancellationRequested)
                     {
-                        Send(new { type = "answer", answer = "Timed out after 10 minutes of thinking", runId = _currentRunId, handler = "mcp_build" });
-                        try { NotifyToast("Forge timed out", "Timed out after 10 minutes of thinking"); } catch { }
+                        Send(new { type = "error", message = "Timed out after 10 minutes of thinking — what built so far stays open; check the model, then edit and resend.", runId = _currentRunId, handler = "mcp_build" });
+                        try { NotifyToast("Forge timed out", "Timed out after 10 minutes of thinking — what built so far stays open; check the model, then edit and resend."); } catch { }
                     }
                     else
                     {

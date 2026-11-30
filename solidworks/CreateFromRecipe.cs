@@ -193,7 +193,7 @@ namespace Forge.SolidWorks
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                outcome.Error = "The build failed before it started (" + ex.GetType().Name + ": " + ex.Message + ").";
+                outcome.Error = "The build failed before it started (" + CleanDetail(ex.Message, 300) + ") — what built so far stays open; check the model, then edit and resend.";
                 return outcome;
             }
 

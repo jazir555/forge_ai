@@ -3,8 +3,8 @@
  * host through a per-tool shim: window.chrome.webview on WebView2 hosts (SW/Inventor), and
  * window.postMessage here — this app runs inside an Onshape document-tab iframe.
  *
- * Rules from the Onshape adapter brief: origin-lock BOTH directions (Onshape's origin only),
- * token-in-message auth (iframe third-party cookie rules), idempotent event handling.
+ * Origin-check only; auth/idempotency TODO: no nonce/token in messages, no message-shape
+ * validation, no idempotent event handling yet.
  *
  * TODO(port): mount the shared bundle in an inner iframe, translate its postMessage protocol to
  * the OnshapeAdapter ops, and push context (bound did/wid/eid) on load.

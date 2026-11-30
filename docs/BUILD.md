@@ -43,10 +43,10 @@ The build produces `Forge.SolidWorks.dll` (x64, net48) and copies the WebView2 n
 Register the add-in from an **elevated** (Run as administrator) prompt so COM can write the registry:
 
 ```powershell
-regasm /codebase "path\to\output\Forge.SolidWorks.dll"
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe /codebase "path\to\output\Forge.SolidWorks.dll"
 ```
 
-Then start SolidWorks → **Tools → Add-Ins** → tick **Forge**. To remove it later: `regasm /unregister "path\to\output\Forge.SolidWorks.dll"`.
+Then start SolidWorks → **Tools → Add-Ins** → tick **Forge**. To remove it later: `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe /unregister "path\to\output\Forge.SolidWorks.dll"`.
 
 ## Configure
 

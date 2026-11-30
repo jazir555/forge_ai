@@ -38,7 +38,7 @@ namespace Forge.SolidWorks
         private static extern bool DestroyIcon(IntPtr hIcon);
         private string _bifrostSince;  // poll cursor (newest event seen)
         private readonly System.Collections.Generic.HashSet<string> _bifrostSeen = new System.Collections.Generic.HashSet<string>();
-        private bool _bifrostBusy;
+        private int _bifrostBusy;
         private string _lastBoardChange; // most recent cross-tool board change (for impact follow-ups)
         private System.Collections.Generic.List<EditChange> _pendingIncoming; // a teammate's change awaiting "apply"
         // Session memory of the last change_impact run so a follow-up ("show me the pattern", "highlight it") resolves
@@ -150,7 +150,8 @@ namespace Forge.SolidWorks
         }
 
         private Timer _harness;
-        private bool _harnessBusy;
+        private int _harnessBusy;
+        private int _filesSeq;
         private static bool _noticesShown;   // crash-recovery + update notice, once per session
         private static bool _firstrunShown;  // onboarding overlay, once per process (panel also gates on localStorage)
         private string _currentRunId;        // per-command id: ties thumbs feedback + corrections to the run
@@ -207,6 +208,7 @@ namespace Forge.SolidWorks
         }
         private static readonly object QueueLock = new object();
         private static readonly Dictionary<string, SidQueue> Queues = new Dictionary<string, SidQueue>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> QueueSidById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, bool> Dispatching = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> LastIntentBySid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, bool> InterruptedBySid = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -249,36 +251,159 @@ namespace Forge.SolidWorks
             Send(new { type = "answer", answer = mtr.Info, runId = _currentRunId, handler = "set_material" });   // runId -> thumbs feedback
         }
 
-        private async void HarnessTick(object sender, EventArgs e)
+        private static bool IsHarnessPathLocal(string p)
         {
-            if (_harnessBusy) return;
-            if (!HarnessOptIn()) return;
             try
             {
-                string dir = Path.Combine(Path.GetTempPath(), "forge-harness");
-                string req = Path.Combine(dir, "request.json");
-                if (!File.Exists(req)) return;
+                if (string.IsNullOrWhiteSpace(p)) return false;
+                string b = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "forge-harness"));
+                if (!b.EndsWith(Path.DirectorySeparatorChar.ToString())) b = b + Path.DirectorySeparatorChar;
+                string f = Path.GetFullPath(p);
+                return f.StartsWith(b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+        private static void WriteHarnessErrorLocal(string requestPath, string error)
+        {
+            try
+            {
+                string raw = null;
                 try
                 {
-                    long len = new FileInfo(req).Length;
-                    if (len > 65536) { try { File.Delete(req); } catch { } return; }
+                    using (var fs = new FileStream(requestPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    {
+                        int cap = 262144;
+                        byte[] buf = new byte[cap];
+                        int n = 0;
+                        try { n = fs.Read(buf, 0, cap); } catch { n = 0; }
+                        if (n <= 0) return;
+                        try { raw = System.Text.Encoding.UTF8.GetString(buf, 0, n); } catch { return; }
+                    }
                 }
                 catch { return; }
-                _harnessBusy = true;
-                string claimed = Path.Combine(dir, "request.running." + Guid.NewGuid().ToString("N") + ".json");
-                try { File.Move(req, claimed); } catch { _harnessBusy = false; return; }
+                if (string.IsNullOrEmpty(raw)) return;
+                string rp = null;
                 try
                 {
-                    long clen = new FileInfo(claimed).Length;
-                    if (clen > 65536) { try { File.Delete(claimed); } catch { } _harnessBusy = false; return; }
+                    var m = System.Text.RegularExpressions.Regex.Match(raw, "\"resultPath\"\\s*:\\s*\"(?<p>(?:[^\"\\\\]|\\\\.)*)\"");
+                    if (m.Success) rp = System.Text.RegularExpressions.Regex.Unescape(m.Groups["p"].Value);
                 }
-                catch { }
-                SyncMcpProjectScope();
-                if (SwAddin.SwApp != null) await Harness.RunFromRequest(SwAddin.SwApp, claimed);
-                try { File.Delete(claimed); } catch { }
+                catch { rp = null; }
+                if (string.IsNullOrWhiteSpace(rp) || !IsHarnessPathLocal(rp)) return;
+                var res = new JObject();
+                res["ok"] = false;
+                res["error"] = error;
+                res["startedUtc"] = DateTime.UtcNow.ToString("o");
+                string tmp = rp + ".tmp-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllText(tmp, res.ToString());
+                    try
+                    {
+                        if (File.Exists(rp)) File.Replace(tmp, rp, null);
+                        else File.Move(tmp, rp);
+                    }
+                    catch
+                    {
+                        try { File.Copy(tmp, rp, true); } catch { }
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                catch
+                {
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             catch { }
-            finally { _harnessBusy = false; }
+        }
+        private async void HarnessTick(object sender, EventArgs e)
+        {
+            if (System.Threading.Interlocked.CompareExchange(ref _harnessBusy, 1, 0) != 0) return;
+            try
+            {
+                if (!HarnessOptIn()) return;
+                System.Threading.SynchronizationContext sc = System.Threading.SynchronizationContext.Current;
+                string claimed = await Task.Run(() =>
+                {
+                    string localClaimed = null;
+                    try
+                    {
+                        string dir = Path.Combine(Path.GetTempPath(), "forge-harness");
+                        string req = Path.Combine(dir, "request.json");
+                        if (!IsHarnessPathLocal(req)) return null;
+                        if (!File.Exists(req)) return null;
+                        try
+                        {
+                            long len = new FileInfo(req).Length;
+                            if (len > 65536)
+                            {
+                                try { WriteHarnessErrorLocal(req, "request too large"); } catch { }
+                                try { File.Delete(req); } catch { }
+                                localClaimed = null;
+                                return null;
+                            }
+                        }
+                        catch
+                        {
+                            localClaimed = null;
+                            return null;
+                        }
+                        localClaimed = Path.Combine(dir, "request.running." + Guid.NewGuid().ToString("N") + ".json");
+                        if (!IsHarnessPathLocal(localClaimed)) { localClaimed = null; return null; }
+                        try { File.Move(req, localClaimed); } catch { localClaimed = null; return null; }
+                        try
+                        {
+                            long clen = new FileInfo(localClaimed).Length;
+                            if (clen > 65536)
+                            {
+                                try { WriteHarnessErrorLocal(localClaimed, "request too large"); } catch { }
+                                try { File.Delete(localClaimed); } catch { }
+                                localClaimed = null;
+                                return null;
+                            }
+                        }
+                        catch { }
+                        return localClaimed;
+                    }
+                    catch { return null; }
+                }).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(claimed)) return;
+                if (!IsHarnessPathLocal(claimed)) { try { File.Delete(claimed); } catch { } return; }
+                try
+                {
+                    if (sc != null)
+                    {
+                        var tcs = new System.Threading.Tasks.TaskCompletionSource<object>();
+                        sc.Post(async _ =>
+                        {
+                            try
+                            {
+                                SyncMcpProjectScope();
+                                var app = SwAddin.SwApp;
+                                if (app != null) await Harness.RunFromRequest(app, claimed).ConfigureAwait(false);
+                                try { tcs.TrySetResult(null); } catch { }
+                            }
+                            catch (Exception ex)
+                            {
+                                try { tcs.TrySetException(ex); } catch { }
+                            }
+                        }, null);
+                        await tcs.Task.ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        SyncMcpProjectScope();
+                        var app2 = SwAddin.SwApp;
+                        if (app2 != null) await Harness.RunFromRequest(app2, claimed).ConfigureAwait(false);
+                    }
+                }
+                finally
+                {
+                    try { File.Delete(claimed); } catch { }
+                }
+            }
+            catch { }
+            finally { System.Threading.Volatile.Write(ref _harnessBusy, 0); }
         }
 
         // Project key both tools agree on = the part's file name (without extension).
@@ -350,63 +475,128 @@ namespace Forge.SolidWorks
 
         private async void BifrostTick(object sender, EventArgs e)
         {
-            if (_bifrostBusy) return;
-            _bifrostBusy = true;
+            if (System.Threading.Interlocked.CompareExchange(ref _bifrostBusy, 1, 0) != 0) return;
             try
             {
-                if (!Telemetry.Enabled) return;   // usage sharing OFF: no background poll — nothing leaves this machine
-                var model = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
-                string project = ProjectKey(model);
-                if (string.IsNullOrEmpty(project)) return;
-                try { LoadBifrostState(project); } catch { }
-
-                var events = await ForgeApi.PollBifrost(project, _bifrostSince);
-                foreach (var ev in events)
+                if (!Telemetry.Enabled) return;
+                string project = null;
+                Dictionary<string, double> mine = new Dictionary<string, double>();
+                HashSet<string> seenCopy = null;
+                string sinceCopy = null;
+                try
                 {
-                    _bifrostSince = ev.CreatedAt;
-                    if (!string.IsNullOrEmpty(ev.Id))
+                    var model = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
+                    project = ProjectKey(model);
+                    if (string.IsNullOrEmpty(project)) return;
+                    try { LoadBifrostState(project); } catch { }
+                    try
                     {
-                        if (!_bifrostSeen.Add(ev.Id)) continue;
-                        _bifrostOrder.Enqueue(ev.Id);
-                        while (_bifrostSeen.Count > 500 && _bifrostOrder.Count > 0) _bifrostSeen.Remove(_bifrostOrder.Dequeue());
-                    }
-
-                    if (ev.Dims != null)
-                    {
-                        // A teammate's shared model version -- diff vs our current part (CAD git pull).
                         var current = VariantGenerator.ReadDimensions(model);
-                        var mine = new System.Collections.Generic.Dictionary<string, double>();
-                        foreach (var d in current) if (!mine.ContainsKey(d.Name)) mine[d.Name] = d.ValueMm;
-
-                        var changes = new System.Collections.Generic.List<EditChange>();
-                        var diff = new System.Collections.Generic.List<string>();
-                        foreach (var ds in ev.Dims)
+                        if (current != null) foreach (var d in current) { if (d != null && !string.IsNullOrWhiteSpace(d.Name) && !mine.ContainsKey(d.Name)) mine[d.Name] = d.ValueMm; }
+                    }
+                    catch { }
+                    try { seenCopy = new HashSet<string>(_bifrostSeen); } catch { seenCopy = new HashSet<string>(); }
+                    try { sinceCopy = _bifrostSince; } catch { sinceCopy = null; }
+                }
+                catch { return; }
+                string bgProject = project;
+                var bgMine = mine;
+                var bgSeen = seenCopy;
+                string bgSince = sinceCopy;
+                var bgNewIds = new List<string>();
+                string bgLatestSince = bgSince;
+                var bgPayloads = new List<object>();
+                var bgToasts = new List<Tuple<string, string>>();
+                List<EditChange> bgIncoming = null;
+                List<string> bgIncomingDiff = null;
+                string bgIncomingSummary = null;
+                string bgLastBoard = null;
+                bool bgHasBoard = false;
+                await Task.Run(async () =>
+                {
+                    try
+                    {
+                        var events = await ForgeApi.PollBifrost(bgProject, bgSince).ConfigureAwait(false);
+                        if (events == null) return;
+                        foreach (var ev in events)
                         {
-                            double cur;
-                            if (mine.TryGetValue(ds.Name, out cur) && Math.Abs(cur - ds.ValueMm) > 0.01)
+                            if (ev == null) continue;
+                            try { if (!string.IsNullOrWhiteSpace(ev.CreatedAt)) bgLatestSince = ev.CreatedAt; } catch { }
+                            string eid = null;
+                            try { eid = ev.Id; } catch { eid = null; }
+                            if (!string.IsNullOrEmpty(eid))
                             {
-                                changes.Add(new EditChange { Name = ds.Name, Label = ds.Name, Unit = "mm", Value = ds.ValueMm });
-                                diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " -> " + Math.Round(ds.ValueMm, 2) + " mm");
+                                if (bgSeen.Contains(eid)) continue;
+                                try { bgSeen.Add(eid); } catch { }
+                                try { bgNewIds.Add(eid); } catch { }
+                            }
+                            List<DimSnap> dims = null;
+                            try { dims = ev.Dims; } catch { dims = null; }
+                            if (dims != null)
+                            {
+                                var changes = new List<EditChange>();
+                                var diff = new List<string>();
+                                try
+                                {
+                                    foreach (var ds in dims)
+                                    {
+                                        if (ds == null || string.IsNullOrWhiteSpace(ds.Name)) continue;
+                                        double cur;
+                                        if (bgMine.TryGetValue(ds.Name, out cur) && Math.Abs(cur - ds.ValueMm) > 0.01)
+                                        {
+                                            changes.Add(new EditChange { Name = ds.Name, Label = ds.Name, Unit = "mm", Value = ds.ValueMm });
+                                            diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " -> " + Math.Round(ds.ValueMm, 2) + " mm");
+                                        }
+                                    }
+                                }
+                                catch { }
+                                if (changes.Count > 0)
+                                {
+                                    bgIncoming = changes;
+                                    bgIncomingDiff = diff;
+                                    try { bgIncomingSummary = ev.Summary; } catch { bgIncomingSummary = null; }
+                                    try { bgPayloads.Add(new { type = "incoming", summary = ev.Summary, diff }); } catch { }
+                                    try { bgToasts.Add(Tuple.Create("Teammate shared an update", ev.Summary)); } catch { }
+                                }
+                            }
+                            else
+                            {
+                                string summ = null;
+                                string src = null;
+                                try { summ = ev.Summary; } catch { summ = null; }
+                                try { src = ev.Source; } catch { src = null; }
+                                bgLastBoard = summ;
+                                bgHasBoard = true;
+                                try { bgPayloads.Add(new { type = "bifrost", source = src, summary = summ }); } catch { }
+                                try { bgToasts.Add(Tuple.Create("Board change from " + src, summ)); } catch { }
                             }
                         }
-                        if (changes.Count > 0)
-                        {
-                            _pendingIncoming = changes;
-                            Send(new { type = "incoming", summary = ev.Summary, diff });
-                            try { NotifyToast("Teammate shared an update", ev.Summary); } catch { }
-                        }
                     }
-                    else
+                    catch { }
+                }).ConfigureAwait(true);
+                try
+                {
+                    try
                     {
-                        _lastBoardChange = ev.Summary; // board change — remember for "what does it impact?"
-                        Send(new { type = "bifrost", source = ev.Source, summary = ev.Summary });
-                        try { NotifyToast("Board change from " + ev.Source, ev.Summary); } catch { }
+                        if (!string.IsNullOrWhiteSpace(bgLatestSince)) _bifrostSince = bgLatestSince;
+                        foreach (var nid in bgNewIds)
+                        {
+                            if (string.IsNullOrWhiteSpace(nid)) continue;
+                            if (_bifrostSeen.Add(nid)) _bifrostOrder.Enqueue(nid);
+                        }
+                        while (_bifrostSeen.Count > 500 && _bifrostOrder.Count > 0) _bifrostSeen.Remove(_bifrostOrder.Dequeue());
                     }
+                    catch { }
+                    if (bgIncoming != null && bgIncoming.Count > 0) _pendingIncoming = bgIncoming;
+                    if (bgHasBoard) _lastBoardChange = bgLastBoard;
+                    try { SaveBifrostState(bgProject); } catch { }
                 }
-                try { SaveBifrostState(project); } catch { }
+                catch { }
+                foreach (var p in bgPayloads) Send(p);
+                foreach (var t in bgToasts) { try { NotifyToast(t.Item1, t.Item2); } catch { } }
             }
-            catch { /* polling is best-effort */ }
-            finally { _bifrostBusy = false; }
+            catch { }
+            finally { System.Threading.Volatile.Write(ref _bifrostBusy, 0); }
         }
 
         private async void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -496,8 +686,12 @@ namespace Forge.SolidWorks
                             for (int i = 0; i < q.items.Count; i++)
                                 if (string.Equals(q.items[i].id, nid, StringComparison.OrdinalIgnoreCase)) { item = q.items[i]; q.items.RemoveAt(i); break; }
                         }
+                        if (item != null)
+                        {
+                            try { QueueSidById.Remove(item.id); } catch { }
+                            try { AtomicWriteJson(QueueFilePath(nsid), BuildQueuePayloadLocked(nsid)); } catch { }
+                        }
                     }
-                    try { PersistQueue(nsid); } catch { }
                     if (item == null) { Send(new { type = "error", message = "Queued item not found — nothing to send." }); return; }
                     SendQueued(nsid);
                     Newtonsoft.Json.Linq.JArray npaths = null;
@@ -511,8 +705,7 @@ namespace Forge.SolidWorks
                     string psid = null;
                     try { psid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(psid)) psid = QueueActiveSid();
-                    lock (QueueLock) { QueueFor(psid).paused = paused; }
-                    PersistQueue(psid);
+                    lock (QueueLock) { QueueFor(psid).paused = paused; try { AtomicWriteJson(QueueFilePath(psid), BuildQueuePayloadLocked(psid)); } catch { } }
                     SendQueueState(psid);
                     SendQueued(psid);
                 }
@@ -798,7 +991,9 @@ namespace Forge.SolidWorks
                     string dsid = null;
                     try { dsid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(dsid)) dsid = QueueActiveSid();
-                    Send(new { type = "diff", sid = dsid, lines = DiffLastAnswers(dsid) });
+                    string dfixed = dsid;
+                    var dlines = await Task.Run(() => DiffLastAnswers(dfixed)).ConfigureAwait(false);
+                    Send(new { type = "diff", sid = dfixed, lines = dlines });
                 }
                 else if (action == "timeline")
                 {
@@ -1075,8 +1270,13 @@ namespace Forge.SolidWorks
                 {
                     try
                     {
+                        string qRaw = "";
+                        try { qRaw = (string)msg.q ?? ""; } catch { qRaw = ""; }
                         string q = "";
-                        try { q = ((string)msg.q ?? "").Trim().ToLowerInvariant(); } catch { }
+                        try { q = qRaw.Trim().ToLowerInvariant(); } catch { q = ""; }
+                        int fseq = System.Threading.Interlocked.Increment(ref _filesSeq);
+                        await Task.Delay(150).ConfigureAwait(true);
+                        if (fseq != System.Threading.Volatile.Read(ref _filesSeq)) return;
                         var out_ = new Newtonsoft.Json.Linq.JArray();
                         var seen = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
                         try
@@ -1115,21 +1315,78 @@ namespace Forge.SolidWorks
                             if (string.IsNullOrWhiteSpace(dir)) dir = System.IO.Directory.GetCurrentDirectory();
                             if (System.IO.Directory.Exists(dir) && out_.Count < 50)
                             {
-                                var files = System.IO.Directory.GetFiles(dir, "*", System.IO.SearchOption.TopDirectoryOnly);
-                                var sub = new string[0];
-                                try { sub = System.IO.Directory.GetDirectories(dir); } catch { }
-                                var all = new System.Collections.Generic.List<string>(files);
-                                foreach (var s in sub)
+                                var all = new System.Collections.Generic.List<string>(500);
+                                try
                                 {
-                                    if (all.Count >= 200) break;
-                                    try { all.AddRange(System.IO.Directory.GetFiles(s, "*", System.IO.SearchOption.TopDirectoryOnly)); } catch { }
+                                    int rawScanned = 0;
+                                    foreach (var f in System.IO.Directory.EnumerateFiles(dir, "*", System.IO.SearchOption.TopDirectoryOnly))
+                                    {
+                                        rawScanned++;
+                                        if (rawScanned > 5000 || all.Count >= 500) break;
+                                        string fn = null;
+                                        try { fn = System.IO.Path.GetFileName(f); } catch { continue; }
+                                        if (string.IsNullOrEmpty(fn)) continue;
+                                        if (!string.IsNullOrEmpty(q) && fn.ToLowerInvariant().IndexOf(q, System.StringComparison.Ordinal) < 0) continue;
+                                        all.Add(f);
+                                    }
                                 }
-                                all.Sort((a, b) => CadScore(b).CompareTo(CadScore(a)));
+                                catch { }
+                                try
+                                {
+                                    int dirScanned = 0;
+                                    foreach (var s in System.IO.Directory.EnumerateDirectories(dir))
+                                    {
+                                        if (all.Count >= 500) break;
+                                        dirScanned++;
+                                        if (dirScanned > 64) break;
+                                        try
+                                        {
+                                            int perRaw = 0;
+                                            foreach (var f in System.IO.Directory.EnumerateFiles(s, "*", System.IO.SearchOption.TopDirectoryOnly))
+                                            {
+                                                perRaw++;
+                                                if (perRaw > 1000 || all.Count >= 500) break;
+                                                string fn2 = null;
+                                                try { fn2 = System.IO.Path.GetFileName(f); } catch { continue; }
+                                                if (string.IsNullOrEmpty(fn2)) continue;
+                                                if (!string.IsNullOrEmpty(q) && fn2.ToLowerInvariant().IndexOf(q, System.StringComparison.Ordinal) < 0) continue;
+                                                all.Add(f);
+                                            }
+                                        }
+                                        catch { }
+                                    }
+                                }
+                                catch { }
+                                all.Sort((a, b) =>
+                                {
+                                    int ra = 2;
+                                    int rb = 2;
+                                    try
+                                    {
+                                        if (string.IsNullOrEmpty(q)) { ra = 0; rb = 0; }
+                                        else
+                                        {
+                                            string na = "";
+                                            string nb = "";
+                                            try { na = System.IO.Path.GetFileName(a).ToLowerInvariant(); } catch { na = ""; }
+                                            try { nb = System.IO.Path.GetFileName(b).ToLowerInvariant(); } catch { nb = ""; }
+                                            if (na.Equals(q)) ra = 0; else if (na.StartsWith(q)) ra = 1; else ra = 2;
+                                            if (nb.Equals(q)) rb = 0; else if (nb.StartsWith(q)) rb = 1; else rb = 2;
+                                        }
+                                    }
+                                    catch { }
+                                    if (ra != rb) return ra.CompareTo(rb);
+                                    int ca = 0;
+                                    int cb = 0;
+                                    try { ca = CadScore(a); } catch { ca = 0; }
+                                    try { cb = CadScore(b); } catch { cb = 0; }
+                                    if (ca != cb) return cb.CompareTo(ca);
+                                    try { return string.Compare(System.IO.Path.GetFileName(a), System.IO.Path.GetFileName(b), System.StringComparison.OrdinalIgnoreCase); } catch { return 0; }
+                                });
                                 foreach (var f in all)
                                 {
                                     if (out_.Count >= 50) break;
                                     string nm = System.IO.Path.GetFileName(f);
-                                    if (!string.IsNullOrEmpty(q) && nm.ToLowerInvariant().IndexOf(q, System.StringComparison.Ordinal) < 0) continue;
                                     if (seen.Add(f)) out_.Add(new Newtonsoft.Json.Linq.JObject { ["name"] = nm, ["path"] = f, ["open"] = false });
                                 }
                             }
@@ -1229,6 +1486,13 @@ namespace Forge.SolidWorks
                     {
                         try { Queues.Remove(dkey); } catch { }
                         try { Dispatching.Remove(dkey); } catch { }
+                        try
+                        {
+                            var dead = new System.Collections.Generic.List<string>();
+                            foreach (var kv in QueueSidById) if (string.Equals(kv.Value, dkey, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key);
+                            foreach (var k in dead) QueueSidById.Remove(k);
+                        }
+                        catch { }
                         try
                         {
                             string qp = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", dkey + ".queue.json");
@@ -1533,7 +1797,7 @@ namespace Forge.SolidWorks
                         var keyMissing = new List<string>();
                         string xkey = ExpandEnvTokens(key.Trim(), keyMissing);
                         SaveProviderKey(provider, xkey, model);
-                        Send(new { type = "answer", answer = "Provider key saved — encrypted with Windows secure storage on this machine; it never leaves the device." });
+                        Send(new { type = "answer", answer = "Provider key saved — encrypted with Windows secure storage at rest; still sent to your selected provider on each request." });
                         if (keyMissing.Count > 0) Send(new { type = "answer", answer = "Warning: unresolved environment variable(s): " + string.Join(", ", keyMissing.ToArray()) + " — left as literal text in the saved key; set them and re-save to expand." });
                         // Confirm the new key state to the panel (pill/ctx/settings) directly:
                         // the panel's follow-up getProvider can race this handler on a busy UI thread.
@@ -2367,10 +2631,57 @@ namespace Forge.SolidWorks
                         if (System.IO.File.Exists(tok)) { add(tok); continue; }
                         string hit = open.Find(p => string.Equals(System.IO.Path.GetFileName(p), tok, System.StringComparison.OrdinalIgnoreCase));
                         if (hit != null) { add(hit); continue; }
+                        string hitSub = null;
+                        try
+                        {
+                            foreach (var p in open)
+                            {
+                                string fn = null;
+                                try { fn = System.IO.Path.GetFileName(p); } catch { fn = null; }
+                                if (!string.IsNullOrEmpty(fn) && fn.IndexOf(tok, System.StringComparison.OrdinalIgnoreCase) >= 0) { hitSub = p; break; }
+                            }
+                        }
+                        catch { hitSub = null; }
+                        if (hitSub != null) { add(hitSub); continue; }
+                        bool postedHit = false;
+                        try
+                        {
+                            if (posted != null)
+                            {
+                                int pc = 0;
+                                foreach (var pt in posted)
+                                {
+                                    if (++pc > 100) break;
+                                    string s = null;
+                                    try { s = pt != null ? pt.ToString() : null; } catch { s = null; }
+                                    if (string.IsNullOrWhiteSpace(s)) continue;
+                                    string fn2 = null;
+                                    try { fn2 = System.IO.Path.GetFileName(s); } catch { fn2 = s; }
+                                    if (!string.IsNullOrEmpty(fn2) && fn2.IndexOf(tok, System.StringComparison.OrdinalIgnoreCase) >= 0) { add(s); postedHit = true; break; }
+                                    try
+                                    {
+                                        if (!string.IsNullOrWhiteSpace(s) && s.IndexOf(tok, System.StringComparison.OrdinalIgnoreCase) >= 0 && System.IO.File.Exists(s)) { add(s); postedHit = true; break; }
+                                    }
+                                    catch { }
+                                }
+                            }
+                        }
+                        catch { postedHit = false; }
+                        if (postedHit) continue;
                         if (!string.IsNullOrWhiteSpace(dir))
                         {
                             string cand = System.IO.Path.Combine(dir, tok);
-                            if (System.IO.File.Exists(cand)) add(cand);
+                            if (System.IO.File.Exists(cand)) { add(cand); continue; }
+                            try
+                            {
+                                foreach (var f in System.IO.Directory.EnumerateFiles(dir))
+                                {
+                                    string fn3 = null;
+                                    try { fn3 = System.IO.Path.GetFileName(f); } catch { continue; }
+                                    if (!string.IsNullOrEmpty(fn3) && fn3.IndexOf(tok, System.StringComparison.OrdinalIgnoreCase) >= 0) { add(f); break; }
+                                }
+                            }
+                            catch { }
                         }
                     }
                 }
@@ -3570,6 +3881,38 @@ namespace Forge.SolidWorks
             catch { return "unexpected error"; }
         }
 
+        private static string CleanDetail(string s, int max)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return "";
+                s = s.Trim();
+                return s.Length <= max ? s : s.Substring(0, max) + "…";
+            }
+            catch { return ""; }
+        }
+
+        private static string QueueFilePath(string sid)
+        {
+            try
+            {
+                string key = SafeSidLocal(sid);
+                return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", key + ".queue.json");
+            }
+            catch { return null; }
+        }
+
+        private static JObject BuildQueuePayloadLocked(string sid)
+        {
+            string key = SafeSidLocal(sid);
+            SidQueue q;
+            if (!Queues.TryGetValue(key, out q)) return null;
+            var arr = new JArray();
+            foreach (var it in q.items)
+                arr.Add(new JObject { ["id"] = it.id, ["intent"] = it.intent, ["paths"] = it.paths, ["createdAt"] = it.createdAt });
+            return new JObject { ["paused"] = q.paused, ["items"] = arr };
+        }
+
         // chatFilterSlug: null = no family filter; "opencode"/"opencode-go" apply their
         // respective chat-completions allow-lists. The Go list also admits digit-suffixed
         // family names (hy3-preview, hy4, minimax-m3) without loosening the public Zen list.
@@ -4727,7 +5070,13 @@ namespace Forge.SolidWorks
                 if (string.IsNullOrWhiteSpace(key)) key = "default";
                 lock (LastIntentBySid) { try { LastIntentBySid.Remove(key); } catch { } }
                 lock (InterruptedBySid) { try { InterruptedBySid.Remove(key); } catch { } }
-                lock (QueueLock) { try { Queues.Remove(key); } catch { } try { Dispatching.Remove(key); } catch { } }
+                lock (QueueLock)
+                {
+                    try { Queues.Remove(key); } catch { }
+                    try { Dispatching.Remove(key); } catch { }
+                    try { var dead = new System.Collections.Generic.List<string>(); foreach (var kv in QueueSidById) if (string.Equals(kv.Value, key, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key); foreach (var k in dead) QueueSidById.Remove(k); } catch { }
+                    try { string qp = QueueFilePath(key); if (qp != null && File.Exists(qp)) File.Delete(qp); } catch { }
+                }
             }
             catch { }
         }
@@ -5143,6 +5492,7 @@ namespace Forge.SolidWorks
             }
             catch { }
             Queues[key] = q;
+            try { foreach (var qi in q.items) QueueSidById[qi.id] = key; } catch { }
             return q;
         }
 
@@ -5150,14 +5500,10 @@ namespace Forge.SolidWorks
         {
             try
             {
-                string key = SafeSidLocal(sid);
-                SidQueue q;
-                lock (QueueLock) { if (!Queues.TryGetValue(key, out q)) return; }
-                var arr = new JArray();
-                foreach (var it in q.items)
-                    arr.Add(new JObject { ["id"] = it.id, ["intent"] = it.intent, ["paths"] = it.paths, ["createdAt"] = it.createdAt });
-                string p = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", key + ".queue.json");
-                AtomicWriteJson(p, new JObject { ["paused"] = q.paused, ["items"] = arr });
+                lock (QueueLock)
+                {
+                    try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                }
             }
             catch { }
         }
@@ -5166,20 +5512,28 @@ namespace Forge.SolidWorks
         {
             string ps = null;
             try { if (paths != null) ps = paths.ToString(Newtonsoft.Json.Formatting.None); } catch { }
+            string newId = Guid.NewGuid().ToString("N").Substring(0, 12);
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            bool full = false;
             lock (QueueLock)
             {
                 SidQueue q = QueueFor(sid);
                 if (q.items.Count >= 50)
-                { Send(new { type = "error", message = "Follow-up queue is full (50) — remove an item before adding another." }); return; }
-                q.items.Add(new QueuedFollowUp
+                { full = true; }
+                else
                 {
-                    id = Guid.NewGuid().ToString("N").Substring(0, 12),
-                    intent = intent,
-                    paths = ps,
-                    createdAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
-                });
-                PersistQueue(sid);
+                    q.items.Add(new QueuedFollowUp
+                    {
+                        id = newId,
+                        intent = intent,
+                        paths = ps,
+                        createdAt = now
+                    });
+                    try { QueueSidById[newId] = SafeSidLocal(sid); } catch { }
+                    try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                }
             }
+            if (full) { Send(new { type = "error", message = "Follow-up queue is full (50) — remove an item before adding another." }); return; }
             SendQueued(sid);
         }
 
@@ -5188,24 +5542,77 @@ namespace Forge.SolidWorks
             if (string.IsNullOrWhiteSpace(id)) return null;
             lock (QueueLock)
             {
+                string hit;
+                if (QueueSidById.TryGetValue(id, out hit))
+                {
+                    SidQueue hq;
+                    if (Queues.TryGetValue(hit, out hq))
+                    {
+                        foreach (var it in hq.items)
+                            if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) return hit;
+                    }
+                    try { QueueSidById.Remove(id); } catch { }
+                }
                 foreach (var kv in Queues)
                 {
                     foreach (var it in kv.Value.items)
-                        if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) return kv.Key;
+                        if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { QueueSidById[id] = kv.Key; } catch { }
+                            return kv.Key;
+                        }
                 }
             }
-            string key = SafeSidLocal(QueueActiveSid());
-            string p = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", key + ".queue.json");
             try
             {
-                if (File.Exists(p))
+                string dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent");
+                var probeKeys = new List<string>();
+                try
                 {
-                    var o = JObject.Parse(File.ReadAllText(p));
-                    var arr = o["items"] as JArray;
-                    if (arr != null) foreach (var t in arr)
+                    if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir, "*.queue.json"))
                     {
-                        var jo = t as JObject;
-                        if (jo != null && string.Equals((string)jo["id"], id, StringComparison.OrdinalIgnoreCase)) return key;
+                        try
+                        {
+                            string fn = Path.GetFileName(f);
+                            if (string.IsNullOrWhiteSpace(fn) || fn.Length <= 11) continue;
+                            if (!fn.EndsWith(".queue.json", StringComparison.OrdinalIgnoreCase)) continue;
+                            string k = fn.Substring(0, fn.Length - 11);
+                            if (!string.IsNullOrWhiteSpace(k)) probeKeys.Add(k);
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    string active = null;
+                    try { active = QueueActiveSid(); } catch { active = null; }
+                    if (!string.IsNullOrWhiteSpace(active))
+                    {
+                        bool have = false;
+                        foreach (var k in probeKeys) if (string.Equals(k, active, StringComparison.OrdinalIgnoreCase)) { have = true; break; }
+                        if (!have) probeKeys.Add(active);
+                    }
+                }
+                catch { }
+                lock (QueueLock)
+                {
+                    foreach (var k in probeKeys)
+                    {
+                        try
+                        {
+                            if (!Queues.ContainsKey(k)) QueueFor(k);
+                        }
+                        catch { }
+                    }
+                    foreach (var kv in Queues)
+                    {
+                        foreach (var it in kv.Value.items)
+                            if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase))
+                            {
+                                try { QueueSidById[id] = kv.Key; } catch { }
+                                return kv.Key;
+                            }
                     }
                 }
             }
@@ -5220,7 +5627,7 @@ namespace Forge.SolidWorks
                 SidQueue q = QueueFor(sid);
                 foreach (var it in q.items)
                     if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) { it.intent = intent; break; }
-                PersistQueue(sid);
+                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
             }
             SendQueued(sid);
         }
@@ -5232,7 +5639,8 @@ namespace Forge.SolidWorks
                 SidQueue q = QueueFor(sid);
                 for (int i = 0; i < q.items.Count; i++)
                     if (string.Equals(q.items[i].id, id, StringComparison.OrdinalIgnoreCase)) { q.items.RemoveAt(i); break; }
-                PersistQueue(sid);
+                try { QueueSidById.Remove(id); } catch { }
+                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
             }
             SendQueued(sid);
         }
@@ -5253,7 +5661,7 @@ namespace Forge.SolidWorks
                     if (index < 0) index = 0;
                     q.items.Insert(index, item);
                 }
-                PersistQueue(sid);
+                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
             }
             SendQueued(sid);
         }
@@ -5428,7 +5836,8 @@ namespace Forge.SolidWorks
                     Dispatching[key] = true;
                     next = q.items[0];
                     q.items.RemoveAt(0);
-                    PersistQueue(key);
+                    try { QueueSidById.Remove(next.id); } catch { }
+                    try { AtomicWriteJson(QueueFilePath(key), BuildQueuePayloadLocked(key)); } catch { }
                 }
                 SendQueued(key);
                 JArray paths = null;
@@ -5572,16 +5981,63 @@ namespace Forge.SolidWorks
             var lines = new JArray();
             try
             {
-                string p = AgentSessionPath(sid);
-                if (!File.Exists(p)) return lines;
-                var arr = JArray.Parse(File.ReadAllText(p));
                 var answers = new List<string>();
-                foreach (var t in arr)
+                bool fromMemory = false;
+                try
                 {
-                    var o = t as JObject;
-                    if (o == null || !string.Equals((string)o["role"], "assistant", StringComparison.OrdinalIgnoreCase)) continue;
-                    string c = (string)o["content"] ?? "";
-                    if (!string.IsNullOrWhiteSpace(c)) answers.Add(c);
+                    var t = typeof(McpBuild);
+                    const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static;
+                    var fSessions = t.GetField("Sessions", bf);
+                    if (fSessions != null)
+                    {
+                        object sessions = fSessions.GetValue(null);
+                        if (sessions != null)
+                        {
+                            string key = null;
+                            try { key = McpBuild.SafeSid(sid); } catch { key = "default"; }
+                            if (string.IsNullOrEmpty(key)) key = "default";
+                            object sessionObj = null;
+                            lock (sessions)
+                            {
+                                var dict = sessions as System.Collections.IDictionary;
+                                if (dict != null) sessionObj = dict[key];
+                            }
+                            if (sessionObj != null)
+                            {
+                                var fMsgs = sessionObj.GetType().GetField("Msgs", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                                if (fMsgs != null)
+                                {
+                                    var msgs = fMsgs.GetValue(sessionObj) as System.Collections.IList;
+                                    if (msgs != null)
+                                    {
+                                        var snap = new System.Collections.Generic.List<JObject>();
+                                        lock (msgs) { foreach (var msgObj in msgs) { var jo = msgObj as JObject; if (jo != null) snap.Add(jo); } }
+                                        foreach (var o in snap)
+                                        {
+                                            if (!string.Equals((string)o["role"], "assistant", StringComparison.OrdinalIgnoreCase)) continue;
+                                            string c = (string)o["content"] ?? "";
+                                            if (!string.IsNullOrWhiteSpace(c)) answers.Add(c);
+                                        }
+                                        fromMemory = answers.Count > 0;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                catch { }
+                if (!fromMemory)
+                {
+                    string p = AgentSessionPath(sid);
+                    if (!File.Exists(p)) return lines;
+                    var arr = JArray.Parse(File.ReadAllText(p));
+                    foreach (var tok in arr)
+                    {
+                        var o = tok as JObject;
+                        if (o == null || !string.Equals((string)o["role"], "assistant", StringComparison.OrdinalIgnoreCase)) continue;
+                        string c = (string)o["content"] ?? "";
+                        if (!string.IsNullOrWhiteSpace(c)) answers.Add(c);
+                    }
                 }
                 if (answers.Count == 0) return lines;
                 string newer = answers[answers.Count - 1];

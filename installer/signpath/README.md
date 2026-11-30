@@ -91,8 +91,7 @@ $sig.SignerCertificate.Subject
 4. Add repo secrets: `SIGNPATH_API_TOKEN`, `SIGNPATH_ORGANIZATION_ID` (or
    `SIGNPATH_ORG_ID`), `SIGNPATH_PROJECT_SLUG`,
    `SIGNPATH_SIGNING_POLICY_SLUG`.
-5. Paste `installer/signpath/sign-msi.fragment.yml` into the release workflow
-   so only the signed MSI is attached to GitHub Releases.
+5. Forks only: `installer/signpath/sign-msi.fragment.yml` is the copy-paste source for the `sign-msi` job already wired in `.github/workflows/msi.yml` — no paste needed in this repo; reuse it in a forked workflow so only the signed MSI is attached to GitHub Releases.
 
 ## Not possible in this environment
 

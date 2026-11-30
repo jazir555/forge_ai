@@ -29,6 +29,7 @@ namespace Forge.SolidWorks
         }
 
         private static readonly Dictionary<string, AgentSession> Sessions = new Dictionary<string, AgentSession>();
+        private static DateTime _lastSessionPruneUtc = DateTime.MinValue;
         private static readonly Dictionary<string, string> SessionTitles = new Dictionary<string, string>(StringComparer.Ordinal);
         public static event Action<string> SessionEvicted;
         private static string CurrentSid;
@@ -120,29 +121,38 @@ namespace Forge.SolidWorks
                 string p = CtxPath(sid);
                 if (p == null) return;
                 string key = SafeSid(sid);
-                lock (CtxLock) // snapshot + write stay atomic: no torn reads, no torn file
+                long cur = 0, sum = 0;
+                List<CtxTurn> turns;
+                lock (CtxLock)
                 {
-                    long cur = 0, sum = 0;
-                    List<CtxTurn> turns;
                     try { cur = CtxCur.ContainsKey(key) ? CtxCur[key] : 0; } catch { cur = 0; }
                     try { sum = CtxOutSum.ContainsKey(key) ? CtxOutSum[key] : 0; } catch { sum = 0; }
-                    try { turns = CtxTurns.ContainsKey(key) ? new List<CtxTurn>(CtxTurns[key]) : new List<CtxTurn>(); } catch { turns = new List<CtxTurn>(); }
-                    var arr = new JArray();
-                    foreach (var t in turns) { try { arr.Add(new JObject { ["in"] = t.In, ["out"] = t.Out }); } catch { } }
-                    string payload = new JObject { ["cur"] = cur, ["out"] = sum, ["turns"] = arr }.ToString(Newtonsoft.Json.Formatting.None);
-                    try { string dir = Path.GetDirectoryName(p); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); } catch { }
-                    string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
                     try
                     {
-                        File.WriteAllText(tmp, payload);
-                        if (File.Exists(p)) File.Replace(tmp, p, null);
-                        else File.Move(tmp, p);
+                        turns = new List<CtxTurn>();
+                        List<CtxTurn> src = CtxTurns.ContainsKey(key) ? CtxTurns[key] : null;
+                        if (src != null)
+                        {
+                            foreach (var t in src) { try { turns.Add(new CtxTurn { In = t.In, Out = t.Out }); } catch { } }
+                        }
                     }
-                    catch
-                    {
-                        try { File.Delete(tmp); } catch { }
-                        throw;
-                    }
+                    catch { turns = new List<CtxTurn>(); }
+                }
+                var arr = new JArray();
+                foreach (var t in turns) { try { arr.Add(new JObject { ["in"] = t.In, ["out"] = t.Out }); } catch { } }
+                string payload = new JObject { ["cur"] = cur, ["out"] = sum, ["turns"] = arr }.ToString(Newtonsoft.Json.Formatting.None);
+                try { string dir = Path.GetDirectoryName(p); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); } catch { }
+                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, payload);
+                    if (File.Exists(p)) File.Replace(tmp, p, null);
+                    else File.Move(tmp, p);
+                }
+                catch
+                {
+                    try { File.Delete(tmp); } catch { }
+                    throw;
                 }
             }
             catch { }
@@ -341,7 +351,7 @@ namespace Forge.SolidWorks
                 if (!string.IsNullOrEmpty(rulesPath) && File.Exists(rulesPath)) { lock (Rules) { Rules.Clear(); } return; }
                 staged.Clear(); loaded = false;
             }
-            if (loaded) { lock (Rules) { Rules.Clear(); Rules.AddRange(staged); } return; }
+            if (loaded) { lock (Rules) { Rules.Clear(); Rules.AddRange(staged); TrimRulesLocked(); } return; }
             // One-time migration from the legacy split files (allows first, denies appended
             // so historical deny-wins ties keep working under last-match-wins).
             try
@@ -365,7 +375,7 @@ namespace Forge.SolidWorks
             }
             catch { }
             if (staged.Count == 0) return; // nothing to migrate: keep in-memory rules, don't wipe
-            lock (Rules) { Rules.Clear(); Rules.AddRange(staged); }
+            lock (Rules) { Rules.Clear(); Rules.AddRange(staged); TrimRulesLocked(); }
             if (staged.Count > 0) SaveApprovals();
         }
 
@@ -377,6 +387,7 @@ namespace Forge.SolidWorks
             {
                 Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase));
                 Rules.Add(new Rule { Pattern = tool.Trim(), Action = "allow" });
+                TrimRulesLocked();
             }
             SaveApprovals();
         }
@@ -384,7 +395,7 @@ namespace Forge.SolidWorks
         public static void Unallow(string tool)
         {
             if (string.IsNullOrWhiteSpace(tool)) return;
-            lock (Rules) { Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase)); }
+            lock (Rules) { Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase)); TrimRulesLocked(); }
             SaveApprovals();
         }
 
@@ -618,32 +629,58 @@ namespace Forge.SolidWorks
         /// <returns>The last matching rule's pattern (deny or allow), or null when no rule matches.</returns>
         public static string MatchedPatternFor(string tool)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return MatchedPatternFor(tool, servers);
+        }
+
+        public static string MatchedPatternFor(string tool, List<McpBridge.McpServerConfig> servers)
+        {
             if (string.IsNullOrWhiteSpace(tool)) return null;
             string t = tool.Trim();
-            string bare = BareToolName(t);
+            string bare = BareToolName(t, servers);
             string found = null;
             lock (Rules)
             {
-                foreach (var r in Rules)
+                int n = Rules.Count;
+                int start = n > 500 ? n - 500 : 0;
+                for (int i = start; i < n; i++)
+                {
+                    var r = Rules[i];
+                    if (r == null) continue;
                     if (GlobMatch(r.Pattern, t) || (!string.IsNullOrEmpty(bare) && GlobMatch(r.Pattern, bare))) found = r.Pattern;
+                }
             }
             return found;
         }
 
         private static string DenyText(string tool)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return DenyText(tool, servers);
+        }
+
+        private static string DenyText(string tool, List<McpBridge.McpServerConfig> servers)
+        {
             string pat = null;
-            try { pat = MatchedPatternFor(tool); } catch { pat = null; }
+            try { pat = MatchedPatternFor(tool, servers); } catch { pat = null; }
             string why = string.IsNullOrWhiteSpace(pat) ? "it is on the deny list" : ("deny rule '" + pat.Trim() + "' blocks it");
             return "Tool '" + tool + "' is blocked (" + why + ") — remove it in Settings → Denied, or ask for a workaround.";
         }
 
         private static string BareToolName(string name)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return BareToolName(name, servers);
+        }
+
+        private static string BareToolName(string name, List<McpBridge.McpServerConfig> servers)
+        {
             if (string.IsNullOrWhiteSpace(name)) return name;
             try
             {
-                var servers = McpBridge.LoadEffectiveServers();
                 if (servers == null || servers.Count == 0) return name;
                 var names = new List<string>();
                 foreach (var s in servers) if (s != null && !string.IsNullOrWhiteSpace(s.Name)) names.Add(s.Name.Trim());
@@ -663,37 +700,60 @@ namespace Forge.SolidWorks
             string pol = null;
             try { pol = GetToolPolicy(tool); } catch { }
             if (pol != null) return pol;
-            string bare = BareToolName(tool);
-            if (!string.IsNullOrEmpty(bare) && !string.Equals(bare, tool, StringComparison.OrdinalIgnoreCase))
+            return PolicyForBare(tool, null);
+        }
+
+        private static string PolicyForBare(string tool, string bare)
+        {
+            string pol = null;
+            try
             {
-                try { pol = GetToolPolicy(bare); } catch { }
+                string b = bare ?? BareToolName(tool);
+                if (!string.IsNullOrEmpty(b) && !string.Equals(b, tool, StringComparison.OrdinalIgnoreCase)) pol = GetToolPolicy(b);
             }
+            catch { }
             return pol;
         }
 
         /// <returns>null = ask (card), "allow" / "deny" = last matching rule wins (Kilo parity).</returns>
         public static string ApprovalFor(string tool)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return ApprovalFor(tool, servers);
+        }
+
+        public static string ApprovalFor(string tool, List<McpBridge.McpServerConfig> servers)
+        {
             if (string.IsNullOrWhiteSpace(tool)) return null;
-            try { if (IsToolDisabled(tool)) return "deny"; } catch { }
+            try { if (IsToolDisabled(tool, servers)) return "deny"; } catch { }
+            string t = tool.Trim();
+            string bare = BareToolName(t, servers);
             try
             {
-                string pol = PolicyFor(tool);
+                string pol = null;
+                try { pol = GetToolPolicy(t); } catch { }
+                if (pol == null) pol = PolicyForBare(t, bare);
                 if (pol == "allow") return "allow";
                 if (pol == "deny") return "deny";
                 if (pol == "ask") return null;
             }
             catch { }
-            string t = tool.Trim();
-            string bare = BareToolName(t);
+            int cap = 500;
             string found = null;
             lock (Rules)
             {
-                foreach (var r in Rules)
+                int n = Rules.Count;
+                int start = n > cap ? n - cap : 0;
+                for (int i = start; i < n; i++)
+                {
+                    var r = Rules[i];
+                    if (r == null) continue;
                     if (GlobMatch(r.Pattern, t) || (!string.IsNullOrEmpty(bare) && GlobMatch(r.Pattern, bare))) found = r.Action;
+                }
             }
             if (found == "deny") return "deny";
-            try { if (PerServerListMatches(t, true)) return "allow"; } catch { }
+            try { if (PerServerListMatches(t, true, servers)) return "allow"; } catch { }
             return found;
         }
 
@@ -727,12 +787,20 @@ namespace Forge.SolidWorks
 
         private static bool PerServerListMatches(string tool, bool allowList)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return PerServerListMatches(tool, allowList, servers);
+        }
+
+        private static bool PerServerListMatches(string tool, bool allowList, List<McpBridge.McpServerConfig> servers)
+        {
             if (string.IsNullOrWhiteSpace(tool)) return false;
             try
             {
-                var servers = McpBridge.LoadEffectiveServers();
                 if (servers == null) return false;
-                string owner = McpBridge.ServerForTool(tool);
+                var names = new List<string>();
+                foreach (var s in servers) if (s != null && !string.IsNullOrWhiteSpace(s.Name)) names.Add(s.Name.Trim());
+                string owner = McpBridge.ServerForTool(tool, names);
                 foreach (var s in servers)
                 {
                     if (s == null) continue;
@@ -756,6 +824,11 @@ namespace Forge.SolidWorks
             return PerServerListMatches(tool, false);
         }
 
+        private static bool IsToolDisabled(string tool, List<McpBridge.McpServerConfig> servers)
+        {
+            return PerServerListMatches(tool, false, servers);
+        }
+
         public static bool SetDenied(string tool, bool denied)
         {
             if (string.IsNullOrWhiteSpace(tool)) return false;
@@ -764,6 +837,7 @@ namespace Forge.SolidWorks
             {
                 Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (denied) Rules.Add(new Rule { Pattern = tool.Trim(), Action = "deny" });
+                TrimRulesLocked();
             }
             SaveApprovals();
             return true;
@@ -785,18 +859,67 @@ namespace Forge.SolidWorks
 
         private static bool IsApproved(string tool)
         {
+            List<McpBridge.McpServerConfig> servers = null;
+            try { servers = McpBridge.LoadEffectiveServers(); } catch { servers = null; }
+            return IsApproved(tool, servers);
+        }
+
+        private static bool IsApproved(string tool, List<McpBridge.McpServerConfig> servers)
+        {
             if (!ApproveMaster) return false;
-            if (ApprovalFor(tool) == "deny") return false;
-            if (ApprovalFor(tool) == "allow") return true;
+            if (ApprovalFor(tool, servers) == "deny") return false;
+            if (ApprovalFor(tool, servers) == "allow") return true;
             // Per-tool "ask" must force a card even when the master switch + category
             // toggles would otherwise auto-approve (acceptance: ask + master ON -> card).
-            try { if (PolicyFor(tool) == "ask") return false; } catch { }
+            try
+            {
+                string ask = null;
+                try { ask = GetToolPolicy((tool ?? "").Trim()); } catch { }
+                if (ask == null)
+                {
+                    string bb = BareToolName((tool ?? "").Trim(), servers);
+                    if (!string.IsNullOrEmpty(bb)) { try { ask = GetToolPolicy(bb); } catch { } }
+                }
+                if (ask == "ask") return false;
+            }
+            catch { }
             switch (ToolCategory(tool))
             {
                 case "read": return ApproveRead;
                 case "build": return ApproveBuild;
                 default: return ApproveDestructive;
             }
+        }
+
+        private static void TrimRulesLocked()
+        {
+            try
+            {
+                if (Rules.Count == 0) return;
+                var last = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                for (int i = 0; i < Rules.Count; i++)
+                {
+                    try
+                    {
+                        if (Rules[i] == null) continue;
+                        string k = (Rules[i].Pattern ?? "").Trim();
+                        if (k.Length == 0) continue;
+                        last[k] = i;
+                    }
+                    catch { }
+                }
+                if (last.Count != Rules.Count)
+                {
+                    var keep = new HashSet<int>();
+                    foreach (var kv in last) keep.Add(kv.Value);
+                    var nr = new List<Rule>(keep.Count);
+                    for (int i = 0; i < Rules.Count; i++) if (keep.Contains(i)) nr.Add(Rules[i]);
+                    Rules.Clear();
+                    Rules.AddRange(nr);
+                }
+                if (Rules.Count > 500) Rules.RemoveRange(0, Rules.Count - 500);
+            }
+            catch { }
         }
 
         /// <summary>Resolve an approval card reply from the panel (approve / always / reject).</summary>
@@ -844,16 +967,16 @@ namespace Forge.SolidWorks
                 }
             }
             catch { }
-            if (ApprovalFor(tool) == "deny")
-                return new McpBridge.ToolResult { Ok = false, Text = DenyText(tool) };
-            if (IsApproved(tool)) return null;
+            List<McpBridge.McpServerConfig> gateServers = null;
+            try { gateServers = McpBridge.LoadEffectiveServers(); } catch { gateServers = null; }
+            if (ApprovalFor(tool, gateServers) == "deny")
+                return new McpBridge.ToolResult { Ok = false, Text = DenyText(tool, gateServers) };
+            if (IsApproved(tool, gateServers)) return null;
             string verdict = await AskApproval(tool, args, emit, ct, cardSender, null, isCurrent);
-            // Panel-gone is fail-closed with its own text: it is not a user reject.
             if (verdict == "panel-gone")
-                return new McpBridge.ToolResult { Ok = false, Text = "Stopped: the panel is gone so the approval card can't be answered — resend to continue." };
-            // A deny landing while the card was pending wins over a later approve click.
-            if (verdict == "approve" && ApprovalFor(tool) == "deny")
-                return new McpBridge.ToolResult { Ok = false, Text = DenyText(tool) };
+                return new McpBridge.ToolResult { Ok = false, Text = "Stopped: the panel is gone so the approval card can't be answered — reopen the panel, then resend to continue." };
+            if (verdict == "approve" && ApprovalFor(tool, gateServers) == "deny")
+                return new McpBridge.ToolResult { Ok = false, Text = DenyText(tool, gateServers) };
             if (verdict == "approve") return null;
             return new McpBridge.ToolResult { Ok = false, Text = "You rejected this step — work around it or say what to do instead." };
         }
@@ -1286,31 +1409,121 @@ namespace Forge.SolidWorks
                 AgentSession s;
                 string safe = SafeSid(sid);
                 lock (Sessions) { if (!Sessions.TryGetValue(safe, out s)) return; }
+                List<JObject> snap;
+                List<int> saveTurns;
+                bool saveHasSys = false;
+                lock (s.Msgs)
+                {
+                    List<JObject> all = new List<JObject>(s.Msgs.Count);
+                    for (int i = 0; i < s.Msgs.Count; i++) { try { all.Add(s.Msgs[i]); } catch { } }
+                    saveTurns = new List<int>(s.TurnStarts);
+                    try { saveHasSys = all.Count > 0 && string.Equals((string)all[0]["role"], "system", StringComparison.OrdinalIgnoreCase); } catch { saveHasSys = false; }
+                    int start = all.Count > 500 ? all.Count - 500 : 0;
+                    if (start > 0)
+                    {
+                        if (saveHasSys && start < 1) start = 1;
+                        int best = -1;
+                        for (int i = 0; i < saveTurns.Count; i++) { int t = saveTurns[i]; if (t >= start && (best < 0 || t < best)) best = t; }
+                        if (best >= 0) start = best;
+                        else start = all.Count;
+                        if (start > all.Count) start = all.Count;
+                    }
+                    if (start <= 0)
+                    {
+                        snap = all;
+                    }
+                    else
+                    {
+                        snap = new List<JObject>(all.Count - start + (saveHasSys ? 1 : 0));
+                        if (saveHasSys) { try { snap.Add(all[0]); } catch { } }
+                        for (int i = start; i < all.Count; i++) { try { snap.Add(all[i]); } catch { } }
+                        var kept = new List<int>(saveTurns.Count);
+                        int off = start - (saveHasSys ? 1 : 0);
+                        for (int i = 0; i < saveTurns.Count; i++) { int t = saveTurns[i]; if (t >= start) kept.Add(t - off); }
+                        saveTurns = kept;
+                    }
+                }
                 var arr = new JArray();
-                lock (s.Msgs) { foreach (var m in s.Msgs) { try { arr.Add(m.DeepClone()); } catch { } } }
+                foreach (var m in snap) { try { arr.Add(m); } catch { } }
                 string title = null;
                 try { lock (SessionTitles) { SessionTitles.TryGetValue(safe, out title); } } catch { title = null; }
-                JToken payload = arr;
+                string tt = null;
                 try
                 {
                     if (!string.IsNullOrWhiteSpace(title))
                     {
-                        string tt = title.Trim();
+                        tt = title.Trim();
                         if (tt.Length > 200) tt = tt.Substring(0, 200);
-                        if (tt.Length > 0) payload = new JObject { ["title"] = tt, ["msgs"] = arr };
+                        if (tt.Length == 0) tt = null;
                     }
                 }
-                catch { payload = arr; }
+                catch { tt = null; }
+                JToken payload = arr;
+                try { if (!string.IsNullOrEmpty(tt)) payload = new JObject { ["title"] = tt, ["msgs"] = arr }; } catch { payload = arr; }
+                string text = null;
+                try { text = payload.ToString(Newtonsoft.Json.Formatting.None); } catch { text = null; }
+                if (text != null && text.Length > 5242880)
+                {
+                    while (arr.Count > 1)
+                    {
+                        int drop = arr.Count / 4;
+                        if (drop < 1) drop = 1;
+                        if (drop >= arr.Count) drop = arr.Count - 1;
+                        int b0 = (saveHasSys && arr.Count > 0) ? 1 : 0;
+                        if (arr.Count <= b0) break;
+                        int want = b0 + drop;
+                        if (want >= arr.Count) want = arr.Count;
+                        if (want <= b0) break;
+                        int cut = want;
+                        if (saveTurns.Count > 0)
+                        {
+                            int bbest = -1;
+                            for (int i = 0; i < saveTurns.Count; i++) { int t = saveTurns[i]; if (t >= want && (bbest < 0 || t < bbest)) bbest = t; }
+                            if (bbest >= 0) cut = bbest;
+                            else cut = arr.Count;
+                        }
+                        if (cut <= b0) break;
+                        if (cut > arr.Count) cut = arr.Count;
+                        int rm = cut - b0;
+                        for (int i = 0; i < rm; i++) arr.RemoveAt(b0);
+                        var npt = new List<int>(saveTurns.Count);
+                        for (int i = 0; i < saveTurns.Count; i++) { int t = saveTurns[i]; if (t >= cut) npt.Add(t - rm); }
+                        saveTurns = npt;
+                        try { payload = string.IsNullOrEmpty(tt) ? (JToken)arr : new JObject { ["title"] = tt, ["msgs"] = arr }; } catch { break; }
+                        try { text = payload.ToString(Newtonsoft.Json.Formatting.None); } catch { break; }
+                        if (text == null || text.Length <= 5242880) break;
+                    }
+                }
+                if (text == null) return;
                 string p = Path.Combine(AgentDir(), safe + ".json");
                 string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
-                    File.WriteAllText(tmp, payload.ToString(Newtonsoft.Json.Formatting.None));
+                    File.WriteAllText(tmp, text);
                     if (File.Exists(p)) File.Replace(tmp, p, null);
                     else File.Move(tmp, p);
                 }
                 catch { try { File.Delete(tmp); } catch { } throw; }
+                try
+                {
+                    int ctxCount = 0;
+                    try { lock (CtxLock) { string ck = safe; if (CtxTurns.ContainsKey(ck)) ctxCount = CtxTurns[ck].Count; } } catch { ctxCount = 0; }
+                    int dropped = ctxCount - saveTurns.Count;
+                    if (dropped > 0) DropCtxTurns(safe, dropped);
+                }
+                catch { }
                 try { SaveCtx(safe); } catch { }
+                bool runPrune = false;
+                try
+                {
+                    if ((DateTime.UtcNow - _lastSessionPruneUtc).TotalHours >= 24)
+                    {
+                        _lastSessionPruneUtc = DateTime.UtcNow;
+                        runPrune = true;
+                    }
+                }
+                catch { runPrune = false; }
+                if (!runPrune) return;
                 try
                 {
                     var all = new DirectoryInfo(AgentDir()).GetFiles("*.json");
@@ -2232,9 +2445,9 @@ namespace Forge.SolidWorks
                     if (iter % 5 == 0) await CompactHistoryIfNeeded(client, sid, model, ct, effort);
                     try { await emit("Builder", "thinking through the build (step " + iter + ")", "run", null); }
                     catch { /* dead panel: the loop still runs, the user just sees nothing */ }
-                    List<JObject> hist;
-                    lock (session.Msgs) { hist = new List<JObject>(session.Msgs); }
-                    ProviderResult res = await StreamAgentTurn(client, new JArray(hist.ToArray()), opts, ct, onThink);
+                    JArray histArr;
+                    lock (session.Msgs) { histArr = new JArray(); foreach (var m in session.Msgs) { try { histArr.Add(m); } catch { } } }
+                    ProviderResult res = await StreamAgentTurn(client, histArr, opts, ct, onThink);
                     // Stop/revert/supersede landing between stream end and history append:
                     // never record a turn for a dead run (a revert just truncated this tail).
                     ct.ThrowIfCancellationRequested();
@@ -2990,9 +3203,9 @@ namespace Forge.SolidWorks
             {
                 if (string.IsNullOrEmpty(safe)) return;
                 string prefix = safe + "_sub_";
-                var targets = new List<string>();
-                try { lock (Sessions) { foreach (var k in Sessions.Keys) { try { if (!string.IsNullOrEmpty(k) && k.StartsWith(prefix, StringComparison.Ordinal) && !targets.Contains(k)) targets.Add(k); } catch { } } } } catch { }
-                try { foreach (var kv in ChildMetaMap) { try { if (kv.Value != null && string.Equals((kv.Value.ParentSid ?? "").Trim(), safe, StringComparison.OrdinalIgnoreCase) && !targets.Contains(kv.Key)) targets.Add(kv.Key); } catch { } } } catch { }
+                var targets = new HashSet<string>(StringComparer.Ordinal);
+                try { lock (Sessions) { foreach (var k in Sessions.Keys) { try { if (!string.IsNullOrEmpty(k) && k.StartsWith(prefix, StringComparison.Ordinal)) targets.Add(k); } catch { } } } } catch { }
+                try { foreach (var kv in ChildMetaMap) { try { if (kv.Value != null && string.Equals((kv.Value.ParentSid ?? "").Trim(), safe, StringComparison.OrdinalIgnoreCase)) targets.Add(kv.Key); } catch { } } } catch { }
                 foreach (var cs in targets)
                 {
                     try { System.Threading.CancellationTokenSource cts; if (ChildRuns.TryRemove(cs, out cts)) { try { cts.Cancel(); } catch { } } } catch { }
@@ -3009,10 +3222,10 @@ namespace Forge.SolidWorks
         {
             try
             {
-                var keys = new List<string>();
+                var keys = new HashSet<string>(StringComparer.Ordinal);
                 try { foreach (var kv in ChildRuns) { try { keys.Add(kv.Key); } catch { } } } catch { }
-                try { foreach (var kv in ChildMetaMap) { try { if (!keys.Contains(kv.Key)) keys.Add(kv.Key); } catch { } } } catch { }
-                try { lock (Sessions) { foreach (var k in Sessions.Keys) { try { if (!string.IsNullOrEmpty(k) && k.Contains("_sub_") && !keys.Contains(k)) keys.Add(k); } catch { } } } } catch { }
+                try { foreach (var kv in ChildMetaMap) { try { keys.Add(kv.Key); } catch { } } } catch { }
+                try { lock (Sessions) { foreach (var k in Sessions.Keys) { try { if (!string.IsNullOrEmpty(k) && k.Contains("_sub_")) keys.Add(k); } catch { } } } } catch { }
                 foreach (var cs in keys)
                 {
                     try { System.Threading.CancellationTokenSource cts; if (ChildRuns.TryRemove(cs, out cts)) { try { cts.Cancel(); } catch { } } } catch { }
@@ -5134,9 +5347,9 @@ namespace Forge.SolidWorks
             for (int iter = 1; iter <= turnCap; iter++)
             {
                 ct.ThrowIfCancellationRequested();
-                List<JObject> hist;
-                lock (childSession.Msgs) { hist = new List<JObject>(childSession.Msgs); }
-                ProviderResult res = await StreamAgentTurn(client, new JArray(hist.ToArray()), opts, ct, childThink);
+                JArray histArr;
+                lock (childSession.Msgs) { histArr = new JArray(); foreach (var m in childSession.Msgs) { try { histArr.Add(m); } catch { } } }
+                ProviderResult res = await StreamAgentTurn(client, histArr, opts, ct, childThink);
                 if (res == null) throw new Exception("Subagent '" + label + "' got an empty provider response — retry with a narrower subtask.");
                 try { NoteCtx(childSid, res.TokIn, res.TokOut); } catch { }
                 try { NoteCtx(SafeSid(topSid), res.TokIn, res.TokOut); } catch { }

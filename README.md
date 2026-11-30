@@ -52,7 +52,7 @@ Forge is free and open source. The short version: nothing about your models or i
 
 - **Never collected (usage analytics):** your files, geometry, dimensions, feature tree, file names, paths, part names, screenshots, or BOM.
 - **Never collected (usage analytics):** your name, email, or account.
-- **Functional hosted intent parsing (not analytics):** sends the current prompt plus coarse assembly context (component names, centroid positions, materials) to `getforge.build` — see `docs/INSTALL.md:408`.
+- **Functional hosted intent parsing (not analytics):** sends the current prompt plus coarse assembly context (component names, centroid positions, materials) to `getforge.build` — see the "Settings cog" section in `docs/INSTALL.md`.
 - **Only when you opt in:** counts, error codes, tool names, part-vs-assembly, durations — and commands with real names masked to `<part>` / `<file>` before they leave your machine.
 - **Install identity is a random GUID**, not your device — it can't be reversed to you.
 - **Values are bucketed** so no single row can be re-identified.
@@ -63,8 +63,8 @@ Verify it yourself: [`solidworks/Telemetry.cs`](solidworks/Telemetry.cs) and [`s
 
 1. **Prereqs:** Windows, SolidWorks 2022+, .NET Framework 4.8, Visual Studio 2022 (or Build Tools).
 2. **Build:** `dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64` (non-default SolidWorks path: add `-p:SwInteropRoot="<install>\SOLIDWORKS\api\redist"` — see `docs/INSTALL.md`)
-3. **Install:** register the output DLL with `regasm /codebase` (admin), then enable Forge in SolidWorks → Tools → Add-ins.
-4. **Configure a provider** (or skip — the keyless path needs no configuration): full steps in [docs/INSTALL.md](docs/INSTALL.md).
+3. **Install:** register the output DLL with `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe /codebase` (admin), then enable Forge in SolidWorks → Tools → Add-ins.
+4. **Configure a provider** (or skip — the keyless path needs no configuration): full steps in [docs/INSTALL.md#configure-a-provider](docs/INSTALL.md#configure-a-provider).
 
 Signed one-command installer coming.
 

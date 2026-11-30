@@ -1965,19 +1965,15 @@ namespace Forge.SolidWorks
             try
             {
                 if (line == null) return;
+                if (line.Length > 4000) line = line.Substring(0, 4000) + "…";
                 string target = ResolveName(name);
                 lock (Gate)
                 {
                     var c = GetConnLocked(target);
-                    if (line.Length > 4000) line = line.Substring(0, 4000) + "…";
                     if (c.StderrTail.Length > 0) c.StderrTail.Append('\n');
                     c.StderrTail.Append(line);
-                    if (c.StderrTail.Length > ServerLogTailChars)
-                    {
-                        string s = c.StderrTail.ToString();
-                        c.StderrTail.Clear();
-                        c.StderrTail.Append(s.Substring(s.Length - ServerLogTailChars));
-                    }
+                    int excess = c.StderrTail.Length - ServerLogTailChars;
+                    if (excess > 0) c.StderrTail.Remove(0, excess);
                 }
             }
             catch { }
@@ -1988,11 +1984,13 @@ namespace Forge.SolidWorks
             try
             {
                 string name = ResolveName(serverName);
+                string copy;
                 lock (Gate)
                 {
                     McpConn c;
-                    return Conns.TryGetValue(name, out c) && c != null ? c.StderrTail.ToString() : "";
+                    copy = Conns.TryGetValue(name, out c) && c != null ? c.StderrTail.ToString() : "";
                 }
+                return copy;
             }
             catch { return ""; }
         }

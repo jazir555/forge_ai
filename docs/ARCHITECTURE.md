@@ -8,8 +8,11 @@ Forge is a SolidWorks add-in (net48 C#, COM interop, WebView2 panel) that takes 
 |---|---|---|
 | `shared/Forge.Cad` | canonical CAD interfaces (`ICadAdapter`, op contracts), host/capability types | SolidWorks- or provider-specific code |
 | `shared/Forge.Providers` | `IProviderClient` adapters, key storage (DPAPI) | knows about SolidWorks |
-| `solidworks/*.cs` (flat) | one static handler class per capability (exposing `IsIntent`/`Run`, routed via `ForgeCommands` + the `Harness.Dispatch` chain), `SwAddin`/COM registration, intent pipeline, telemetry, WebView2 panel host | static state, direct `SldWorks` refs in handlers (use the adapter); async-over-sync deadlocks |
+| `solidworks/*.cs` (flat) + `Harness/`, `AgentTools/`, `Cad/`, `prompts/`, `Properties/` | one static handler class per capability (exposing `IsIntent`/`Run`, routed via `ForgeCommands` + the `Harness.Dispatch` chain), `SwAddin`/COM registration, intent pipeline, telemetry, WebView2 panel host | static state, direct `SldWorks` refs in handlers (use the adapter); async-over-sync deadlocks |
 | `installer/` | WiX v4 MSI (`Product.wxs`), build/sign scripts | ships binaries (harvest output is gitignored) |
+| `inventor/` | Inventor adapter #2 scaffold: `InventorAddin`, `InventorPanel`, stub `Cad/` ops, shared `panel.html` via WebView2 | claims shipped Inventor capability (all ops are `Pending` until ported) |
+| `onshape/` | TypeScript adapter #3 scaffold: BYOK REST client, mass-props adapter, `panel/bridge.ts` postMessage shim | claims token auth/idempotency (origin-check only) or ships in the MSI |
+| `winget/`, `lib/` | winget manifest, vendored SolidWorks interop DLLs for CI | runtime user data or generated output |
 | `docs/` | this architecture, build/install/gotcha notes | code (no behavior lives here) |
 
 Shared sources are compiled into `Forge.SolidWorks.csproj` via `..\shared\**\*.cs`, not referenced DLLs — a second regasm/manifest add-in (Inventor) can't rely on a sibling assembly resolving.

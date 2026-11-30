@@ -13,15 +13,18 @@ namespace Forge.Inventor
     /// API (DockableWindows.Add signature, AddChild hosting) are written from the published object
     /// model and MUST be verified against the installed interop on first build (multicad.md §6).
     /// </summary>
-    [Guid("5B1E4A7C-2D9F-4C8A-B6E3-1F7D9C2A8E4B")]
+    [Guid(ClientIdRaw)]
     [ComVisible(true)]
     public class InventorAddin : ApplicationAddInServer
     {
+        private const string ClientIdRaw = "5B1E4A7C-2D9F-4C8A-B6E3-1F7D9C2A8E4B";
+        private const string ClientId = "{" + ClientIdRaw + "}";
         // Shared so the docked panel control can reach the host application.
         // (global:: — our own Forge.Inventor namespace shadows the interop's Inventor namespace.)
         public static global::Inventor.Application InvApp;
 
         private InventorPanel _panel;
+        private global::Inventor.DockableWindow _window;
         private Forge.Cad.InventorAdapter _cadAdapter;
 
         // Inventor calls this when the add-in loads (manifest LoadOnStartUp=1).
@@ -40,14 +43,28 @@ namespace Forge.Inventor
         {
             Forge.Cad.CadHost.Unregister(_cadAdapter);
             _cadAdapter = null;
-            _panel = null;
-            if (InvApp != null)
+            try
             {
-                Marshal.ReleaseComObject(InvApp);
-                InvApp = null;
+                if (_window != null)
+                    _window.Visible = false;
             }
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine(ex);
+            }
+            if (_window != null)
+            {
+                try { Marshal.ReleaseComObject(_window); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+                _window = null;
+            }
+            if (_panel != null)
+            {
+                try { _panel.Dispose(); }
+                catch (Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+                _panel = null;
+            }
+            InvApp = null;
         }
 
         // No commands — the panel is the whole surface (same doctrine as the SW add-in).
@@ -56,16 +73,13 @@ namespace Forge.Inventor
 
         private void CreateDockablePanel()
         {
-            // Verified against the vendored 2026 (v30) interop by build + reflection:
-            // DockableWindows.Add(ClientId, InternalName, Caption) → DockableWindow; host the
-            // WinForms control via AddChild(control.Handle); Visible is settable (set_Visible).
             try
             {
                 var windows = InvApp.UserInterfaceManager.DockableWindows;
-                var window = windows.Add("5B1E4A7C-2D9F-4C8A-B6E3-1F7D9C2A8E4B", "Forge", "Forge");
+                _window = windows.Add(ClientId, "Forge", "Forge");
                 _panel = new InventorPanel(InvApp);
-                window.AddChild(_panel.Handle);
-                window.Visible = true;
+                _window.AddChild(_panel.Handle);
+                _window.Visible = true;
             }
             catch (Exception)
             {

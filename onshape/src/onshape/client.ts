@@ -47,9 +47,9 @@ export class OnshapeClient {
     return d.name ?? "";
   }
 
-  async listElements(did: string, wid: string): Promise<OnshapeElement[]> {
+  async listElements(did: string, wv: string, wid: string): Promise<OnshapeElement[]> {
     return this.get<OnshapeElement[]>(
-      `/documents/d/${encodeURIComponent(did)}/w/${encodeURIComponent(wid)}/elements`,
+      `/documents/d/${encodeURIComponent(did)}/${wv === "v" ? "v" : "w"}/${encodeURIComponent(wid)}/elements`,
     );
   }
 
@@ -59,9 +59,9 @@ export class OnshapeClient {
    * are arrays (per mass-type); we read index 0 ("solid/accurate") and sum bodies ourselves so the
    * GroundTruth re-read can do the same independently.
    */
-  async getMassProperties(did: string, wid: string, eid: string): Promise<MassPropsResponse> {
+  async getMassProperties(did: string, wv: string, wid: string, eid: string): Promise<MassPropsResponse> {
     return this.get<MassPropsResponse>(
-      `/partstudios/d/${encodeURIComponent(did)}/w/${encodeURIComponent(wid)}/e/${encodeURIComponent(eid)}/massproperties`,
+      `/partstudios/d/${encodeURIComponent(did)}/${wv === "v" ? "v" : "w"}/${encodeURIComponent(wid)}/e/${encodeURIComponent(eid)}/massproperties`,
     );
   }
 }
@@ -80,21 +80,26 @@ export interface MassPropsResponse {
   bodies?: Record<
     string,
     {
-      mass?: number[];
-      volume?: number[];
+      mass?: number | number[];
+      volume?: number | number[];
       centroid?: number[];
       /** present when a material/density is assigned — mass is only trustworthy then. */
-      density?: number[];
+      density?: number | number[];
     }
   >;
 }
 
+export function first(v: number | number[] | undefined): number | undefined {
+  if (v === undefined) return undefined;
+  return Array.isArray(v) ? v[0] : v;
+}
+
 /** Parse an Onshape document URL into its binding. Returns null on anything that isn't one. */
-export function parseDocumentUrl(url: string): { did: string; wid: string; eid?: string } | null {
+export function parseDocumentUrl(url: string): { did: string; wv: "w" | "v"; wid: string; eid?: string } | null {
   // https://cad.onshape.com/documents/<did>/w/<wid>/e/<eid> (v/ instead of w/ for versions)
   const m = /cad\.onshape\.com\/documents\/([0-9a-f]{24})\/([wv])\/([0-9a-f]{24})(?:\/e\/([0-9a-f]{24}))?/i.exec(
     url.trim(),
   );
   if (!m) return null;
-  return { did: m[1], wid: m[3], eid: m[4] };
+  return { did: m[1], wv: m[2].toLowerCase() === "v" ? "v" : "w", wid: m[3], eid: m[4] };
 }

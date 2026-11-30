@@ -6,8 +6,9 @@
   The MSI (installer/Product.Inventor.wxs) drops this manifest + the DLL side by side in the
   all-users folder, so <Assembly> is the bare DLL filename (resolved relative to the manifest).
   For dev: copy this file + the built output into the per-user Addins folder above.
-  ClassId/ClientId MUST match InventorAddin.cs's [Guid]. SupportedSoftwareVersion* set for the
-  installed Inventor major version (verify on the HP box after install).
+  ClassId/ClientId MUST match InventorAddin.cs's ClientIdRaw / braced ClientId constants.
+  SupportedSoftwareVersionGreaterThan is deliberately open-ended (29.. with no upper bound) and
+  untested beyond the vendored 2026 (v30) interop — cap with an upper bound once validated.
 -->
 <Addin Type="Standard">
   <ClassId>{5B1E4A7C-2D9F-4C8A-B6E3-1F7D9C2A8E4B}</ClassId>

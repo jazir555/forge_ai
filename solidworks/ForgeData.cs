@@ -63,10 +63,74 @@ namespace Forge.SolidWorks
             }
         }
 
+        private static volatile bool _shareUsage;
+        private static volatile bool _shareUsageLoaded;
+        private static DateTime _settingsStampUtc;
+        private static long _settingsLen;
+        static ForgeData()
+        {
+            try
+            {
+                var f = P("settings.json");
+                if (File.Exists(f))
+                {
+                    try { _shareUsage = (bool?)(JObject.Parse(File.ReadAllText(f))["shareUsage"]) ?? false; }
+                    catch { _shareUsage = false; }
+                    try { FileInfo sfi = new FileInfo(f); _settingsStampUtc = File.GetLastWriteTimeUtc(f); _settingsLen = sfi.Length; }
+                    catch { _settingsStampUtc = DateTime.MinValue; _settingsLen = -1; }
+                }
+                else { _shareUsage = false; _settingsStampUtc = DateTime.MinValue; _settingsLen = -1; }
+            }
+            catch { _shareUsage = false; _settingsStampUtc = DateTime.MinValue; _settingsLen = -1; }
+            _shareUsageLoaded = true;
+        }
         // ---- opt-in (default OFF). OFF => zero events leave the machine. ----
         public static bool ShareUsage
         {
-                get { try { var f = P("settings.json"); if (File.Exists(f)) return (bool?)(JObject.Parse(File.ReadAllText(f))["shareUsage"]) ?? false; } catch { } return false; }
+                get
+                {
+                    if (!_shareUsageLoaded) return false;
+                    try
+                    {
+                        string p = P("settings.json");
+                        DateTime stamp;
+                        long len;
+                        try
+                        {
+                            FileInfo fi = new FileInfo(p);
+                            if (!fi.Exists) { stamp = DateTime.MinValue; len = -1; }
+                            else { stamp = File.GetLastWriteTimeUtc(p); len = fi.Length; }
+                        }
+                        catch { return _shareUsage; }
+                        if (stamp != _settingsStampUtc || len != _settingsLen)
+                        {
+                            lock (_lock)
+                            {
+                                try
+                                {
+                                    FileInfo rfi = new FileInfo(p);
+                                    if (!rfi.Exists)
+                                    {
+                                        _shareUsage = false;
+                                        _settingsStampUtc = DateTime.MinValue;
+                                        _settingsLen = -1;
+                                    }
+                                    else
+                                    {
+                                        try { _shareUsage = (bool?)(JObject.Parse(File.ReadAllText(p))["shareUsage"]) ?? false; }
+                                        catch { _shareUsage = false; }
+                                        try { FileInfo sfi = new FileInfo(p); _settingsStampUtc = File.GetLastWriteTimeUtc(p); _settingsLen = sfi.Length; }
+                                        catch { _settingsStampUtc = stamp; _settingsLen = len; }
+                                    }
+                                    _shareUsageLoaded = true;
+                                }
+                                catch { }
+                            }
+                        }
+                    }
+                    catch { }
+                    return _shareUsageLoaded ? _shareUsage : false;
+                }
                 set
                 {
                     try
@@ -85,7 +149,10 @@ namespace Forge.SolidWorks
                             try { File.Delete(tmp); } catch { }
                             throw;
                         }
-                        try { var _ = (bool?)(JObject.Parse(File.ReadAllText(p))["shareUsage"]); } catch { }
+                        _shareUsage = value;
+                        _shareUsageLoaded = true;
+                        try { FileInfo sfi = new FileInfo(p); _settingsStampUtc = File.GetLastWriteTimeUtc(p); _settingsLen = sfi.Length; }
+                        catch { }
                     }
                     catch { }
                 }
@@ -308,9 +375,45 @@ namespace Forge.SolidWorks
         public static string FailureCorpusPath => P("failures-corpus.jsonl");
 
         private static readonly object _lock = new object();
+        private const long MaxLogBytes = 8L * 1024L * 1024L;
+        private const int LogKeep = 3;
+        private static void RotateIfNeeded(string path)
+        {
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (!fi.Exists || fi.Length < MaxLogBytes) return;
+                for (int i = LogKeep; i >= 2; i--)
+                {
+                    try
+                    {
+                        string src = path + "." + (i - 1).ToString();
+                        string dst = path + "." + i.ToString();
+                        if (File.Exists(src))
+                        {
+                            try { if (File.Exists(dst)) File.Delete(dst); } catch { }
+                            File.Move(src, dst);
+                        }
+                    }
+                    catch { }
+                }
+                try
+                {
+                    string dst1 = path + ".1";
+                    try { if (File.Exists(dst1)) File.Delete(dst1); } catch { }
+                    File.Move(path, dst1);
+                }
+                catch { }
+            }
+            catch { }
+        }
         private static void Append(string file, JObject ev)
         {
-            try { lock (_lock) { Directory.CreateDirectory(Dir); File.AppendAllText(P(file), ev.ToString(Formatting.None) + "\n"); } } catch { }
+            string line;
+            try { line = ev.ToString(Formatting.None) + "\n"; } catch { return; }
+            string path = P(file);
+            try { Directory.CreateDirectory(Dir); } catch { return; }
+            try { lock (_lock) { RotateIfNeeded(path); File.AppendAllText(path, line); } } catch { }
         }
         public static string EventsPath => P("events.jsonl");
         public static string FailuresPath => P("failures.jsonl");

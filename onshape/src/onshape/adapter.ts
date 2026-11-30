@@ -15,7 +15,7 @@ import {
   type CadDocumentResult,
   type CadMassPropsResult,
 } from "../cad/types";
-import { OnshapeClient, OnshapeError, parseDocumentUrl } from "./client";
+import { OnshapeClient, OnshapeError, first, parseDocumentUrl } from "./client";
 
 const PENDING_FS = "port pending — generative ops arrive via FeatureScript (features-as-code)";
 
@@ -37,18 +37,18 @@ export class OnshapeAdapter implements ICadAdapter {
   readonly documents: IDocumentOps;
   readonly geometry: IGeometryOps;
 
-  private bound: { did: string; wid: string; eid?: string; title?: string } | null = null;
+  private bound: { did: string; wv: "w" | "v"; wid: string; eid?: string; title?: string } | null = null;
 
   constructor(client: OnshapeClient) {
     this.documents = new OnshapeDocumentOps(client, this);
     this.geometry = new OnshapeGeometryOps(client, this);
   }
 
-  bind(did: string, wid: string, eid?: string, title?: string): void {
-    this.bound = { did, wid, eid, title };
+  bind(did: string, wv: "w" | "v", wid: string, eid?: string, title?: string): void {
+    this.bound = { did, wv, wid, eid, title };
   }
 
-  current(): { did: string; wid: string; eid?: string; title?: string } | null {
+  current(): { did: string; wv: "w" | "v"; wid: string; eid?: string; title?: string } | null {
     return this.bound;
   }
 }
@@ -65,7 +65,7 @@ class OnshapeDocumentOps implements IDocumentOps {
     return {
       ok: true,
       document: {
-        kind: b.eid ? "part" : "unknown",
+        kind: "unknown",
         title: b.title ?? "",
         path: "",
         did: b.did,
@@ -80,7 +80,7 @@ class OnshapeDocumentOps implements IDocumentOps {
     if (!parsed) return { ok: false, error: "That isn't an Onshape document URL." };
     try {
       const title = await this.client.getDocumentName(parsed.did);
-      this.adapter.bind(parsed.did, parsed.wid, parsed.eid, title);
+      this.adapter.bind(parsed.did, parsed.wv, parsed.wid, parsed.eid, title);
       return {
         ok: true,
         document: { kind: "unknown", title, path: "", did: parsed.did, wid: parsed.wid, eid: parsed.eid },
@@ -105,7 +105,7 @@ class OnshapeGeometryOps implements IGeometryOps {
     const b = this.adapter.current();
     if (!b?.eid) return { ok: false, error: "Bind to a Part Studio tab first (URL with /e/...)." };
     try {
-      const mp = await this.client.getMassProperties(b.did, b.wid, b.eid);
+      const mp = await this.client.getMassProperties(b.did, b.wv, b.wid, b.eid);
       const bodies = Object.values(mp.bodies ?? {});
       if (bodies.length === 0) return { ok: false, error: "No solid bodies in this Part Studio." };
 
@@ -117,23 +117,33 @@ class OnshapeGeometryOps implements IGeometryOps {
       let cx = 0,
         cy = 0,
         cz = 0;
+      let mx = 0,
+        my = 0,
+        mz = 0;
+      let massWeight = 0;
       for (const body of bodies) {
-        const v = body.volume?.[0] ?? 0;
-        const m = body.mass?.[0] ?? 0;
+        const v = first(body.volume) ?? 0;
+        const m = first(body.mass) ?? 0;
+        const d = first(body.density);
         volM3 += v;
         massKg += m;
-        if (!body.density || body.density[0] === undefined) anyDensityMissing = true;
+        if (d === undefined) anyDensityMissing = true;
         const c = body.centroid ?? [0, 0, 0];
         cx += (c[0] ?? 0) * v;
         cy += (c[1] ?? 0) * v;
         cz += (c[2] ?? 0) * v;
+        if (d !== undefined) {
+          mx += (c[0] ?? 0) * m;
+          my += (c[1] ?? 0) * m;
+          mz += (c[2] ?? 0) * m;
+          massWeight += m;
+        }
       }
       if (volM3 <= 0) return { ok: false, error: "Zero volume — no solid body to measure." };
-      const com: [number, number, number] = [
-        (cx / volM3) * 1000,
-        (cy / volM3) * 1000,
-        (cz / volM3) * 1000,
-      ];
+      const useMass = !anyDensityMissing && massWeight > 0;
+      const com: [number, number, number] = useMass
+        ? [(mx / massWeight) * 1000, (my / massWeight) * 1000, (mz / massWeight) * 1000]
+        : [(cx / volM3) * 1000, (cy / volM3) * 1000, (cz / volM3) * 1000];
       return {
         ok: true,
         volumeMm3: volM3 * 1e9,

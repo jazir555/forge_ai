@@ -29,7 +29,7 @@ $sig.SignerCertificate.Subject
 
 `Status` must report `Valid`. An unsigned local build reports `NotSigned` at the same command.
 
-Upgrade identity: both `installer/Product.wxs` and `installer/Product.Inventor.wxs` use an auto-generated `ProductCode="*"` with a stable `UpgradeCode`, so `<MajorUpgrade>` actually upgrades. Because the ProductCode changes every build, never pin one: each release's winget manifest records that build's ProductCode fresh.
+Upgrade identity: both `installer/Product.wxs` and `installer/Product.Inventor.wxs` use an auto-generated `ProductCode="*"` with a stable `UpgradeCode`, so `<MajorUpgrade>` actually upgrades. Because the ProductCode changes every build, never pin one.
 
 Winget packaging: CI publishes only the signed artifact, so `winget/Forge.Forge.installer.yaml` points at `Forge-Setup-<version>.signed.msi` (never the unsigned `.msi`). Fill `InstallerSha256` from the signed artifact of that exact release:
 
@@ -188,7 +188,7 @@ Override the launch in `%APPDATA%\Forge\mcp.json`. Each `servers[]` entry takes 
 - For `stdio`, `command` (+ `args`) launches the server; `env` adds environment variables verbatim (no token expansion) and `cwd` sets the working directory.
 - For `type: "http"`, `url` is required and `headers` are sent on each request, with `{env:VAR}` / `${VAR}` / `%VAR%` tokens expanded at use time (`ExpandHeaderValue`). Both JSON and SSE responses are accepted, and a `Mcp-Session-Id` returned by the server is echoed on later calls. Failed HTTP connections are re-handshaken on the next route.
 - For `type: "sse"` (legacy SSE-only transport), `url` is the event-stream endpoint: the bridge opens a GET event stream, discovers the POST endpoint, then POSTs JSON-RPC to it. Header expansion and OAuth apply the same as `http`.
-- `oauth` enables per-server OAuth: `StartOAuthAsync` runs a PKCE flow through the system browser with a `127.0.0.1` loopback listener (default port 53821, overridable via `redirectPort`), stores the DPAPI-encrypted token in `%APPDATA%\Forge\mcp-oauth\` (never in `mcp.json`), injects it as a Bearer token per request with proactive refresh, and surfaces `none` / `configured` / `authenticated` / `expired` / `needs_auth` status with a Sign in / Sign out UI.
+- `oauth` enables per-server OAuth: `StartOAuthAsync` runs a PKCE flow through the system browser with a `127.0.0.1` loopback listener (default port 53821, overridable via `redirectPort`), stores the DPAPI-encrypted token in `%APPDATA%\Forge\mcp-oauth\` as one hashed file per server per project/credential (SHA-256 of project scope + server + `tokenUrl` + `clientId`, with a legacy server-only hash fallback; never in `mcp.json`), injects it as a Bearer token per request with proactive refresh, and surfaces `none` / `configured` / `authenticated` / `expired` / `needs_auth` status with a Sign in / Sign out UI.
 - Timeouts: `timeoutMs` is the per-call timeout in **milliseconds** — default **300000 ms (300 s) for stdio / 15000 ms (15 s) for HTTP**, with a **1 s minimum** in config. Stdio keeps a long default because the first run can download the MCP package and the server may start slowly; remote HTTP stays short for Kilo parity (15 s). `startTimeoutMs` covers launch+handshake and follows `timeoutMs` when unset, but the initialize handshake is bumped to **60 s** whenever the configured value is ≤ 30 s (so a legacy 30 s config still gets a 60 s handshake). The Settings UI shows seconds. A separate catalog fetch is bounded to 60 s (`CatalogPerServerTimeoutMs`) so one dead server can't block the whole run.
 - `enabled: false` disables that server; multi-part builds will ask you to re-enable it. Routing is ordered failover across enabled servers.
 - `watchPaths` lists local paths that, when changed, auto-restart that server (2 s poll by design — no native file watcher). `alwaysAllow` and `disabledTools` are per-server glob lists applied to tool names (qualified `{server}_{tool}` or bare); disabled tools are filtered from the catalog.
@@ -210,7 +210,7 @@ Known delta: roots are derived only (no arbitrary user-edited root list), held a
 
 ### Project-scoped MCP config
 
-When a SolidWorks document is open, server edits are written per project to `%APPDATA%\Forge\mcp-projects\<hash>.json`, keyed by the active document's path (`ProjectKeyForAssembly(ActiveAssemblyPath())`); project entries are merged over the global `mcp.json` by server name. With no document open, edits go to the global file.
+When a SolidWorks document is open, server edits are written per project to `%APPDATA%\Forge\mcp-projects\<hash>.json`, keyed by the active document's path (`ProjectKeyForAssembly(ActiveAssemblyPath())`); project entries are merged over the global `mcp.json` by server name. OAuth tokens follow the same project scope — one hashed file per server per project/credential in `%APPDATA%\Forge\mcp-oauth\`. With no document open, edits go to the global file.
 
 Still non-goals: the MCP marketplace, and repo-local `.mcp.json` files (project scope is assembly-keyed instead — see `docs/KILO-PARITY.md`, "Known deltas / non-goals").
 

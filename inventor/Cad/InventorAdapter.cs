@@ -37,13 +37,61 @@ namespace Forge.Cad
         };
         public CadCapabilities Capabilities => Caps;
 
-        public IDocumentOps Documents => null;
-        public ISketchOps Sketch => null;
-        public IFeatureOps Features => null;
-        public IGeometryOps Geometry => null;
-        public IAssemblyOps Assembly => null;
-        public IDrawingOps Drawing => null;
-        public IDataOps Data => null;
-        public IExportOps Export => null;
+        public IDocumentOps Documents => new PendingDocumentOps();
+        public ISketchOps Sketch => new PendingSketchOps();
+        public IFeatureOps Features => new PendingFeatureOps();
+        public IGeometryOps Geometry => new PendingGeometryOps();
+        public IAssemblyOps Assembly => new PendingAssemblyOps();
+        public IDrawingOps Drawing => new PendingDrawingOps();
+        public IDataOps Data => new PendingDataOps();
+        public IExportOps Export => new PendingExportOps();
+
+        private sealed class PendingDocumentOps : IDocumentOps
+        {
+            public CadDocumentResult ActiveDocument() { return CadResult.Fail<CadDocumentResult>(Pending); }
+            public CadDocumentResult Open(string path) { return CadResult.Fail<CadDocumentResult>(Pending); }
+            public CadDocumentResult CreatePart() { return CadResult.Fail<CadDocumentResult>(Pending); }
+        }
+
+        private sealed class PendingSketchOps : ISketchOps
+        {
+            public CadResult BeginSketch(CadPlane plane) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult Line(double x1, double y1, double x2, double y2) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult Circle(double cx, double cy, double radiusMm) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult EndSketch() { return CadResult.Fail<CadResult>(Pending); }
+        }
+
+        private sealed class PendingFeatureOps : IFeatureOps
+        {
+            public CadResult ExtrudeBoss(double depthMm) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult ExtrudeCut(double depthMm) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult Fillet(double radiusMm) { return CadResult.Fail<CadResult>(Pending); }
+        }
+
+        private sealed class PendingGeometryOps : IGeometryOps
+        {
+            public CadMassPropsResult MassProperties() { return CadResult.Fail<CadMassPropsResult>(Pending); }
+        }
+
+        private sealed class PendingAssemblyOps : IAssemblyOps
+        {
+            public CadResult Components() { return CadResult.Fail<CadResult>(Pending); }
+        }
+
+        private sealed class PendingDrawingOps : IDrawingOps
+        {
+            public CadResult CreateFromActiveModel() { return CadResult.Fail<CadResult>(Pending); }
+        }
+
+        private sealed class PendingDataOps : IDataOps
+        {
+            public CadResult SetParameter(string name, double valueMm) { return CadResult.Fail<CadResult>(Pending); }
+            public CadResult GetParameter(string name) { return CadResult.Fail<CadResult>(Pending); }
+        }
+
+        private sealed class PendingExportOps : IExportOps
+        {
+            public CadExportResult ExportStep(string path) { return CadResult.Fail<CadExportResult>(Pending); }
+        }
     }
 }
