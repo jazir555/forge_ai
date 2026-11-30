@@ -29,6 +29,14 @@ $sig.SignerCertificate.Subject
 
 `Status` must report `Valid`. An unsigned local build reports `NotSigned` at the same command.
 
+Upgrade identity: both `installer/Product.wxs` and `installer/Product.Inventor.wxs` use an auto-generated `ProductCode="*"` with a stable `UpgradeCode`, so `<MajorUpgrade>` actually upgrades. Because the ProductCode changes every build, never pin one: each release's winget manifest records that build's ProductCode fresh.
+
+Winget packaging: CI publishes only the signed artifact, so `winget/Forge.Forge.installer.yaml` points at `Forge-Setup-<version>.signed.msi` (never the unsigned `.msi`). Fill `InstallerSha256` from the signed artifact of that exact release:
+
+```
+(Get-FileHash dist\Forge-Setup-<version>.signed.msi -Algorithm SHA256).Hash
+```
+
 ### Inventor MSI (draft scaffold, not built)
 
 `installer/Product.Inventor.wxs` + `installer/Forge.Inventor.Setup.wixproj` are a draft/not-built scaffold for a future Inventor package. Neither `installer/build-msi.ps1` nor `.github/workflows/msi.yml` builds them — no build step exists on purpose; do not add one until the Inventor add-in builds green.
@@ -59,17 +67,25 @@ If your SolidWorks install is not under the default path, add `-p:SwInteropRoot=
 
 ## Install
 
-1. Register the add-in with regasm (admin PowerShell):
+1. Register the add-in with RegAsm (admin PowerShell). Use the full Framework64 path
+   (same binary `solidworks/Register-Forge.bat` uses) with an absolute DLL path:
 
    ```
-   regasm /codebase "solidworks\bin\x64\Release\Forge.SolidWorks.dll"
+   C:\Windows\Microsoft.NET\Framework64\v4.0.30319\RegAsm.exe /codebase "C:\<path-to-repo>\solidworks\bin\x64\Release\Forge.SolidWorks.dll"
    ```
 
 2. In SolidWorks: **Tools → Add-ins** → check **Forge**.
 
 The Forge panel appears as a task pane inside SolidWorks.
 
-> **Startup-key scope.** The MSI registers per-machine `HKLM\...\AddInsStartup` (`installer/Product.wxs`), while the add-in self-registers `HKCU\...\AddInsStartup` for the current user (`SwAddin.cs`). Registry semantics are unchanged: machine-wide install vs per-user self-registration.
+> **Registration ownership.** The MSI is the single owner of the SolidWorks discovery keys
+> `HKLM\SOFTWARE\SolidWorks\Addins\{GUID}` and `HKLM\SOFTWARE\SolidWorks\AddInsStartup\{GUID}`
+> (`installer/Product.wxs`): it writes both on install, re-registers them on repair/upgrade
+> (`NOT REMOVE`), and removes the same keys on uninstall/upgrade. RegAsm (the `RegForgeCom` /
+> `UnregForgeCom` actions, same registration as `solidworks/Register-Forge.bat`) exists only to
+> register the COM class itself (`HKCR\CLSID` + ProgId). The deferred SYSTEM action never targets
+> per-user `HKCU` startup state — the effective startup state is the MSI-owned `HKLM`
+> `AddInsStartup` key, so there is exactly one writer and one remover per key.
 
 > **Panel never appears?** Windows Smart App Control blocks unsigned code from loading regardless of file-unblocking or Defender exclusions. A locally built (unsigned) MSI requires Smart App Control off (Windows Security → App & browser control); on some builds that switch is one-way — it can't be re-enabled without reinstalling Windows. Signed release MSIs (see above) are trusted with Smart App Control on.
 
@@ -239,7 +255,7 @@ Sending while a run is active adds the message to a per-chat follow-up queue ins
 
 ### Task list / todos
 
-The agent-maintained task list (the Kilo analogue is the agent task/todo list shown in the UI). Each session keeps its own list in `%APPDATA%\Forge\agent\<safe-sid>.todos.json` (legacy `default.todos.json` is read as a fallback when the session sid is invalid). Items are `{id, content, status, priority}` with `status` one of `pending` / `in_progress` / `completed` / `cancelled` and `priority` one of `high` / `medium` / `low`. Limits: max 50 items, `id` must match `^[A-Za-z0-9_-]{1,64}$`, `content` 1–240 chars; writes replace the whole list atomically and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
+The agent-maintained task list (the Kilo analogue is the agent task/todo list shown in the UI). Each session keeps its own list in `%APPDATA%\Forge\agent\<safe-sid>.todos.json` (legacy `nosid.todos.json` is read as a fallback when the session sid is invalid). Items are `{id, content, status, priority}` with `status` one of `pending` / `in_progress` / `completed` / `cancelled` and `priority` one of `high` / `medium` / `low`. Limits: max 50 items, `id` must match `^[A-Za-z0-9_-]{1,64}$`, `content` 1–240 chars; writes replace the whole list atomically and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
 
 Agent tools (in both plan and agent-loop catalogs): `list_todos` (no args) reads the current list, `write_todos {todos:[...]}` replaces it; both emit `{type:"todos", sid, todos:[...]}` to the panel. Host actions: `todosGet {sid?}` (request the list), `todosSet {sid, id}` (toggle one item) and optional `todosReplace {sid, todos}` (whole-list replace); the host sends the `todos` payload on request, after every toggle/replace, and on session restore.
 
@@ -269,7 +285,7 @@ OpenAI-compatible providers fetch a live list on Refresh; for `opencode-go` the 
 
 `↑` recalls the previous sent prompt, `↓` moves newer (persisted in `forge_history`, last 100). Navigation only triggers on the first/last line so multiline editing keeps caret movement; the unsent draft is stashed on the first `↑` and restored when paging past the newest.
 
-The chat-history popover (`🕘` / `/history`) lists chats most-recent-first with relative time, turn count and the model they were saved under. Search filters by title or prompt text; clicking a row restores that transcript and loads its agent conversation host-side, `✎` renames inline, `✕` deletes one chat, and `+ New chat` clears the panel. History is quota-safe: on a full localStorage it progressively drops older turns, then whole chats, then strips thinking blocks; if it still cannot save, the chats stay in memory for the session and a warning is shown. If the browser cache is empty, the host can rebuild the visible transcript from its own persisted turns (`turns_data`).
+The chat-history popover (`🕘` / `/history`) lists chats most-recent-first with relative time, turn count and the model they were saved under. Search filters by title or prompt text; clicking a row restores that transcript and loads its agent conversation host-side, `✎` renames inline, `✕` deletes one chat, and `+ New chat` clears the panel. Rename/delete are mirrored host-side (`renameHistory`/`deleteHistory`: title and all `agent/<sid>.*` sidecars are updated or removed) so a deleted chat cannot be resurrected by `continue` or the queue. A restored transcript uses host `turns_data` as truth once per chat, and restored turns keep their resend/fork/copy/continue actions. History is quota-safe: on a full localStorage it progressively drops older turns, then whole chats, then strips thinking blocks; if it still cannot save, the chats stay in memory for the session and a warning is shown. If the browser cache is empty, the host can rebuild the visible transcript from its own persisted turns (`turns_data`).
 
 ### Session tree
 
@@ -428,4 +444,4 @@ Windows balloon toasts (`NotifyIcon.ShowBalloonTip`) fire for approval-card arri
 
 ### Harness gate (dev-only)
 
-The test harness is opt-in and off by default: set `FORGE_HARNESS=1` to enable it. Leave it unset for normal use.
+The test harness is opt-in and off by default: set `FORGE_HARNESS=1` (or `true`) to enable it. Leave it unset for normal use. When enabled, requests are capped at 64 KB, `assemblyPath` must exist with a SolidWorks part/assembly/drawing extension, and all result/screenshot/output paths must stay under `%TEMP%\forge-harness\`; the repair-explode diagnostic is also gated by the same flag and capped at 50 MB. Bifrost teammate/board cursors are persisted per project under `%APPDATA%\Forge\agent\` so a restart does not replay old events.

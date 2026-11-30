@@ -92,10 +92,22 @@ namespace Forge.SolidWorks
             string model;
             try
             {
-                // Single-read snapshot: a provider/model switch mid-run can't mix this run's
-                // key with another run's model (Resolve+CurrentModel separately would race).
-                client = ProviderFactory.Resolve(out model);
-                if (client == null) return outcome; // keyless: fall through to the honest refusal
+                string slug, baseUrl, key;
+                if (!ProviderFactory.TryGetSnapshot(out slug, out baseUrl, out model, out key)) return outcome;
+                try { client = ProviderFactory.ResolveFor(slug, baseUrl, model, key); }
+                catch (ProviderException px)
+                {
+                    outcome.Attempted = true;
+                    outcome.Error = CleanDetail(px.Message, 300);
+                    return outcome;
+                }
+                if (client == null) return outcome;
+            }
+            catch (ProviderException px)
+            {
+                outcome.Attempted = true;
+                outcome.Error = CleanDetail(px.Message, 300);
+                return outcome;
             }
             catch { return outcome; }
 
@@ -115,8 +127,8 @@ namespace Forge.SolidWorks
             catch (OperationCanceledException) { throw; } // cancel stays cancel: the caller owns the Interrupted message
             catch (Exception ex)
             {
-                GroundTruth.Trace?.Invoke("create-recipe: author failed (" + ex.GetType().Name + ")");
-                outcome.Error = "The build planner failed (" + ex.GetType().Name + ") — try again or split the request into smaller steps.";
+                GroundTruth.Trace?.Invoke("create-recipe: author failed (" + CleanDetail(ex.Message, 120) + ")");
+                outcome.Error = "The build planner failed (" + CleanDetail(ex.Message, 300) + ") — try again or split the request into smaller steps.";
                 return outcome;
             }
 
@@ -145,26 +157,37 @@ namespace Forge.SolidWorks
                 if (ui != null)
                 {
                     var tcs = new TaskCompletionSource<RecipeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    using (ct.Register(() => tcs.TrySetCanceled()))
-                    {
-                        ui.Post(_ =>
+                        using (ct.Register(() => tcs.TrySetCanceled()))
                         {
-                            try { tcs.TrySetResult(RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.GetTempPath(), true)); }
+                            try { _ = tcs.Task.ContinueWith(t => { try { var e = t.Exception; } catch { } }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default); } catch { }
+                            ui.Post(_ =>
+                        {
+                            try { tcs.TrySetResult(RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.Combine(Path.GetTempPath(), "forge-harness", "recipes"), true)); }
                             catch (OperationCanceledException) { tcs.TrySetCanceled(); }
                             catch (Exception ex) { tcs.TrySetException(ex); }
                         }, null);
-                        var completed = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(300)));
-                        if (completed != tcs.Task)
+                        var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        try
                         {
-                            outcome.Error = "The build timed out after 5 minutes — partial features may exist in the open model; simplify the request into smaller steps and try again.";
-                            return outcome;
+                            var timeout = Task.Delay(TimeSpan.FromSeconds(300), timeoutCts.Token);
+                            var completed = await Task.WhenAny(tcs.Task, timeout);
+                            ct.ThrowIfCancellationRequested();
+                            if (tcs.Task.IsCanceled) throw new OperationCanceledException(ct);
+                            if (completed != tcs.Task)
+                            {
+                                try { _ = tcs.Task.ContinueWith(t => { try { var e = t.Exception; } catch { } }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default); } catch { }
+                                ct.ThrowIfCancellationRequested();
+                                outcome.Error = "The build timed out after 5 minutes — partial features may exist in the open model; simplify the request into smaller steps and try again.";
+                                return outcome;
+                            }
+                            res = await tcs.Task;
                         }
-                        res = await tcs.Task;
+                        finally { try { timeoutCts.Cancel(); } catch { } timeoutCts.Dispose(); }
                     }
                 }
                 else
                 {
-                    res = RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.GetTempPath(), true);
+                    res = RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.Combine(Path.GetTempPath(), "forge-harness", "recipes"), true);
                 }
             }
             catch (OperationCanceledException) { throw; }
@@ -269,6 +292,9 @@ namespace Forge.SolidWorks
                 try { bad = CheckStepCounts(f, op, tag); }
                 catch { bad = tag + " has a malformed count"; }
                 if (bad != null) return "That plan's " + bad + " — split it into smaller builds.";
+                try { bad = CheckStepEnums(f, op, tag); }
+                catch { bad = tag + " has a malformed value"; }
+                if (bad != null) return "That plan's " + bad + " — rephrase that step.";
                 try
                 {
                     string id = (string)f["id"];
@@ -309,7 +335,8 @@ namespace Forge.SolidWorks
             else if (op == "component")
             {
                 string pp = null; try { pp = (string)f["partPath"]; } catch { pp = null; }
-                if (string.IsNullOrWhiteSpace(pp) && !(f["recipe"] is JObject)) return "names a part with neither partPath nor a nested recipe.";
+                if (!string.IsNullOrWhiteSpace(pp)) return "names partPath '" + Trunc(pp.Trim(), 60) + "' — nested recipe required, partPath is not accepted.";
+                if (!(f["recipe"] is JObject)) return "names a part without a nested recipe — nested recipe required.";
             }
             else if (op == "mate")
             {
@@ -319,6 +346,35 @@ namespace Forge.SolidWorks
                     string c = null; try { c = sel != null ? (string)sel["comp"] : null; } catch { c = null; }
                     if (!string.IsNullOrWhiteSpace(c) && !compIds.Contains(c.Trim())) return "references unknown component '" + Trunc(c.Trim(), 60) + "'." + notDefined;
                 }
+            }
+            return null;
+        }
+
+        private static string CheckStepEnums(JObject f, string op, string tag)
+        {
+            if (op == "extrude")
+            {
+                string d = "positive";
+                try { d = ((string)f["dir"] ?? "positive").Trim().ToLowerInvariant(); } catch { return tag + " has a malformed dir"; }
+                if (d != "positive" && d != "negative" && d != "both") return tag + " uses extrude dir '" + Trunc(d, 40) + "' — must be positive, negative, or both";
+            }
+            else if (op == "cut")
+            {
+                string d = "positive";
+                try { d = ((string)f["dir"] ?? "positive").Trim().ToLowerInvariant(); } catch { return tag + " has a malformed dir"; }
+                if (d != "positive" && d != "negative") return tag + " uses cut dir '" + Trunc(d, 40) + "' — must be positive or negative";
+            }
+            else if (op == "hole")
+            {
+                string s = "simple";
+                try { s = ((string)f["standard"] ?? "simple").Trim().ToLowerInvariant(); } catch { return tag + " has a malformed standard"; }
+                if (s != "simple" && s != "counterbore" && s != "countersink" && s != "tapped") return tag + " uses hole standard '" + Trunc(s, 40) + "' — must be simple, counterbore, countersink, or tapped";
+            }
+            else if (op == "mate")
+            {
+                string t = "concentric";
+                try { t = ((string)f["type"] ?? "concentric").Trim().ToLowerInvariant(); } catch { return tag + " has a malformed type"; }
+                if (t != "coincident" && t != "concentric" && t != "distance") return tag + " uses mate type '" + Trunc(t, 40) + "' — must be coincident, concentric, or distance";
             }
             return null;
         }
@@ -344,6 +400,17 @@ namespace Forge.SolidWorks
             {
                 if (string.IsNullOrEmpty(s) || s.Length <= max) return s ?? "";
                 return s.Substring(0, max) + "…";
+            }
+            catch { return ""; }
+        }
+
+        private static string CleanDetail(string s, int max)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return "";
+                s = s.Trim();
+                return s.Length <= max ? s : s.Substring(0, max) + "…";
             }
             catch { return ""; }
         }

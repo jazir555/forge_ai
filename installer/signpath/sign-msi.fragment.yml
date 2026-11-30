@@ -17,6 +17,8 @@ sign-msi:
         SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
         SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
         SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+        SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ secrets.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+        SIGNPATH_API_URL: ${{ secrets.SIGNPATH_API_URL }}
       run: |
         $msi = Get-ChildItem -LiteralPath dist -Filter *.msi | Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if (-not $msi) { throw 'No MSI artifact to sign.' }

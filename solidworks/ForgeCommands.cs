@@ -225,6 +225,7 @@ namespace Forge.SolidWorks
                     return "Couldn't save custom commands (" + Bound(ex.Message, 200) + ") — try again.";
                 }
                 Dictionary<string, CommandSnapshot> snapshots = new Dictionary<string, CommandSnapshot>(StringComparer.OrdinalIgnoreCase);
+                string snapshotError = null;
                 try
                 {
                     HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -235,10 +236,10 @@ namespace Forge.SolidWorks
                         string found = FindCommandFile(CommandsDir, name);
                         if (found != null)
                         {
-                            string body = null;
-                            bool ok = false;
-                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
-                            snapshots[name] = new CommandSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                            string body;
+                            try { body = File.ReadAllText(found); }
+                            catch (Exception ex) { snapshotError = "Couldn't save custom commands (" + Bound(ex.Message, 200) + ") — try again."; break; }
+                            snapshots[name] = new CommandSnapshot { Name = name, Path = found, Body = body, Existed = true };
                         }
                         else
                         {
@@ -246,7 +247,12 @@ namespace Forge.SolidWorks
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) { snapshotError = "Couldn't save custom commands (" + Bound(ex.Message, 200) + ") — try again."; }
+                if (snapshotError != null)
+                {
+                    payload = BuildPayload();
+                    return snapshotError;
+                }
                 try
                 {
                     foreach (string d in deletes) DeleteCommandFile(d);

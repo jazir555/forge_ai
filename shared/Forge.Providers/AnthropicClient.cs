@@ -110,9 +110,14 @@ namespace Forge.Providers
                     using (resp)
                     {
                         string text;
-                        try { text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false); }
-                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                        catch (OperationCanceledException) { throw new ProviderException("Provider request timed out after 10 minutes — the model is overloaded; try again or switch to a faster model."); }
+                        using (ct.Register(() => { try { resp.Dispose(); } catch { } }))
+                        {
+                            try { text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false); }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                            catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (OperationCanceledException) { throw new ProviderException("Provider request timed out after 10 minutes — the model is overloaded; try again or switch to a faster model."); }
+                        }
                         // Bound what we parse: a garbled gateway must error, never OOM the host.
                         if (text != null && text.Length > 5000000) throw new ProviderException("Provider returned an oversized response (" + text.Length + " chars) — retry or split the request.");
                         if (resp.IsSuccessStatusCode)
@@ -205,10 +210,22 @@ namespace Forge.Providers
             {
                 ct.ThrowIfCancellationRequested();
                 string line;
+                DateTime lastByteUtc = DateTime.UtcNow;
                 try
                 {
-                    while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
+                    while (true)
                     {
+                        var readTask = reader.ReadLineAsync();
+                        var idleTask = Task.Delay(TimeSpan.FromSeconds(75));
+                        var first = await Task.WhenAny(readTask, idleTask).ConfigureAwait(false);
+                        if (first == idleTask)
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            throw new ProviderException("Provider stream stalled (no data for 75s) — the provider stopped sending; try again or switch model.");
+                        }
+                        line = await readTask.ConfigureAwait(false);
+                        if (line == null) break;
+                        lastByteUtc = DateTime.UtcNow;
                         if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
                         line = line.Trim().TrimStart((char)0xFEFF);
                         if (line.Length == 0) continue;
@@ -228,6 +245,8 @@ namespace Forge.Providers
                         string data = line.Substring(5).Trim().TrimStart((char)0xFEFF);
                         if (data.Length == 0) continue;
                         if (pendingFrag != null) { data = pendingFrag + data; pendingFrag = null; }
+                        if (data.Length > 262144) { pendingFrag = null; continue; }
+                        if (JsonGuard.IsTooDeep(data)) { pendingFrag = null; continue; }
                         JObject evt;
                         try { evt = JObject.Parse(data); }
                         catch
@@ -261,7 +280,14 @@ namespace Forge.Providers
                         }
                         if (type == "content_block_start")
                         {
-                            int idx = (int?)evt["index"] ?? 0;
+                            int idx = -1;
+                            try { string ixS = evt["index"] != null ? evt["index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                            catch { idx = -1; }
+                            if (idx < 0)
+                            {
+                                idx = 0;
+                                foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                            }
                             var cb = evt["content_block"] as JObject;
                             string bt = cb != null ? (string)cb["type"] : null;
                             if (bt == "tool_use")
@@ -291,7 +317,14 @@ namespace Forge.Providers
                                     string frag = (string)delta["partial_json"];
                                     if (!string.IsNullOrEmpty(frag))
                                     {
-                                        int idx = (int?)evt["index"] ?? 0;
+                                        int idx = -1;
+                                        try { string ixS = evt["index"] != null ? evt["index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                        catch { idx = -1; }
+                                        if (idx < 0)
+                                        {
+                                            idx = 0;
+                                            foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                                        }
                                         ToolCall part;
                                         if (!toolParts.TryGetValue(idx, out part)) { part = new ToolCall { ArgumentsJson = "" }; toolParts[idx] = part; }
                                         string existing = part.ArgumentsJson ?? "";
@@ -452,7 +485,7 @@ namespace Forge.Providers
                     // Extended-thinking turns carry the reasoning in "thinking" blocks;
                     // keep it as a fallback so a thinking-only stop still returns text
                     // (same fallback the OpenAI client applies to reasoning_content).
-                    if (sb.Length == 0 && string.Equals((string)bo["type"], "thinking", System.StringComparison.Ordinal))
+                    if (string.Equals((string)bo["type"], "thinking", System.StringComparison.Ordinal))
                     {
                         string th = (string)bo["thinking"];
                         if (!string.IsNullOrEmpty(th)) think.Append(th);
@@ -471,6 +504,14 @@ namespace Forge.Providers
                     }
                 }
             string outText = sb.Length > 0 ? sb.ToString() : (think.Length > 0 ? think.ToString() : null);
+            string stopU = null;
+            try { stopU = (string)j["stop_reason"]; } catch { stopU = null; }
+            if (string.Equals(stopU, "max_tokens", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.IsNullOrWhiteSpace(outText) && think.Length > 0)
+                    throw new ProviderException("Response truncated at the output-token limit while thinking — partial reasoning discarded. Retry or shorten the conversation.");
+                throw new ProviderException("Response was truncated at the output-token limit (stop_reason=max_tokens).");
+            }
             if (string.IsNullOrEmpty(outText) && toolCalls.Count == 0)
                 throw new ProviderException("Provider returned no content — try again or rephrase. (detail: " + Truncate(text) + ")");
 

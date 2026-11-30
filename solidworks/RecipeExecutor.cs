@@ -49,8 +49,13 @@ namespace Forge.SolidWorks
             if (recipe == null || recipe.Raw == null) { result.Error = "null recipe"; return result; }
             if (!string.IsNullOrEmpty(recipe.ParseError)) { result.Error = "recipe parse error: " + recipe.ParseError; return result; }
             if (string.IsNullOrWhiteSpace(outDir)) { result.Error = "no output directory"; return result; }
+            string units = ((recipe.Units ?? "mm").Trim().ToLowerInvariant());
+            if (units != "mm" && units != "millimeter" && units != "millimeters" && units != "millimetre" && units != "millimetres") { result.Error = "unsupported units '" + recipe.Units + "' — the builder works in millimetres"; return result; }
+            if (ExecutorNestDepth(recipe.Raw) > 5) { result.Error = "nested assemblies deeper than 5 levels — split into smaller builds"; return result; }
+            string dimErr = ValidateDims(recipe.Raw);
+            if (dimErr != null) { result.Error = dimErr; return result; }
 
-            var ctx = new Ctx { App = app, Recipe = recipe, Result = result };
+            var ctx = new Ctx { App = app, Recipe = recipe, Result = result, OutDir = outDir };
             IModelDoc2 doc = null;
             try
             {
@@ -517,7 +522,14 @@ namespace Forge.SolidWorks
             // nested recipe -> build it to a real part file first, then insert that
             if (string.IsNullOrEmpty(partPath) && f["recipe"] is JObject nested)
             {
-                string subDir = Path.Combine(Path.GetDirectoryName(c.Result.Path ?? Path.GetTempPath()) ?? Path.GetTempPath(), "components");
+                string baseDir = c.OutDir;
+                if (string.IsNullOrWhiteSpace(baseDir)) { c.Result.Step("component", "RecipeExecutor::Execute(nested)", false, "no output directory for nested staging"); return false; }
+                string subDir = null;
+                try { subDir = Path.Combine(Path.GetFullPath(baseDir), "components"); }
+                catch { subDir = null; }
+                if (!IsHarnessPath(subDir)) { c.Result.Step("component", "RecipeExecutor::Execute(nested)", false, "nested staging outside harness (" + (subDir ?? "invalid") + ")"); return false; }
+                try { Directory.CreateDirectory(subDir); }
+                catch (Exception dex) { c.Result.Step("component", "RecipeExecutor::Execute(nested)", false, "could not create nested staging (" + dex.Message + ")"); return false; }
                 var sub = RecipeExecutor.Execute(c.App, Recipe.FromJObject(nested), subDir);
                 // Fail-closed: a half-built or unverified nested part must NEVER be composed into the
                 // assembly (the old check only looked at Path, which the saver sets even on failure).
@@ -1073,6 +1085,117 @@ namespace Forge.SolidWorks
 
         private static bool Finite(double v) { return !double.IsNaN(v) && !double.IsInfinity(v); }
 
+        private static bool IsHarnessPath(string p)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(p)) return false;
+                string b = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "forge-harness"));
+                if (!b.EndsWith(Path.DirectorySeparatorChar.ToString())) b = b + Path.DirectorySeparatorChar;
+                string f = Path.GetFullPath(p);
+                return f.StartsWith(b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static int ExecutorNestDepth(JObject top)
+        {
+            int max = 0;
+            try
+            {
+                var stack = new System.Collections.Generic.Stack<System.Tuple<JToken, int>>();
+                stack.Push(new System.Tuple<JToken, int>(top, 0));
+                while (stack.Count > 0)
+                {
+                    var cur = stack.Pop();
+                    var feats = (cur.Item1 as JObject)["features"] as JArray;
+                    if (feats == null) continue;
+                    foreach (var t in feats)
+                    {
+                        var fo = t as JObject; if (fo == null) continue;
+                        string o = null; try { o = ((string)fo["op"] ?? "").Trim().ToLowerInvariant(); } catch { continue; }
+                        if (o != "component" || !(fo["recipe"] is JObject)) continue;
+                        int d = cur.Item2 + 1;
+                        if (d > max) max = d;
+                        if (d < 10) stack.Push(new System.Tuple<JToken, int>(fo["recipe"], d));
+                        else max = 10;
+                    }
+                }
+            }
+            catch { }
+            return max;
+        }
+
+        private static string ValidateDims(JObject top)
+        {
+            var stack = new System.Collections.Generic.Stack<JObject>();
+            stack.Push(top);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                var feats = cur["features"] as JArray;
+                if (feats == null) continue;
+                foreach (var t in feats)
+                {
+                    var f = t as JObject;
+                    if (f == null) continue;
+                    string op;
+                    try { op = ((string)f["op"] ?? "").Trim().ToLowerInvariant(); }
+                    catch { return "plan has a malformed op"; }
+                    try
+                    {
+                        if (op == "extrude")
+                        {
+                            double d = D(f, "depthMm");
+                            if (d <= 0) return "extrude depthMm must be > 0";
+                        }
+                        else if (op == "cut")
+                        {
+                            bool through = (bool?)f["throughAll"] ?? false;
+                            if (!through)
+                            {
+                                double d = D(f, "depthMm");
+                                if (d <= 0) return "cut depthMm must be > 0";
+                            }
+                        }
+                        else if (op == "hole")
+                        {
+                            double dia = D(f, "diameterMm");
+                            if (dia <= 0) return "hole diameterMm must be > 0";
+                        }
+                        else if (op == "sketch")
+                        {
+                            var entities = f["entities"] as JArray;
+                            if (entities != null)
+                                foreach (var et in entities)
+                                {
+                                    var e = et as JObject;
+                                    if (e == null) continue;
+                                    string ty = ((string)e["type"] ?? "").ToLowerInvariant();
+                                    if (ty == "rectangle")
+                                    {
+                                        double w = D(e, "w"), h = D(e, "h");
+                                        if (w <= 0 || h <= 0) return "sketch rectangle w and h must be > 0";
+                                    }
+                                    else if (ty == "circle" || ty == "slot" || ty == "polygon")
+                                    {
+                                        double r = D(e, "r");
+                                        if (r <= 0) return "sketch " + ty + " r must be > 0";
+                                    }
+                                }
+                        }
+                        else if (op == "component" && f["recipe"] is JObject nested)
+                        {
+                            stack.Push(nested);
+                        }
+                    }
+                    catch (FormatException ex) { return "invalid dimension (" + ex.Message + ")"; }
+                    catch { return "plan has a malformed value"; }
+                }
+            }
+            return null;
+        }
+
         // The Execute loop's per-op liveness probe: a closed doc throws on any COM call.
         private static bool IsDocAlive(Ctx c)
         {
@@ -1095,6 +1218,7 @@ namespace Forge.SolidWorks
             public ISldWorks App;
             public Recipe Recipe;
             public RecipeResult Result;
+            public string OutDir;
             public IModelDoc2 Doc;
             public AssemblyDoc Asm;
             public readonly Dictionary<string, Feature> Sketches = new Dictionary<string, Feature>();

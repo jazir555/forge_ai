@@ -105,22 +105,39 @@ namespace Forge.SolidWorks
 
             await emit("Flatten", "exporting flat-pattern DXFs", "run", null);
             int i = 0;
+            bool fsInsensitive = IsFileSystemCaseInsensitive(res.OutputDir);
+            var claimed = new Dictionary<string, string>(fsInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
+            StringComparison pathCmp = fsInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             foreach (var kv in sheet)
             {
                 i++;
                 string partName = Path.GetFileNameWithoutExtension(kv.Key);
-                string dxfPath = Path.Combine(res.OutputDir, Sanitize(partName) + ".dxf");
+                string baseName = Sanitize(partName);
+                string dxfPath = Path.Combine(res.OutputDir, baseName + ".dxf");
+                string uniquePath = dxfPath;
+                string priorSrc;
+                if (claimed.TryGetValue(uniquePath, out priorSrc) && !string.Equals(priorSrc, kv.Key, pathCmp))
+                {
+                    int n = 2;
+                    string cand = Path.Combine(res.OutputDir, baseName + "-" + n + ".dxf");
+                    while (claimed.ContainsKey(cand))
+                    {
+                        n++;
+                        cand = Path.Combine(res.OutputDir, baseName + "-" + n + ".dxf");
+                    }
+                    uniquePath = cand;
+                }
+                claimed[uniquePath] = kv.Key;
+                dxfPath = uniquePath;
                 string diag = null;
                 bool ok = false;
                 try { ok = ExportPartFlatDxf(kv.Value, dxfPath, out diag); }
                 catch (Exception ex) { diag = "ExportToDWG2 threw: " + ex.Message; }
 
-                // VERIFY on disk — never trust the return code alone (Rule #6). Count only what actually landed.
                 bool wrote = false; try { var fi = new FileInfo(dxfPath); wrote = fi.Exists && fi.Length > 0; } catch { }
                 if (ok && wrote) { res.Exported++; res.Files.Add(dxfPath); }
                 else { res.Failed++; res.Diag.Add(partName + ": " + (diag ?? (wrote ? "wrote but export reported failure" : "no file written"))); }
 
-                // big-set progress so the panel never looks frozen (Rule #11)
                 if (sheet.Count > 8 && (i % 5 == 0 || i == sheet.Count))
                     await emit("Flatten", null, "run", "exported " + res.Exported + "/" + sheet.Count + "…");
             }
@@ -140,7 +157,7 @@ namespace Forge.SolidWorks
                   + (res.Skipped > 0 ? "; " + res.Skipped + " non-sheet-metal part(s) skipped." : ".")
                 : res.Exported + " exported, " + res.Failed + " failed"
                   + (res.Skipped > 0 ? ", " + res.Skipped + " skipped (not sheet metal)" : "")
-                  + " -> " + res.OutputDir + ".";
+                  + " -> " + res.OutputDir + ". " + string.Join("; ", res.Diag.ToArray());
             return res;
         }
 
@@ -158,6 +175,7 @@ namespace Forge.SolidWorks
             double[] align = new double[12];
             align[3] = 1;   // x-axis = (1,0,0)
             align[7] = 1;   // y-axis = (0,1,0)
+            align[11] = 1;
 
             bool ok;
             try
@@ -175,7 +193,9 @@ namespace Forge.SolidWorks
             }
             catch (Exception ex) { diag = "ExportToDWG2 threw: " + ex.Message; return false; }
             if (!ok) { diag = "ExportToDWG2 returned false"; return false; }
-            try { EnsureBendLayer(dxfPath); } catch { }
+            bool bendOk = false;
+            try { bendOk = EnsureBendLayer(dxfPath); } catch { bendOk = false; }
+            if (!bendOk) { diag = "no bend entities (bends on layer 0 on this build)"; return false; }
             return true;
         }
 
@@ -190,6 +210,7 @@ namespace Forge.SolidWorks
             string[] lines = original.Split(new string[] { "\r\n", "\n" }, StringSplitOptions.None);
             bool pendingSectionName = false;
             bool inTables = false;
+            bool inEntities = false;
             bool pendingTableName = false;
             string openTable = null;
             bool inLayerEntry = false;
@@ -197,6 +218,7 @@ namespace Forge.SolidWorks
             bool bendPresent = false;
             bool dashedDefined = false;
             int layerEndPair = -1;
+            int bendEntityCount = 0;
             for (int i = 0; i + 1 < lines.Length; i += 2)
             {
                 string code = lines[i].Trim();
@@ -204,7 +226,7 @@ namespace Forge.SolidWorks
                 if (code == "0")
                 {
                     if (value == "SECTION") pendingSectionName = true;
-                    else if (value == "ENDSEC") { inTables = false; pendingSectionName = false; pendingTableName = false; openTable = null; inLayerEntry = false; inLtypeEntry = false; }
+                    else if (value == "ENDSEC") { inTables = false; inEntities = false; pendingSectionName = false; pendingTableName = false; openTable = null; inLayerEntry = false; inLtypeEntry = false; }
                     else if (value == "TABLE") pendingTableName = true;
                     else if (value == "ENDTAB") { if (openTable == "LAYER" && layerEndPair < 0) layerEndPair = i; openTable = null; pendingTableName = false; inLayerEntry = false; inLtypeEntry = false; }
                     else if (value == "LAYER") { if (inTables && openTable == "LAYER") inLayerEntry = true; }
@@ -213,12 +235,17 @@ namespace Forge.SolidWorks
                 }
                 else if (code == "2")
                 {
-                    if (pendingSectionName) { inTables = value == "TABLES"; pendingSectionName = false; }
+                    if (pendingSectionName) { inTables = value == "TABLES"; inEntities = value == "ENTITIES"; pendingSectionName = false; }
                     else if (pendingTableName) { openTable = value; pendingTableName = false; }
                     else if (inLayerEntry && value.Equals("BEND", StringComparison.OrdinalIgnoreCase)) { bendPresent = true; inLayerEntry = false; }
                     else if (inLtypeEntry && value.Equals("DASHED", StringComparison.OrdinalIgnoreCase)) { dashedDefined = true; inLtypeEntry = false; }
                 }
+                else if (code == "8" && inEntities)
+                {
+                    if (value.Equals("BEND", StringComparison.OrdinalIgnoreCase)) bendEntityCount++;
+                }
             }
+            if (bendEntityCount == 0) return false;
             if (bendPresent) return true;
             if (layerEndPair < 0) return false;
             string ltype = dashedDefined ? "DASHED" : "CONTINUOUS";
@@ -272,6 +299,28 @@ namespace Forge.SolidWorks
             if (string.IsNullOrEmpty(name)) return "part";
             foreach (var ch in Path.GetInvalidFileNameChars()) name = name.Replace(ch, '_');
             return name;
+        }
+
+        private static bool IsFileSystemCaseInsensitive(string dir)
+        {
+            try
+            {
+                string probe = Path.Combine(dir, ".__forge_case_probe__");
+                File.WriteAllText(probe, "x");
+                try
+                {
+                    string up = probe.ToUpperInvariant();
+                    string lo = probe.ToLowerInvariant();
+                    if (up.Equals(lo, StringComparison.Ordinal)) return true;
+                    bool hasUpper = false;
+                    bool hasLower = false;
+                    try { hasUpper = File.Exists(up); } catch { }
+                    try { hasLower = File.Exists(lo); } catch { }
+                    return hasUpper && hasLower;
+                }
+                finally { try { File.Delete(probe); } catch { } }
+            }
+            catch { return true; }
         }
     }
 }

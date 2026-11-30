@@ -30,27 +30,14 @@ namespace Forge.SolidWorks
 
         private static string TodosPath(string sid)
         {
-            try { return Path.Combine(TodosDir, SafeSid(sid) + ".todos.json"); }
+            try { return Path.Combine(TodosDir, McpBuild.SafeSid(sid) + ".todos.json"); }
             catch { return null; }
         }
 
         public static string SafeSid(string sid)
         {
-            try
-            {
-                string s = (sid ?? "").Trim();
-                if (s.Length == 0) return "nosid";
-                try { s = Path.GetFileName(s); } catch { }
-                if (string.IsNullOrEmpty(s)) return "nosid";
-                foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "nosid";
-                if (s.Length > 128) s = s.Substring(0, 128);
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "nosid";
-                return s;
-            }
-            catch { return "nosid"; }
+            try { return McpBuild.SafeSid(sid); }
+            catch { return "default"; }
         }
 
         public static JArray Load(string sid)
@@ -63,11 +50,11 @@ namespace Forge.SolidWorks
                     if (string.IsNullOrEmpty(p) || !File.Exists(p))
                     {
                         string safe = null;
-                        try { safe = SafeSid(sid); } catch { safe = "nosid"; }
-                        if (string.Equals(safe, "nosid", StringComparison.OrdinalIgnoreCase))
+                        try { safe = McpBuild.SafeSid(sid); } catch { safe = "default"; }
+                        if (string.Equals(safe, "default", StringComparison.OrdinalIgnoreCase))
                         {
                             string alt = null;
-                            try { alt = Path.Combine(TodosDir, "default.todos.json"); } catch { alt = null; }
+                            try { alt = Path.Combine(TodosDir, "nosid.todos.json"); } catch { alt = null; }
                             if (!string.IsNullOrEmpty(alt) && !string.Equals(alt, p, StringComparison.OrdinalIgnoreCase) && File.Exists(alt)) p = alt;
                             else return new JArray();
                         }
@@ -84,6 +71,7 @@ namespace Forge.SolidWorks
                 {
                     try
                     {
+                        if (out_.Count >= MaxTodos) break;
                         JObject o = t as JObject;
                         if (o == null) continue;
                         string id = GetString(o, "id");
@@ -258,10 +246,10 @@ namespace Forge.SolidWorks
 
         public static JObject Payload(string sid)
         {
-            try { return new JObject { ["type"] = "todos", ["sid"] = SafeSid(sid), ["todos"] = Load(sid) }; }
+            try { return new JObject { ["type"] = "todos", ["sid"] = McpBuild.SafeSid(sid), ["todos"] = Load(sid) }; }
             catch
             {
-                try { return new JObject { ["type"] = "todos", ["sid"] = "nosid", ["todos"] = new JArray() }; }
+                try { return new JObject { ["type"] = "todos", ["sid"] = "default", ["todos"] = new JArray() }; }
                 catch { return new JObject(); }
             }
         }

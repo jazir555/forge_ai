@@ -45,9 +45,9 @@ namespace Forge.SolidWorks
             var asm = model as AssemblyDoc;
             if (asm == null) { res.Error = "Open the assembly (.SLDASM) to fix or float components."; return res; }
 
-            // Mangled clipboard/OS punctuation (a smart em-dash mis-decoded as e.g. "floatâ€\"no") glues directly onto
+            // Mangled clipboard/OS punctuation (a smart em-dash mis-decoded as e.g. "float--no") glues directly onto
             // the keyword with no space. .NET's \b treats those mojibake bytes as word characters (Unicode letters),
-            // so "floatâ€\"no" has NO boundary after "t" and \bfloat\b silently fails to match — doFix then falls back
+            // so "float--no" has NO boundary after "t" and \bfloat\b silently fails to match — doFix then falls back
             // to its true default and FIXES the assembly instead of floating it, the exact opposite of the ask (test-loop
             // false-success float-vise). Blank out anything that isn't ASCII letters/digits/basic punctuation BEFORE
             // matching so a keyword immediately followed by garbage still gets a real word boundary.

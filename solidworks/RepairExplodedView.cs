@@ -39,7 +39,31 @@ namespace Forge.SolidWorks
         // Diagnostic trace (kept — proved the SetComponents hang and guards against a regression to it).
         private static void Diag(string s)
         {
-            try { System.IO.File.AppendAllText(System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Temp", "forge-harness", "repair-explode-diag.txt"), DateTime.UtcNow.ToString("HH:mm:ss.fff") + " " + s + "\r\n"); } catch { }
+            try
+            {
+                string v = null;
+                try { v = System.Environment.GetEnvironmentVariable("FORGE_HARNESS"); } catch { v = null; }
+                bool on = string.Equals((v ?? "").Trim(), "1", System.StringComparison.Ordinal) || string.Equals((v ?? "").Trim(), "true", System.StringComparison.OrdinalIgnoreCase);
+                if (!on) return;
+                string p = System.IO.Path.Combine(System.Environment.GetEnvironmentVariable("LOCALAPPDATA"), "Temp", "forge-harness", "repair-explode-diag.txt");
+                try
+                {
+                    var fi = new System.IO.FileInfo(p);
+                    if (fi.Exists && fi.Length > 52428800) { try { System.IO.File.Delete(p); } catch { } }
+                }
+                catch { }
+                System.IO.File.AppendAllText(p, DateTime.UtcNow.ToString("HH:mm:ss.fff") + " " + s + "\r\n");
+            }
+            catch { }
+        }
+
+        private static string Norm(string s)
+        {
+            if (s == null) return null;
+            string t = s.Trim();
+            int at = t.IndexOf('@');
+            if (at >= 0) t = t.Substring(0, at);
+            return t.Trim();
         }
 
         public static bool IsIntent(string cmd)
@@ -80,7 +104,7 @@ namespace Forge.SolidWorks
                 if (st == null) continue;
                 if (i == stepCount - 1) lastStep = st;
                 int nc = 0; try { nc = st.GetNumOfComponents(); } catch { }
-                for (int j = 0; j < nc; j++) { string cn = null; try { cn = st.GetComponentName(j); } catch { } if (cn != null) covered.Add(cn); }
+                for (int j = 0; j < nc; j++) { string cn = null; try { cn = st.GetComponentName(j); } catch { } string nn = Norm(cn); if (!string.IsNullOrEmpty(nn)) covered.Add(nn); }
             }
             if (lastStep == null) { res.Error = "Couldn't read the exploded view's last step."; await emit("Gauge", null, "fail", "last step unreadable"); return res; }
             Diag("covered set built, " + covered.Count + " names, lastStep resolved");
@@ -95,7 +119,8 @@ namespace Forge.SolidWorks
             }
             Diag("live components: " + live.Count);
             var orphans = new List<Component2>();
-            foreach (var c in live) { string nm = null; try { nm = c.Name2; } catch { } if (nm != null && !covered.Contains(nm)) { orphans.Add(c); res.OrphanNames.Add(nm); } }
+            foreach (var c in live) { string nm = null; try { nm = c.Name2; } catch { } string nn = Norm(nm); if (!string.IsNullOrEmpty(nn) && !covered.Contains(nn)) { orphans.Add(c); res.OrphanNames.Add(nn); } }
+            if (live.Count > 0 && covered.Count > 0 && orphans.Count == live.Count) { orphans.Clear(); res.OrphanNames.Clear(); }
             Diag("orphans: " + orphans.Count + " [" + string.Join(",", res.OrphanNames) + "]");
             await emit("Gauge", null, "done", stepCount + " steps, " + orphans.Count + " orphaned component(s)");
 
@@ -172,10 +197,10 @@ namespace Forge.SolidWorks
                 ExplodeStep stAfter = null; try { stAfter = config.IGetExplodeStep(i); } catch { }
                 if (stAfter == null) continue;
                 int ncAfter = 0; try { ncAfter = stAfter.GetNumOfComponents(); } catch { }
-                for (int j = 0; j < ncAfter; j++) { string cn = null; try { cn = stAfter.GetComponentName(j); } catch { } if (cn != null) coveredAfter.Add(cn); }
+                for (int j = 0; j < ncAfter; j++) { string cn = null; try { cn = stAfter.GetComponentName(j); } catch { } string nn = Norm(cn); if (!string.IsNullOrEmpty(nn)) coveredAfter.Add(nn); }
             }
             Diag("re-read coveredAfter=" + coveredAfter.Count);
-            foreach (var nm in res.OrphanNames) if (coveredAfter.Contains(nm)) res.RepairedNames.Add(nm);
+            foreach (var nm in res.OrphanNames) { string nn = Norm(nm); if (!string.IsNullOrEmpty(nn) && coveredAfter.Contains(nn)) res.RepairedNames.Add(nm); }
             res.Verified = res.RepairedNames.Count == res.OrphanNames.Count;
             Diag("Verified=" + res.Verified + " repaired=" + res.RepairedNames.Count);
 

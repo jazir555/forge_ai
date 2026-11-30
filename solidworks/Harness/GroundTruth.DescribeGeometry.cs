@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using SolidWorks.Interop.sldworks;
@@ -14,9 +15,9 @@ namespace Forge.SolidWorks
     ///   - planar criteria (top/bottom/left/right/largest) reuse MeasureSelectFace's linked-list area
     ///     re-derivation (GetFirstFace/GetNextFace, not the handler's GetFaces() array) — already proven
     ///     independent of the handler.
-    ///   - "hole"/"bore" walks bodies via the SAME linked-list style (not GetFaces()) with its OWN concavity
-    ///     test and OWN bbox-onto-axis extent projection — a second, independent implementation of the same
-    ///     math DescribeGeometry.cs uses, sharing no code with it.
+    ///   - "hole"/"bore" walks bodies via the SAME linked-list style (not GetFaces()) with its OWN ray-cast
+    ///     containment test and OWN tessellation-point-onto-axis extent projection — a second, independent
+    ///     implementation of the same quantities DescribeGeometry.cs reports, sharing no code with it.
     /// </summary>
     public static partial class GroundTruth
     {
@@ -58,6 +59,7 @@ namespace Forge.SolidWorks
                 foreach (var bo in bodies ?? new object[0])
                 {
                     var body = bo as Body2; if (body == null) continue;
+                    var tris = DgCollectBodyTriangles(body);
                     Face2 f = null; try { f = body.GetFirstFace() as Face2; } catch { }
                     while (f != null)
                     {
@@ -66,7 +68,7 @@ namespace Forge.SolidWorks
                         if (isCyl)
                         {
                             double[] cp = null; try { cp = surf.CylinderParams as double[]; } catch { }
-                            if (cp != null && cp.Length >= 7 && DgIsConcave(f, surf, cp))
+                            if (cp != null && cp.Length >= 7 && DgIsConcave(tris, f, cp))
                             {
                                 double diaM = cp[6] * 2.0;
                                 bool sizeOk = true;
@@ -123,60 +125,97 @@ namespace Forge.SolidWorks
                 double dl = Math.Sqrt(axisD[0] * axisD[0] + axisD[1] * axisD[1] + axisD[2] * axisD[2]);
                 if (dl < 1e-9) return 0;
                 axisD = new[] { axisD[0] / dl, axisD[1] / dl, axisD[2] / dl };
-                double[] box = null; try { box = face.GetBox() as double[]; } catch { }
-                if (box == null || box.Length < 6) return 0;
+                float[] tris = null; try { tris = face.GetTessTriangles(false) as float[]; } catch { }
+                if (tris == null || tris.Length < 3) return 0;
                 double minT = double.MaxValue, maxT = double.MinValue;
-                for (int cx = 0; cx < 2; cx++)
-                for (int cy = 0; cy < 2; cy++)
-                for (int cz = 0; cz < 2; cz++)
+                int n = 0;
+                for (int i = 0; i + 2 < tris.Length; i += 3)
                 {
-                    double px = cx == 0 ? box[0] : box[3];
-                    double py = cy == 0 ? box[1] : box[4];
-                    double pz = cz == 0 ? box[2] : box[5];
-                    double t = (px - axisO[0]) * axisD[0] + (py - axisO[1]) * axisD[1] + (pz - axisO[2]) * axisD[2];
+                    double t = (tris[i] - axisO[0]) * axisD[0] + (tris[i + 1] - axisO[1]) * axisD[1] + (tris[i + 2] - axisO[2]) * axisD[2];
                     if (t < minT) minT = t;
                     if (t > maxT) maxT = t;
+                    n++;
                 }
+                if (n == 0) return 0;
                 return (maxT - minT) * 1000.0;
             }
             catch { return 0; }
         }
 
-        private static bool DgIsConcave(Face2 face, Surface surf, double[] cylParams)
+        private static List<double[]> DgCollectBodyTriangles(Body2 body)
+        {
+            var tris = new List<double[]>();
+            try
+            {
+                if (body == null) return tris;
+                Face2 f = null; try { f = body.GetFirstFace() as Face2; } catch { }
+                while (f != null)
+                {
+                    float[] t = null; try { t = f.GetTessTriangles(false) as float[]; } catch { }
+                    if (t != null)
+                    {
+                        for (int i = 0; i + 8 < t.Length; i += 9)
+                            tris.Add(new[] { (double)t[i], (double)t[i + 1], (double)t[i + 2], (double)t[i + 3], (double)t[i + 4], (double)t[i + 5], (double)t[i + 6], (double)t[i + 7], (double)t[i + 8] });
+                    }
+                    Face2 next = null; try { next = f.GetNextFace() as Face2; } catch { }
+                    f = next;
+                }
+            }
+            catch { }
+            return tris;
+        }
+
+        private static bool DgIsConcave(List<double[]> tris, Face2 face, double[] cylParams)
         {
             try
             {
-                double[] box = null; try { box = face.GetBox() as double[]; } catch { }
-                if (box == null || box.Length < 6) return false;
-                double[] center = { (box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2 };
-                double[] p = null; try { p = face.GetClosestPointOn(center[0], center[1], center[2]) as double[]; } catch { }
-                if (p == null || p.Length < 3) return false;
-
+                if (tris == null || tris.Count == 0 || face == null || cylParams == null || cylParams.Length < 7) return false;
+                if (!(cylParams[6] > 0)) return false;
                 double[] axisO = { cylParams[0], cylParams[1], cylParams[2] };
                 double[] axisD = { cylParams[3], cylParams[4], cylParams[5] };
                 double dl = Math.Sqrt(axisD[0] * axisD[0] + axisD[1] * axisD[1] + axisD[2] * axisD[2]);
                 if (dl < 1e-9) return false;
                 axisD = new[] { axisD[0] / dl, axisD[1] / dl, axisD[2] / dl };
-
-                double[] v = { p[0] - axisO[0], p[1] - axisO[1], p[2] - axisO[2] };
-                double along = v[0] * axisD[0] + v[1] * axisD[1] + v[2] * axisD[2];
-                double[] radial = { v[0] - along * axisD[0], v[1] - along * axisD[1], v[2] - along * axisD[2] };
-                double rl = Math.Sqrt(radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]);
-                if (rl < 1e-9) return false;
-                radial = new[] { radial[0] / rl, radial[1] / rl, radial[2] / rl };
-
-                double[] n = null; try { n = surf.EvaluateAtPoint(p[0], p[1], p[2]) as double[]; } catch { }
-                if (n == null || n.Length < 3) return false;
-                double nl = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-                if (nl < 1e-9) return false;
-                double[] nu = { n[0] / nl, n[1] / nl, n[2] / nl };
-                bool reversed = false; try { reversed = face.FaceInSurfaceSense(); } catch { }
-                if (reversed) nu = new[] { -nu[0], -nu[1], -nu[2] };
-
-                double dot = nu[0] * radial[0] + nu[1] * radial[1] + nu[2] * radial[2];
-                return dot < 0;
+                float[] ft = null; try { ft = face.GetTessTriangles(false) as float[]; } catch { }
+                if (ft == null || ft.Length < 9) return false;
+                double cx = 0, cy = 0, cz = 0;
+                int cn = 0;
+                for (int i = 0; i + 2 < ft.Length; i += 3) { cx += ft[i]; cy += ft[i + 1]; cz += ft[i + 2]; cn++; }
+                if (cn == 0) return false;
+                double[] seed = { cx / cn, cy / cn, cz / cn };
+                double[] p = null; try { p = face.GetClosestPointOn(seed[0], seed[1], seed[2]) as double[]; } catch { }
+                if (p == null || p.Length < 3) return false;
+                double along = (p[0] - axisO[0]) * axisD[0] + (p[1] - axisO[1]) * axisD[1] + (p[2] - axisO[2]) * axisD[2];
+                double[] q = { axisO[0] + axisD[0] * along, axisO[1] + axisD[1] * along, axisO[2] + axisD[2] * along };
+                return !DgRayHitsOdd(tris, q);
             }
             catch { return false; }
+        }
+
+        private static bool DgRayHitsOdd(List<double[]> tris, double[] q)
+        {
+            double dx = 1.0, dy = 0.317, dz = 0.719;
+            double il = 1.0 / Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            dx *= il; dy *= il; dz *= il;
+            int hits = 0;
+            foreach (var t in tris)
+            {
+                double e1x = t[3] - t[0], e1y = t[4] - t[1], e1z = t[5] - t[2];
+                double e2x = t[6] - t[0], e2y = t[7] - t[1], e2z = t[8] - t[2];
+                double px = dy * e1z - dz * e1y, py = dz * e1x - dx * e1z, pz = dx * e1y - dy * e1x;
+                double det = e2x * px + e2y * py + e2z * pz;
+                if (det > -1e-12 && det < 1e-12) continue;
+                double inv = 1.0 / det;
+                double sx = q[0] - t[0], sy = q[1] - t[1], sz = q[2] - t[2];
+                double u = (sx * px + sy * py + sz * pz) * inv;
+                if (u < 0 || u > 1) continue;
+                double qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+                double v = (dx * qx + dy * qy + dz * qz) * inv;
+                if (v < 0 || u + v > 1) continue;
+                double tt = (e2x * qx + e2y * qy + e2z * qz) * inv;
+                if (tt > 1e-9) hits++;
+            }
+            return (hits & 1) == 1;
         }
     }
 }

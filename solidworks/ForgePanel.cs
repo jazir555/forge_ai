@@ -48,6 +48,9 @@ namespace Forge.SolidWorks
         private System.Collections.Generic.List<string> _lastImpactDependents;
         private static readonly object RunCtsLock = new object();
         private readonly System.Collections.Generic.Queue<string> _bifrostOrder = new System.Collections.Generic.Queue<string>();
+        private string _bifrostLoadedFor;
+        private static bool _evictSubscribed;
+        private static readonly object EvictLock = new object();
         private System.EventHandler<CoreWebView2WebMessageReceivedEventArgs> _webMessageHandler;
         private System.EventHandler<CoreWebView2NavigationCompletedEventArgs> _navCompletedHandler;
         private System.Action<string> _serverToolsChangedHandler;
@@ -128,6 +131,7 @@ namespace Forge.SolidWorks
             LoadAutoApprove();
             LoadHostPreferences();
             try { McpBuild.NotifyHook = (tool, args) => { try { NotifyToast("Forge approval needed", tool); } catch { } }; } catch { }
+            try { EnsureEvictSubscribed(); } catch { }
             try { _serverToolsChangedHandler = name => { try { Send(new { type = "mcpToolsChanged", name }); } catch { } }; McpBridge.ServerToolsChanged += _serverToolsChangedHandler; } catch { }
             }
             catch (Exception ex) { try { Send(new { type = "error", message = "Panel failed to initialize (" + BoundDetail(ex.Message, 200) + ") — reload the panel and try again." }); } catch { } }
@@ -176,12 +180,8 @@ namespace Forge.SolidWorks
             lock (RunCtsLock)
             {
                 try { if (_runCts != null) _runCts.Cancel(); } catch { }
-                var old = _runCts;
                 _runCts = new System.Threading.CancellationTokenSource();
-                System.Threading.CancellationToken tok = System.Threading.CancellationToken.None;
-                try { tok = _runCts.Token; } catch { }
-                try { if (old != null) old.Dispose(); } catch { }
-                return tok;
+                try { return _runCts.Token; } catch { return System.Threading.CancellationToken.None; }
             }
         }
 
@@ -218,7 +218,7 @@ namespace Forge.SolidWorks
 
         // Central post-run logging for EVERY live handler: masked event -> the data spine (fills the telemetry store +
         // Layer-3 replay + crash-recovery close), plus correction capture (rephrase pairing + arms undo).
-        // Everything is masked here; hard exclusions live in ForgeData. Best-effort â€” never surfaces to the user.
+        // Everything is masked here; hard exclusions live in ForgeData. Best-effort -- never surfaces to the user.
         private void LogRun(string handler, string intent, IModelDoc2 doc, string outcome, bool verified,
             int itemCount, IntentPlan plan = null, string errorCode = null, long durationMs = 0)
         {
@@ -233,7 +233,7 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        // Material executor body â€” shared by the material router branch and the intent-layer fallback so a
+        // Material executor body -- shared by the material router branch and the intent-layer fallback so a
         // typo'd material command ("make teh bolts brras") still reaches the same resolve-verify path.
         private async Task RunMaterialPlan(IModelDoc2 doc, IntentPlan mPlan, string intent)
         {
@@ -252,14 +252,27 @@ namespace Forge.SolidWorks
         private async void HarnessTick(object sender, EventArgs e)
         {
             if (_harnessBusy) return;
+            if (!HarnessOptIn()) return;
             try
             {
                 string dir = Path.Combine(Path.GetTempPath(), "forge-harness");
                 string req = Path.Combine(dir, "request.json");
                 if (!File.Exists(req)) return;
+                try
+                {
+                    long len = new FileInfo(req).Length;
+                    if (len > 65536) { try { File.Delete(req); } catch { } return; }
+                }
+                catch { return; }
                 _harnessBusy = true;
                 string claimed = Path.Combine(dir, "request.running." + Guid.NewGuid().ToString("N") + ".json");
                 try { File.Move(req, claimed); } catch { _harnessBusy = false; return; }
+                try
+                {
+                    long clen = new FileInfo(claimed).Length;
+                    if (clen > 65536) { try { File.Delete(claimed); } catch { } _harnessBusy = false; return; }
+                }
+                catch { }
                 SyncMcpProjectScope();
                 if (SwAddin.SwApp != null) await Harness.RunFromRequest(SwAddin.SwApp, claimed);
                 try { File.Delete(claimed); } catch { }
@@ -341,12 +354,11 @@ namespace Forge.SolidWorks
             _bifrostBusy = true;
             try
             {
-            try
-            {
                 if (!Telemetry.Enabled) return;   // usage sharing OFF: no background poll — nothing leaves this machine
                 var model = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
                 string project = ProjectKey(model);
                 if (string.IsNullOrEmpty(project)) return;
+                try { LoadBifrostState(project); } catch { }
 
                 var events = await ForgeApi.PollBifrost(project, _bifrostSince);
                 foreach (var ev in events)
@@ -361,7 +373,7 @@ namespace Forge.SolidWorks
 
                     if (ev.Dims != null)
                     {
-                        // A teammate's shared model version â€” diff vs our current part (CAD git pull).
+                        // A teammate's shared model version -- diff vs our current part (CAD git pull).
                         var current = VariantGenerator.ReadDimensions(model);
                         var mine = new System.Collections.Generic.Dictionary<string, double>();
                         foreach (var d in current) if (!mine.ContainsKey(d.Name)) mine[d.Name] = d.ValueMm;
@@ -374,7 +386,7 @@ namespace Forge.SolidWorks
                             if (mine.TryGetValue(ds.Name, out cur) && Math.Abs(cur - ds.ValueMm) > 0.01)
                             {
                                 changes.Add(new EditChange { Name = ds.Name, Label = ds.Name, Unit = "mm", Value = ds.ValueMm });
-                                diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " â†’ " + Math.Round(ds.ValueMm, 2) + " mm");
+                                diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " -> " + Math.Round(ds.ValueMm, 2) + " mm");
                             }
                         }
                         if (changes.Count > 0)
@@ -386,14 +398,14 @@ namespace Forge.SolidWorks
                     }
                     else
                     {
-                        _lastBoardChange = ev.Summary; // board change â€” remember for "what does it impact?"
+                        _lastBoardChange = ev.Summary; // board change — remember for "what does it impact?"
                         Send(new { type = "bifrost", source = ev.Source, summary = ev.Summary });
                         try { NotifyToast("Board change from " + ev.Source, ev.Summary); } catch { }
                     }
                 }
+                try { SaveBifrostState(project); } catch { }
             }
             catch { /* polling is best-effort */ }
-            }
             finally { _bifrostBusy = false; }
         }
 
@@ -485,6 +497,7 @@ namespace Forge.SolidWorks
                                 if (string.Equals(q.items[i].id, nid, StringComparison.OrdinalIgnoreCase)) { item = q.items[i]; q.items.RemoveAt(i); break; }
                         }
                     }
+                    try { PersistQueue(nsid); } catch { }
                     if (item == null) { Send(new { type = "error", message = "Queued item not found — nothing to send." }); return; }
                     SendQueued(nsid);
                     Newtonsoft.Json.Linq.JArray npaths = null;
@@ -824,7 +837,6 @@ namespace Forge.SolidWorks
                         // Dedicated token: stop() cancels _compactCts, and it follows the active run's
                         // cancellation, but none of this ever cancels the run itself (compact is host-invoked).
                         try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
-                        try { if (_compactCts != null) _compactCts.Dispose(); } catch { }
                         System.Threading.CancellationToken runLink = RunTokenSnapshot();
                         _compactCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(runLink);
                         var compactCt = _compactCts.Token;
@@ -1054,7 +1066,7 @@ namespace Forge.SolidWorks
                 else if (action == "clearAttach") { _attachedFile = null; lock (_mentionedFiles) { _mentionedFiles.Clear(); } Send(new { type = "attachCleared" }); }
                 else if (action == "revokeShare")   // no server revoke route exists in this client: be honest, links auto-expire
                 {
-                    Send(new { type = "answer", answer = "Revoke isn't wired to the share server in this build — shared links expire automatically after 7 days." });
+                    Send(new { type = "answer", answer = "Sharing is a local file export in this build - no link to revoke." });
                 }
 
                 // @-mention file search (Kilo parity): open SolidWorks documents first (most likely
@@ -1202,6 +1214,50 @@ namespace Forge.SolidWorks
                         }
                     }
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't load chat history (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                }
+                else if (action == "deleteHistory")
+                {
+                    string dsid = null;
+                    try { dsid = (string)msg.sid; } catch { }
+                    if (string.IsNullOrWhiteSpace(dsid)) dsid = QueueActiveSid();
+                    string dkey = "default";
+                    try { dkey = McpBuild.SafeSid(dsid); } catch { dkey = (dsid ?? "").Trim(); if (string.IsNullOrWhiteSpace(dkey)) dkey = "default"; }
+                    try { McpBuild.DeleteHistory(dkey); } catch { }
+                    lock (LastIntentBySid) { try { LastIntentBySid.Remove(dkey); } catch { } }
+                    lock (InterruptedBySid) { try { InterruptedBySid.Remove(dkey); } catch { } }
+                    lock (QueueLock)
+                    {
+                        try { Queues.Remove(dkey); } catch { }
+                        try { Dispatching.Remove(dkey); } catch { }
+                        try
+                        {
+                            string qp = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", dkey + ".queue.json");
+                            if (File.Exists(qp)) File.Delete(qp);
+                        }
+                        catch { }
+                    }
+                    try
+                    {
+                        if (string.Equals(_lastRunSid, dkey, StringComparison.OrdinalIgnoreCase)) _lastRunSid = null;
+                        if (string.Equals(_activeRunSid, dkey, StringComparison.OrdinalIgnoreCase)) _activeRunSid = null;
+                    }
+                    catch { }
+                    try { ClearPerChatEphemeral(); } catch { }
+                    Send(new { type = "historyDeleted", sid = dkey });
+                }
+                else if (action == "renameHistory")
+                {
+                    string rsid2 = null, rtitle = null;
+                    try { rsid2 = (string)msg.sid; } catch { }
+                    try { rtitle = (string)msg.title; } catch { }
+                    if (string.IsNullOrWhiteSpace(rsid2)) rsid2 = QueueActiveSid();
+                    string rkey = "default";
+                    try { rkey = McpBuild.SafeSid(rsid2); } catch { rkey = (rsid2 ?? "").Trim(); if (string.IsNullOrWhiteSpace(rkey)) rkey = "default"; }
+                    string rerr = null;
+                    try { McpBuild.RenameHistory(rkey, (rtitle ?? "").Trim()); } catch (Exception ex) { rerr = BoundDetail(ex.Message, 200); }
+                    if (!string.IsNullOrWhiteSpace(rerr))
+                    { Send(new { type = "error", message = "Couldn't rename chat (" + rerr + ") — try again." }); return; }
+                    Send(new { type = "historyRenamed", sid = rkey, title = (rtitle ?? "").Trim() });
                 }
                 else if (action == "mcpConfig")
                 {
@@ -1427,8 +1483,9 @@ namespace Forge.SolidWorks
                     _pendingIncoming = null; _lastBoardChange = null; _lastRelayedClarify = null;
                     lock (_mentionedFiles) { _mentionedFiles.Clear(); }
                     _lastImpactTarget = null; _lastImpactPrimary = null; _lastImpactDependents = null;
-                    try { McpBuild.ClearHistory(); } catch { } // fresh agent conversation (+ fails orphaned approval gates)
-                    try { McpBuild.CardSender = null; } catch { } // drop the dead run's card sender with its approvals
+                    try { McpBuild.ClearHistory(CurrentChatSid()); } catch { }
+                    try { McpBuild.CardSender = null; } catch { }
+                    try { ClearPerChatEphemeral(); } catch { }
                     Send(new { type = "attachCleared" });
                 }
                 else if (action == "feedback")
@@ -2324,7 +2381,7 @@ namespace Forge.SolidWorks
 
         // The attach affordance (panel-testing.md): the ONLY way a real user hands Forge a specific file without
         // typing a PC path. Opens the native file picker; the chosen file becomes _attachedFile, which handlers
-        // that need a second file/model (Compare) pick up. A human action end-to-end â€” no path is ever typed.
+        // that need a second file/model (Compare) pick up. A human action end-to-end -- no path is ever typed.
         private void DoAttach()
         {
             try
@@ -2531,7 +2588,7 @@ namespace Forge.SolidWorks
         }
 
         // ---- BYOK wiring (README "Get a free key" + ProviderFactory): writes %APPDATA%\Forge\config.json
-        //      {provider, baseUrl, model} â€” the API key is NEVER in the file â€” and stores the key via
+        //      {provider, baseUrl, model} -- the API key is NEVER in the file -- and stores the key via
         //      KeyStore (DPAPI, current-user). Presets match the README's student instructions exactly so
         //      the onboarding key box configures a real, working provider. ----
         private static readonly string[] KnownSlugs = { "deepseek", "openrouter", "nvidia", "openai", "anthropic", "ollama", "opencode", "opencode-go" };
@@ -2614,6 +2671,7 @@ namespace Forge.SolidWorks
             string dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "config.json"), cfg.ToString());
+            try { ForgeConfig.Invalidate(); } catch { }
         }
 
         // OS desktop toasts master switch (%APPDATA%\Forge\config.json "notify"). Missing or
@@ -2734,6 +2792,7 @@ namespace Forge.SolidWorks
                 try { File.Delete(cfgTmp); } catch { }
                 throw;
             }
+            try { ForgeConfig.Invalidate(); } catch { }
         }
 
         private const int MaxAgentRoles = 12;
@@ -3476,13 +3535,14 @@ namespace Forge.SolidWorks
                 if (!string.IsNullOrWhiteSpace(model) && !string.IsNullOrWhiteSpace(baseUrl) && !string.IsNullOrWhiteSpace(key))
                 {
                     IProviderClient c = null;
-                    try { c = ProviderFactory.ResolveFor(slug, baseUrl, model, key); } catch { c = null; }
+                    try { c = ProviderFactory.ResolveFor(slug, baseUrl, model, key); } catch (ProviderException) { model = m; throw; } catch { c = null; }
                     if (c != null) return c;
                 }
             }
             catch { }
             model = null;
             try { return ProviderFactory.Resolve(out model); }
+            catch (ProviderException) { throw; }
             catch { model = null; return null; }
         }
 
@@ -3523,9 +3583,9 @@ namespace Forge.SolidWorks
                 using (var resp = await http.SendAsync(req).ConfigureAwait(false))
                 {
                     string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
-                    if (!resp.IsSuccessStatusCode) throw new Exception("Model list request failed (HTTP " + (int)resp.StatusCode + " " + resp.StatusCode + ") — the provider refused the list; check the key, then Refresh.");
+                    if (!resp.IsSuccessStatusCode) throw new ProviderException("Model list request failed (HTTP " + (int)resp.StatusCode + " " + resp.StatusCode + ") — the provider refused the list; check the key, then Refresh.");
                     var data = JObject.Parse(text)["data"] as JArray;
-                    if (data == null) throw new Exception("The provider returned a model list Forge couldn't read — try Refresh again; if it repeats, set the model manually.");
+                    if (data == null) throw new ProviderException("The provider returned a model list Forge couldn't read — try Refresh again; if it repeats, set the model manually.");
                     bool go = string.Equals(chatFilterSlug, "opencode-go", StringComparison.OrdinalIgnoreCase);
                     string[] families = go ? OpenCodeGoChatFamilies
                         : (string.Equals(chatFilterSlug, "opencode", StringComparison.OrdinalIgnoreCase) ? OpenCodeChatFamilies : null);
@@ -3554,7 +3614,7 @@ namespace Forge.SolidWorks
                         if (!allowedFamily)
                         {
                             string path = "chat";
-                            try { path = ProviderFactory.WirePathFor(baseUrl, id); } catch { path = "chat"; }
+                            try { path = ProviderFactory.WirePathFor(baseUrl, id); } catch (ProviderException) { skip = true; } catch { path = "chat"; }
                             if (!string.Equals(path, "chat", StringComparison.OrdinalIgnoreCase)) allowedFamily = true;
                         }
                         if (!allowedFamily) skip = true;
@@ -3625,6 +3685,7 @@ namespace Forge.SolidWorks
             IProviderClient client;
             string picked;
             try { client = ResolveRunClient(out picked); }
+            catch (ProviderException px) { Send(new { type = "error", message = BoundDetail(px.Message, 300) }); return; }
             catch { client = null; picked = null; }
             if (client == null)
             {
@@ -3640,7 +3701,6 @@ namespace Forge.SolidWorks
                 return;
             }
             try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
-            try { if (_enhanceCts != null) _enhanceCts.Dispose(); } catch { }
             _enhanceCts = new System.Threading.CancellationTokenSource();
             var ect = _enhanceCts.Token;
             int myE = ++_enhanceSeq; // a newer Enhance owns the panel: stay silent when stale
@@ -3793,11 +3853,7 @@ namespace Forge.SolidWorks
             var data = new JArray();
             try
             {
-                string safe = (sid ?? "").Trim();
-                if (safe.Length == 0) safe = "default";
-                try { safe = Path.GetFileName(safe); } catch { }
-                foreach (char c in Path.GetInvalidFileNameChars()) safe = safe.Replace(c.ToString(), "_");
-                if (safe.Length == 0 || safe == "." || safe == "..") safe = "default";
+                string safe = McpBuild.SafeSid(sid);
                 string path = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", safe + ".json");
                 if (!File.Exists(path)) return data;
                 var arr = JArray.Parse(File.ReadAllText(path));
@@ -3870,9 +3926,9 @@ namespace Forge.SolidWorks
             }
             catch { }
 
-            // DEMO ROUTE â€” authoritative, and BEFORE anything that can `await`/yield (the one-time UpdateNotice
+            // DEMO ROUTE -- authoritative, and BEFORE anything that can `await`/yield (the one-time UpdateNotice
             // below does a network call). flat-pattern-DXF / drawing-package / interference route here so (a) a
-            // misclassification can't drop them to the generic answer path, and (b) â€” critical for interference â€”
+            // misclassification can't drop them to the generic answer path, and (b) -- critical for interference --
             // their apartment-bound COM runs on THIS UI/STA thread, never a post-await threadpool thread (a
             // threadpool COM read on the InterferenceDetectionManager access-violates and takes SolidWorks down).
             if (await TryDemoRouteFirst(intent)) return;
@@ -3896,12 +3952,12 @@ namespace Forge.SolidWorks
                 Send(new { type = "answer", answer = ForgeData.PrivacySummary() }); return;
             }
 
-            // A preview was shown last turn and is awaiting a "go" â€” resolve it before anything else.
+            // A preview was shown last turn and is awaiting a "go" -- resolve it before anything else.
             if (await ResolvePendingConfirm(intent)) return;
             if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
 
             // Change-impact FOLLOW-UP (Demo 3, RULE #2): after "what breaks if I change X?" a reply like
-            // "show me the pattern" / "highlight it" references the dependent we just named â€” resolve + SHOW it
+            // "show me the pattern" / "highlight it" references the dependent we just named -- resolve + SHOW it
             // instead of re-asking. Only fires when we have a remembered impact AND the reply is anaphoric.
             if (TryImpactFollowup(intent)) return;
             if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
@@ -3915,7 +3971,7 @@ namespace Forge.SolidWorks
             if (await TryRunCreateRecipe(intent, runCt)) return;
             if (myRun != _currentRunId) return;
 
-            // Bulk resize fasteners (Demo #6, M6â†’M8) â€” route AUTHORITATIVELY before the cloud parse. A clear
+            // Bulk resize fasteners (Demo #6, M6->M8) -- route AUTHORITATIVELY before the cloud parse. A clear
             // "replace all the M6 bolts with M8" must ACT, never fall to the parser's spurious "bolt sizes not
             // stated" ambiguity + the destructive-write hedge (RULE #2). Gated on 2 M-tokens so it's specific.
             if (Resizer.IsResizeIntent((intent ?? "").Trim().ToLowerInvariant()))
@@ -3940,8 +3996,8 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // â˜… SHARED HANDLER PIPELINE (parse-first): the single path every handler flows through, so all handlers
-            //   â€” and future ones â€” get parse -> confirm-or-ask -> preview -> execute -> verify -> log uniformly.
+            // * SHARED HANDLER PIPELINE (parse-first): the single path every handler flows through, so all handlers
+            //   -- and future ones -- get parse -> confirm-or-ask -> preview -> execute -> verify -> log uniformly.
             //   Returns false only when the cloud parser is unreachable or the action is unknown; then the
             //   per-handler regex blocks below run as the OFFLINE fallback (and the legacy variant path after them).
             bool piped = false;
@@ -3957,8 +4013,8 @@ namespace Forge.SolidWorks
             if (myRun != _currentRunId) return;
             if (piped) return;
 
-            // Auto-mate â€” the first "doer". Works on an ASSEMBLY, so intercept here BEFORE ActivePart()
-            // (which only accepts parts). Deploys the Gauge â†’ Torque â†’ Sentinel crew with live narration.
+            // Auto-mate -- the first "doer". Works on an ASSEMBLY, so intercept here BEFORE ActivePart()
+            // (which only accepts parts). Deploys the Gauge -> Torque -> Sentinel crew with live narration.
             if (AutoMate.IsMateIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -3984,7 +4040,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Mirror â€” reflect a component to the other side of a principal plane. Assembly-only.
+            // Mirror -- reflect a component to the other side of a principal plane. Assembly-only.
             if (Mirror.IsMirrorIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -4007,7 +4063,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Explode â€” spread an assembly's parts apart. Assembly-only, so intercept here too.
+            // Explode -- spread an assembly's parts apart. Assembly-only, so intercept here too.
             if (Exploder.IsExplodeIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -4030,7 +4086,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Material change â€” now goes through the AI INTENT LAYER (parse -> resolve -> confirm-or-ask -> execute
+            // Material change -- now goes through the AI INTENT LAYER (parse -> resolve -> confirm-or-ask -> execute
             // -> verify). Supports DIFFERENT materials per part/kind, typos, and library mapping. First migrated handler.
             if (Materializer.IsMaterialIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
@@ -4046,7 +4102,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Scan / assembly doctor â€” READ-ONLY report on an assembly. Assembly-only, intercept before ActivePart.
+            // Scan / assembly doctor -- READ-ONLY report on an assembly. Assembly-only, intercept before ActivePart.
             if (Scout.IsScanIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -4068,7 +4124,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Isolate / show-all â€” assembly visibility. Intercept before ActivePart.
+            // Isolate / show-all -- assembly visibility. Intercept before ActivePart.
             if (Isolator.IsIsolateIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -4091,7 +4147,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Batch â€” apply print-prep across EVERY part in an assembly. Assembly-only; check before Simplifier.
+            // Batch -- apply print-prep across EVERY part in an assembly. Assembly-only; check before Simplifier.
             if (Batcher.IsBatchIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
                 var doc = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
@@ -4114,7 +4170,7 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Print-prep / simplify. On a PART â†’ simplify that part. On an ASSEMBLY â†’ simplify ALL its parts
+            // Print-prep / simplify. On a PART -> simplify that part. On an ASSEMBLY -> simplify ALL its parts
             // (batch), so the user doesn't have to say "all the parts". Works on either doc type.
             if (Simplifier.IsSimplifyIntent((intent ?? "").Trim().ToLowerInvariant()))
             {
@@ -4201,7 +4257,7 @@ namespace Forge.SolidWorks
             // short reply ("do 20") resolves against what was being discussed.
             string effective = string.IsNullOrEmpty(_pendingIntent) ? intent : (_pendingIntent + ". " + intent);
 
-            Send(new { type = "status", message = "Thinkingâ€¦" });
+            Send(new { type = "status", message = "Thinking..." });
             ActResult act = await ForgeApi.Act(effective, dims, deps, selectedFeatures, _lastBoardChange);
             if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
 
@@ -4234,7 +4290,7 @@ namespace Forge.SolidWorks
                 Send(new { type = "clarify", message = cl });
                 return;
             }
-            _pendingIntent = null; // a real action happened â€” the conversation thread is resolved
+            _pendingIntent = null; // a real action happened -- the conversation thread is resolved
 
             // In-place dependency-aware edit: change the part, rebuild, report what (if anything) broke.
             if (act.Action == "edit")
@@ -4244,7 +4300,7 @@ namespace Forge.SolidWorks
                 if (act.EditChanges == null || act.EditChanges.Count == 0)
                 { SendUnmappedSuggestion(); return; }   // dead-end: the router named "edit" but produced no change
                 _lastRelayedClarify = null;
-                Send(new { type = "status", message = "Applying your change on a safe copyâ€¦" });
+                Send(new { type = "status", message = "Applying your change on a safe copy..." });
                 OpCounter.Increment();
                 var swE = System.Diagnostics.Stopwatch.StartNew();
                 var guardE = OriginalGuard.Capture(SafeIO.GetOriginalPaths(SwAddin.SwApp, model));
@@ -4252,7 +4308,7 @@ namespace Forge.SolidWorks
 
                 // Tripwire: prove the original is byte-for-byte unchanged before reporting anything.
                 if (!guardE.AllIntact())
-                { Telemetry.Log("guardrail_violation", success: false, swVersion: SwVer()); Send(new { type = "error", message = "Forge stopped: a safety check flagged a change to an original. Your files are untouched â€” rephrase with a smaller change and resend." }); return; }
+                { Telemetry.Log("guardrail_violation", success: false, swVersion: SwVer()); Send(new { type = "error", message = "Forge stopped: a safety check flagged a change to an original. Your files are untouched -- rephrase with a smaller change and resend." }); return; }
 
                 Telemetry.Log("edit_run", success: er.Error == null, featuresCount: act.EditChanges.Count, durationMs: swE.ElapsedMilliseconds, swVersion: SwVer(), errorCode: er.Error == null ? null : "edit_error",
                     tokensIn: act.Meter.TokensIn, tokensOut: act.Meter.TokensOut, modelName: act.Meter.ModelName, llmCalls: act.Meter.LlmCalls, cacheHits: act.Meter.CacheHits, estCostUsd: act.Meter.EstCostUsd, opsUsed: OpCounter.Count,
@@ -4300,9 +4356,9 @@ namespace Forge.SolidWorks
 
             string what = string.Join(" + ", plan.Changes.ConvertAll(c => c.Label));
             string drawNote = (plan.Drawings || plan.DrawOriginal) ? " + drawings" : "";
-            Send(new { type = "status", message = "Generating " + plan.Count + " variants (" + what + drawNote + ")â€¦" });
+            Send(new { type = "status", message = "Generating " + plan.Count + " variants (" + what + drawNote + ")..." });
 
-            // SolidWorks COM must run on the UI/STA thread â€” we are already on it.
+            // SolidWorks COM must run on the UI/STA thread -- we are already on it.
             OpCounter.Increment();
             var swV = System.Diagnostics.Stopwatch.StartNew();
             var guardV = OriginalGuard.Capture(SafeIO.GetOriginalPaths(SwAddin.SwApp, model));
@@ -4310,7 +4366,7 @@ namespace Forge.SolidWorks
 
             // Tripwire: the base part and its references must be byte-for-byte unchanged.
             if (!guardV.AllIntact())
-            { Telemetry.Log("guardrail_violation", success: false, swVersion: SwVer()); Send(new { type = "error", message = "Forge stopped: a safety check flagged a change to an original. Your files are untouched â€” rephrase with a smaller change and resend." }); return; }
+            { Telemetry.Log("guardrail_violation", success: false, swVersion: SwVer()); Send(new { type = "error", message = "Forge stopped: a safety check flagged a change to an original. Your files are untouched -- rephrase with a smaller change and resend." }); return; }
 
             int cleanV = summary.Variants.FindAll(v => v.Success).Count;
             Telemetry.Log("variant_run", success: cleanV > 0, partsCount: plan.Count, featuresCount: plan.Changes.Count, durationMs: swV.ElapsedMilliseconds, swVersion: SwVer(),
@@ -4328,7 +4384,7 @@ namespace Forge.SolidWorks
             });
         }
 
-        // Full names of dimensions the engineer pinned in SolidWorks â€” a dimension directly, a
+        // Full names of dimensions the engineer pinned in SolidWorks -- a dimension directly, a
         // feature/sketch (all its dims), or a cylindrical FACE (the hole/boss they clicked, matched
         // to the dimension that drives its diameter). Empty set if nothing pinned.
         private static System.Collections.Generic.HashSet<string> GetSelectedDimNames(
@@ -4390,7 +4446,7 @@ namespace Forge.SolidWorks
             return names;
         }
 
-        // Names of features the engineer selected â€” a feature directly, or via a clicked face
+        // Names of features the engineer selected -- a feature directly, or via a clicked face
         // (e.g. clicking a chamfer/fillet face). Used as the subject for impact questions.
         private static System.Collections.Generic.List<string> GetSelectedFeatureNames(IModelDoc2 model)
         {
@@ -4421,7 +4477,7 @@ namespace Forge.SolidWorks
 
         // Light up the named features in the 3D model so the engineer SEES what's affected.
         // ---- Change-impact follow-up: "show/highlight/isolate the pattern / it / that" after a change_impact run.
-        //      Resolves the anaphor to the dependent we just named, selects+zooms it, and answers with its name â€”
+        //      Resolves the anaphor to the dependent we just named, selects+zooms it, and answers with its name --
         //      never a "one quick question". Returns true iff it handled the message. ----
         private bool TryImpactFollowup(string intent)
         {
@@ -4450,7 +4506,7 @@ namespace Forge.SolidWorks
                     if (!string.IsNullOrEmpty(d) && i.Contains(d.ToLowerInvariant())) { pick = d; break; }
 
             HighlightFeatures(model, new System.Collections.Generic.List<string> { pick });
-            Send(new { type = "answer", answer = "Highlighted " + pick + " in the tree â€” that's the dependent of " +
+            Send(new { type = "answer", answer = "Highlighted " + pick + " in the tree -- that's the dependent of " +
                 (_lastImpactTarget ?? "the feature") + ".", affected = new[] { pick }, runId = _currentRunId, handler = "change_impact" });
             return true;
         }
@@ -4471,7 +4527,7 @@ namespace Forge.SolidWorks
             catch { /* highlight is best-effort */ }
         }
 
-        // Light up parts/features whose NAME contains any of the given substrings â€” robust to exact
+        // Light up parts/features whose NAME contains any of the given substrings -- robust to exact
         // naming. Handles assemblies (select components) and parts (select features). Used by the
         // demo panel to show a teammate's changed parts glowing.
         private void HighlightByName(dynamic msg)
@@ -4504,7 +4560,7 @@ namespace Forge.SolidWorks
                 }
                 else
                 {
-                    // Part: this engine is imported SURFACE/solid BODIES named per component â€” select bodies by name.
+                    // Part: this engine is imported SURFACE/solid BODIES named per component -- select bodies by name.
                     var partDoc = model as PartDoc;
                     if (partDoc != null)
                     {
@@ -4599,13 +4655,10 @@ namespace Forge.SolidWorks
             lock (RunCtsLock)
             {
                 try { if (_runCts != null) _runCts.Cancel(); } catch { }
-                try { if (_runCts != null) _runCts.Dispose(); } catch { }
                 _runCts = null;
             }
             try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
             try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
-            try { if (_enhanceCts != null) _enhanceCts.Dispose(); } catch { }
-            try { if (_compactCts != null) _compactCts.Dispose(); } catch { }
             try { var w = _web; _web = null; if (w != null) { try { w.Dispose(); } catch { } } } catch { }
             _bifrost = null;
             _harness = null;
@@ -4656,6 +4709,92 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        private static void EnsureEvictSubscribed()
+        {
+            lock (EvictLock)
+            {
+                if (_evictSubscribed) return;
+                try { McpBuild.SessionEvicted += OnSessionEvicted; _evictSubscribed = true; } catch { }
+            }
+        }
+
+        private static void OnSessionEvicted(string sid)
+        {
+            try
+            {
+                string key = null;
+                try { key = McpBuild.SafeSid(sid); } catch { key = (sid ?? "").Trim(); }
+                if (string.IsNullOrWhiteSpace(key)) key = "default";
+                lock (LastIntentBySid) { try { LastIntentBySid.Remove(key); } catch { } }
+                lock (InterruptedBySid) { try { InterruptedBySid.Remove(key); } catch { } }
+                lock (QueueLock) { try { Queues.Remove(key); } catch { } try { Dispatching.Remove(key); } catch { } }
+            }
+            catch { }
+        }
+
+        private static string BifrostPath(string project)
+        {
+            try
+            {
+                string safe = McpBuild.SafeSid("bifrost-" + (project ?? ""));
+                return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", safe + ".bifrost.json");
+            }
+            catch { return null; }
+        }
+
+        private void LoadBifrostState(string project)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(project)) return;
+                if (string.Equals(_bifrostLoadedFor, project, StringComparison.Ordinal)) return;
+                string p = BifrostPath(project);
+                if (p == null || !File.Exists(p)) { _bifrostLoadedFor = project; return; }
+                var o = JObject.Parse(File.ReadAllText(p));
+                string since = null;
+                try { since = (string)o["since"]; } catch { since = null; }
+                var seen = o["seen"] as JArray;
+                _bifrostSeen.Clear();
+                while (_bifrostOrder.Count > 0) try { _bifrostOrder.Dequeue(); } catch { break; }
+                if (seen != null)
+                {
+                    foreach (var t in seen)
+                    {
+                        string id = null;
+                        try { id = (string)t; } catch { continue; }
+                        if (string.IsNullOrWhiteSpace(id)) continue;
+                        if (_bifrostSeen.Count >= 500) break;
+                        if (_bifrostSeen.Add(id)) _bifrostOrder.Enqueue(id);
+                    }
+                }
+                _bifrostSince = since;
+                _bifrostLoadedFor = project;
+            }
+            catch { try { _bifrostLoadedFor = project; } catch { } }
+        }
+
+        private void SaveBifrostState(string project)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(project)) return;
+                string p = BifrostPath(project);
+                if (p == null) return;
+                JArray arr = new JArray();
+                try
+                {
+                    foreach (var id in _bifrostOrder.ToArray())
+                    {
+                        if (arr.Count >= 500) break;
+                        if (!string.IsNullOrWhiteSpace(id)) arr.Add(id);
+                    }
+                }
+                catch { }
+                AtomicWriteJson(p, new JObject { ["since"] = _bifrostSince, ["seen"] = arr });
+            }
+            catch { }
+        }
+
         private string QueueActiveSid()
         {
             if (!string.IsNullOrWhiteSpace(_lastRunSid)) return SafeSidLocal(_lastRunSid);
@@ -4665,22 +4804,7 @@ namespace Forge.SolidWorks
 
         private static string SafeSidLocal(string sid)
         {
-            string s = (sid ?? "").Trim();
-            if (s.Length == 0) return "default";
-            try { s = Path.GetFileName(s); } catch { }
-            foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
-            s = s.TrimEnd('.', ' ');
-            if (s.Length == 0 || s == "." || s == "..") return "default";
-            string b = s;
-            int dot = s.IndexOf('.');
-            if (dot >= 0) b = s.Substring(0, dot);
-            string u = null;
-            try { u = b.ToUpperInvariant(); } catch { u = b; }
-            if (u == "CON" || u == "PRN" || u == "AUX" || u == "NUL" || u == "COM1" || u == "COM2" || u == "COM3" || u == "COM4" || u == "COM5" || u == "COM6" || u == "COM7" || u == "COM8" || u == "COM9" || u == "LPT1" || u == "LPT2" || u == "LPT3" || u == "LPT4" || u == "LPT5" || u == "LPT6" || u == "LPT7" || u == "LPT8" || u == "LPT9") return "default";
-            if (s.Length > 128) s = s.Substring(0, 128);
-            s = s.TrimEnd('.', ' ');
-            if (s.Length == 0) return "default";
-            return s;
+            try { return McpBuild.SafeSid(sid); } catch { return "default"; }
         }
 
         private static Type ForgeTodosType()
@@ -4962,7 +5086,7 @@ namespace Forge.SolidWorks
 
         private static string AgentSessionPath(string sid)
         {
-            return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", SafeSidLocal(sid) + ".json");
+            return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", McpBuild.SafeSid(sid) + ".json");
         }
 
         private static void AtomicWriteJson(string path, JToken token)
@@ -5204,12 +5328,12 @@ namespace Forge.SolidWorks
                 var t = typeof(McpBuild);
                 const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static;
                 var fSessions = t.GetField("Sessions", bf);
-                var mSafe = t.GetMethod("SafeSid", bf);
                 var mSave = t.GetMethod("SaveSession", bf);
-                if (fSessions == null || mSafe == null || mSave == null) return;
+                if (fSessions == null || mSave == null) return;
                 object sessions = fSessions.GetValue(null);
                 if (sessions == null) return;
-                string key = mSafe.Invoke(null, new object[] { sid }) as string;
+                string key = null;
+                try { key = McpBuild.SafeSid(sid); } catch { key = "default"; }
                 if (string.IsNullOrEmpty(key)) key = "default";
                 object sessionObj = null;
                 lock (sessions)
@@ -5247,7 +5371,7 @@ namespace Forge.SolidWorks
         private async Task RunGenerateTracked(string intent, string sid, JArray paths, string queueId, bool force, bool continued, bool autoDispatch, bool dispatchOwner = false)
         {
             if (string.IsNullOrWhiteSpace(sid)) sid = QueueActiveSid();
-            sid = SafeSidLocal(sid);
+            try { sid = McpBuild.SafeSid(sid); } catch { sid = "default"; }
             lock (LastIntentBySid) { LastIntentBySid[sid] = intent ?? ""; }
             _lastRunSid = sid;
             _activeRunSid = sid;
@@ -5288,7 +5412,8 @@ namespace Forge.SolidWorks
 
         private async Task DispatchNextQueued(string sid)
         {
-            string key = SafeSidLocal(sid);
+            string key = "default";
+            try { key = McpBuild.SafeSid(sid); } catch { key = (sid ?? "").Trim(); if (string.IsNullOrWhiteSpace(key)) key = "default"; }
             try
             {
                 QueuedFollowUp next = null;
@@ -5318,7 +5443,9 @@ namespace Forge.SolidWorks
 
         private string ForkSession(string sourceSid, int? turnIndex)
         {
-            string src = AgentSessionPath(sourceSid);
+            string srcKey = "default";
+            try { srcKey = McpBuild.SafeSid(sourceSid); } catch { srcKey = (sourceSid ?? "").Trim(); if (string.IsNullOrWhiteSpace(srcKey)) srcKey = "default"; }
+            string src = AgentSessionPath(srcKey);
             var arr = new JArray();
             if (File.Exists(src)) arr = JArray.Parse(File.ReadAllText(src));
             if (turnIndex.HasValue)
@@ -5338,14 +5465,46 @@ namespace Forge.SolidWorks
             do
             {
                 newSid = "fork-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+                try { newSid = McpBuild.SafeSid(newSid); } catch { }
                 dst = Path.Combine(dir, newSid + ".json");
             }
             while (File.Exists(dst));
             AtomicWriteJson(dst, arr);
             try
             {
-                string sctx = src.Substring(0, src.Length - ".json".Length) + ".ctx.json";
-                if (File.Exists(sctx)) File.Copy(sctx, dst.Substring(0, dst.Length - ".json".Length) + ".ctx.json", true);
+                string forkBase = dst.Substring(0, dst.Length - ".json".Length);
+                try { string fc = forkBase + ".ctx.json"; if (File.Exists(fc)) File.Delete(fc); } catch { }
+                string[] sidecars = new string[] { ".todos.json", ".plan.json", ".skills.json", ".queue.json", ".cadctx.json", ".subagent.json" };
+                foreach (var ext in sidecars)
+                {
+                    try
+                    {
+                        string sp = Path.Combine(dir, McpBuild.SafeSid(newSid) + ext);
+                        if (File.Exists(sp)) File.Delete(sp);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            try
+            {
+                string lastUser = null;
+                for (int i = arr.Count - 1; i >= 0; i--)
+                {
+                    var o = arr[i] as JObject;
+                    if (o == null) continue;
+                    bool isUser = false;
+                    try { isUser = string.Equals((string)o["role"], "user", StringComparison.OrdinalIgnoreCase); } catch { continue; }
+                    if (!isUser) continue;
+                    try { lastUser = (string)o["content"] ?? ""; } catch { lastUser = null; }
+                    break;
+                }
+                if (!string.IsNullOrWhiteSpace(lastUser))
+                {
+                    string nk = newSid;
+                    try { nk = McpBuild.SafeSid(newSid); } catch { }
+                    lock (LastIntentBySid) { LastIntentBySid[nk] = lastUser; }
+                }
             }
             catch { }
             McpBuild.EnsureSessionPublic(newSid);
@@ -5888,7 +6047,7 @@ namespace Forge.SolidWorks
                 try { PanelCapture.Log("out", payload); } catch { }
                 // Send as a STRING: the panel does JSON.parse(e.data). PostWebMessageAsJson would make
                 // e.data an already-parsed object, so JSON.parse throws and every message is dropped
-                // (that was the "stuck on On itâ€¦" bug â€” the panel never got the done/status messages).
+                // (that was the "stuck on On it..." bug -- the panel never got the done/status messages).
                 object wire = payload;
                 try { wire = WithCtx(payload); } catch { wire = payload; }
                 try { wire = WithModelMeta(wire); } catch { }
@@ -5930,16 +6089,16 @@ namespace Forge.SolidWorks
                 var fTurns = t.GetField("CtxTurns", bf);
                 var fSessions = t.GetField("Sessions", bf);
                 var fCurSid = t.GetField("CurrentSid", bf);
-                var mSafe = t.GetMethod("SafeSid", bf);
                 var mSave = t.GetMethod("SaveCtx", bf);
                 if (fLock == null || fCur == null || fOut == null || fTurns == null
-                    || fSessions == null || fCurSid == null || mSafe == null || mSave == null) return;
+                    || fSessions == null || fCurSid == null || mSave == null) return;
                 object sessions = fSessions.GetValue(null);
                 object ctxLock = fLock.GetValue(null);
                 if (sessions == null || ctxLock == null) return;
                 string sid;
-                lock (sessions) { sid = fCurSid.GetValue(null) as string; } // release before taking CtxLock
-                string key = mSafe.Invoke(null, new object[] { sid }) as string;
+                lock (sessions) { sid = fCurSid.GetValue(null) as string; }
+                string key = null;
+                try { key = McpBuild.SafeSid(sid); } catch { key = "default"; }
                 if (string.IsNullOrEmpty(key)) key = "default";
                 lock (ctxLock)
                 {

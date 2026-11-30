@@ -15,21 +15,34 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
 
-  <!-- ProductCode is PINNED (not auto-generated): winget's installer manifest must reference the
-       exact MSI ProductCode, and a stable identity keeps MajorUpgrade + per-version winget-pkgs
-       manifests correct. Keep in sync with winget/Forge.Forge.installer.yaml. -->
+  <!-- ProductCode is AUTO-GENERATED per build ("*"): each MSI gets a fresh identity and
+       <MajorUpgrade> (stable UpgradeCode below) handles upgrades. Per-release winget
+       manifests record that build's ProductCode — never pin one here. -->
   <Package
       Name="Forge"
       Manufacturer="Forge"
       Version="0.1.0"
-      ProductCode="3A7C9E11-B2F4-4D6E-8A1C-5B9D3F7C2E4A"
+      ProductCode="*"
       UpgradeCode="7A1D0A4E-2B8F-4C6E-9D3A-5E4F2C8B1A6D"
       Language="1033"
-      Scope="perMachine"
-      Platform="x64">
+      Scope="perMachine">
     <SummaryInformation Description="Forge — talk to SolidWorks, get verified changes" />
     <MajorUpgrade DowngradeErrorMessage="A newer version of Forge is already installed." />
     <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="NETFRAMEWORK48RELEASE">
+      <RegistrySearch Id="NetFramework48Release" Root="HKLM" Key="SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" Name="Release" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="SOLIDWORKSINSTALLED">
+      <RegistrySearch Id="SolidWorksInstalled" Root="HKLM" Key="SOFTWARE\SolidWorks" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBVIEW2VERSION">
+      <RegistrySearch Id="WebView2Version" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\ClientState\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Bitness="always64" />
+    </Property>
+
+    <Launch Condition="SOLIDWORKSINSTALLED" Message="SolidWorks 2022 or later is required. Install SolidWorks 2022+ and run this installer again." />
+    <Launch Condition="NETFRAMEWORK48RELEASE >= 528040" Message=".NET Framework 4.8 or later is required. Install .NET Framework 4.8 and run this installer again." />
+    <Launch Condition="WEBVIEW2VERSION" Message="The WebView2 Runtime is required. Install it from https://developer.microsoft.com/microsoft-edge/webview2/ and run this installer again." />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Forge" />
@@ -72,7 +85,7 @@
         Execute="deferred" Impersonate="no" Return="check" />
 
     <InstallExecuteSequence>
-      <Custom Action="RegForgeCom" After="InstallFiles" Condition="NOT Installed AND NOT REMOVE" />
+      <Custom Action="RegForgeCom" After="InstallFiles" Condition="NOT REMOVE" />
       <Custom Action="UnregForgeCom" Before="RemoveFiles" Condition="REMOVE" />
     </InstallExecuteSequence>
   </Package>

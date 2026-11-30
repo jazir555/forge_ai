@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -113,7 +114,7 @@ namespace Forge.SolidWorks
 
         // The agentic entry point: send dimensions + dependency graph + intent to the router, which
         // classifies into an action (generate_variants / change_impact / clarify).
-        public static async Task<ActResult> Act(string intent, List<DimInfo> dims, List<FeatureDep> deps, List<string> selectedFeatures, string boardChange)
+        public static async Task<ActResult> Act(string intent, List<DimInfo> dims, List<FeatureDep> deps, List<string> selectedFeatures, string boardChange, CancellationToken ct = default(CancellationToken))
         {
             var body = new
             {
@@ -125,19 +126,34 @@ namespace Forge.SolidWorks
             };
 
             var content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
-            HttpResponseMessage resp;
+            string text;
+            bool ok;
+            int status;
             try
             {
-                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/act");
-                ApplyAuth(req);
-                req.Content = content;
-                using (req) { resp = await Http.SendAsync(req); }
+                using (var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/act"))
+                {
+                    ApplyAuth(req);
+                    req.Content = content;
+                    using (var resp = await Http.SendAsync(req, ct))
+                    {
+                        using (ct.Register(() => { try { resp.Dispose(); } catch { } }))
+                        {
+                            try { text = await resp.Content.ReadAsStringAsync(); }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                            catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (System.IO.IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                        }
+                        ok = resp.IsSuccessStatusCode;
+                        status = (int)resp.StatusCode;
+                    }
+                }
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (HttpRequestException) { throw new Exception("Forge needs an internet connection to think — check your connection and try again."); }
             catch (TaskCanceledException) { throw new Exception("Forge couldn't reach the cloud (timed out) — check your connection and try again."); }
-            string text = await resp.Content.ReadAsStringAsync();
-            if (!resp.IsSuccessStatusCode)
-                throw new Exception("Forge API " + (int)resp.StatusCode + ": " + text);
+            if (!ok)
+                throw new Exception("Forge API " + status + ": " + Truncate(text));
 
             JObject j = JObject.Parse(text);
             var r = new ActResult { Action = (string)j["action"] ?? "", Description = (string)j["description"] ?? "" };
@@ -201,7 +217,7 @@ namespace Forge.SolidWorks
 
         // Bifrost: poll the cross-tool feed for changes from OTHER tools (e.g. a KiCad board change)
         // newer than `since`. Returns oldest-first so the panel shows them in order.
-        public static async Task<List<BifrostEvent>> PollBifrost(string project, string since)
+        public static async Task<List<BifrostEvent>> PollBifrost(string project, string since, CancellationToken ct = default(CancellationToken))
         {
             var list = new List<BifrostEvent>();
             try { if (!Telemetry.Enabled) return list; } catch { return list; } // defense in depth: no background egress when sharing is off, regardless of caller
@@ -211,10 +227,17 @@ namespace Forge.SolidWorks
             var req = new HttpRequestMessage(HttpMethod.Get, url);
             ApplyAuth(req);
             using (req)
-            using (var resp = await Http.SendAsync(req))
+            using (var resp = await Http.SendAsync(req, ct))
             {
                 if (!resp.IsSuccessStatusCode) return list;
-                string text = await resp.Content.ReadAsStringAsync();
+                string text;
+                using (ct.Register(() => { try { resp.Dispose(); } catch { } }))
+                {
+                    try { text = await resp.Content.ReadAsStringAsync(); }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                    catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                    catch (System.IO.IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                }
 
                 JObject j = JObject.Parse(text);
                 var events = Arr(j["events"]);   // feed is newest-first; emit oldest-first
@@ -251,7 +274,7 @@ namespace Forge.SolidWorks
         }
 
         // CAD git: share the current part's dimensions to the project channel so teammates can pull.
-        public static async Task PushModel(string project, string by, List<DimInfo> dims)
+        public static async Task PushModel(string project, string by, List<DimInfo> dims, CancellationToken ct = default(CancellationToken))
         {
             var body = new
             {
@@ -265,7 +288,17 @@ namespace Forge.SolidWorks
             ApplyAuth(pushReq);
             pushReq.Content = content;
             using (pushReq)
-            using (await Http.SendAsync(pushReq)) { }
+            using (await Http.SendAsync(pushReq, ct)) { }
+        }
+
+        private static string Truncate(string s)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return "";
+                return s.Length > 500 ? s.Substring(0, 500) + "…" : s;
+            }
+            catch { return ""; }
         }
 
         private static VariantPlan ParsePlan(JObject j)

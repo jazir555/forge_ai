@@ -66,8 +66,29 @@ namespace Forge.SolidWorks
         // ---- opt-in (default OFF). OFF => zero events leave the machine. ----
         public static bool ShareUsage
         {
-            get { try { var f = P("settings.json"); if (File.Exists(f)) return (bool?)(JObject.Parse(File.ReadAllText(f))["shareUsage"]) ?? false; } catch { } return false; }
-            set { try { Directory.CreateDirectory(Dir); File.WriteAllText(P("settings.json"), new JObject { ["shareUsage"] = value }.ToString()); } catch { } }
+                get { try { var f = P("settings.json"); if (File.Exists(f)) return (bool?)(JObject.Parse(File.ReadAllText(f))["shareUsage"]) ?? false; } catch { } return false; }
+                set
+                {
+                    try
+                    {
+                        Directory.CreateDirectory(Dir);
+                        string p = P("settings.json");
+                        string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        try
+                        {
+                            File.WriteAllText(tmp, new JObject { ["shareUsage"] = value }.ToString());
+                            if (File.Exists(p)) File.Replace(tmp, p, null);
+                            else File.Move(tmp, p);
+                        }
+                        catch
+                        {
+                            try { File.Delete(tmp); } catch { }
+                            throw;
+                        }
+                        try { var _ = (bool?)(JObject.Parse(File.ReadAllText(p))["shareUsage"]); } catch { }
+                    }
+                    catch { }
+                }
         }
 
         // ---- NAME MASKING: replace any real component name (and file-name-looking tokens) with <part>. Applied

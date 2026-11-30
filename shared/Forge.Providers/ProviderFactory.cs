@@ -93,6 +93,48 @@ namespace Forge.Providers
         }
 
         /// <summary>
+        /// Single-read snapshot of the routing inputs (slug, baseUrl, model, key) so callers
+        /// can route through ResolveFor without mixing runs. Returns false when unconfigured
+        /// (no config or blank provider) so the caller falls back; a missing key still
+        /// returns true and ResolveFor/CompleteAsync surfaces the MissingKeyMessage.
+        /// </summary>
+        public static bool TryGetSnapshot(out string slug, out string baseUrl, out string model, out string key)
+        {
+            slug = null; baseUrl = null; model = null; key = null;
+            JObject cfg = ReadConfig();
+            if (cfg == null) return false;
+            string provider = null, bu = null, m = null;
+            try { provider = (string)cfg["provider"]; } catch { provider = null; }
+            if (string.IsNullOrWhiteSpace(provider)) return false;
+            try { bu = (string)cfg["baseUrl"]; } catch { bu = null; }
+            if (string.IsNullOrWhiteSpace(bu))
+            {
+                if (string.Equals((provider ?? "").Trim(), "opencode-go", StringComparison.OrdinalIgnoreCase))
+                    bu = "https://opencode.ai/zen/go/v1";
+                else if (string.Equals((provider ?? "").Trim(), "opencode", StringComparison.OrdinalIgnoreCase))
+                    bu = "https://opencode.ai/zen/v1";
+            }
+            try { m = (string)cfg["model"]; } catch { m = null; }
+            if (m != null) m = m.Trim();
+            if (m != null && m.Length == 0) m = null;
+            string sl = null;
+            try { sl = SlugFor(provider, bu); } catch { sl = null; }
+            string k = null;
+            try { k = LoadKeyForSlug(sl, provider); } catch { k = null; }
+            if (string.IsNullOrEmpty(k))
+            {
+                try { k = Environment.GetEnvironmentVariable("FORGE_PROVIDER_KEY"); } catch { }
+            }
+            if (string.IsNullOrEmpty(k)
+                && string.Equals(sl, "opencode", System.StringComparison.OrdinalIgnoreCase))
+            {
+                k = "public";
+            }
+            slug = sl; baseUrl = bu; model = m; key = k ?? "";
+            return true;
+        }
+
+        /// <summary>
         /// Cheap model for rewrite chores (enhance, compaction summaries) — Kilo parity: explicit
         /// per-config override first, then known-cheap provider mappings, else null and the caller
         /// keeps the current model (intentional subset: no guessing at model IDs that may not exist).
@@ -301,7 +343,7 @@ namespace Forge.Providers
             bool free = false, byok = false;
             foreach (var x in FreeSlugs) if (s == x) free = true;
             foreach (var x in ByokSlugs) if (s == x) byok = true;
-            bool thinking = string.Equals(s, "anthropic", System.StringComparison.OrdinalIgnoreCase) && SupportsExtendedThinking(modelId);
+            bool thinking = SupportsExtendedThinking(modelId) && (string.Equals(s, "anthropic", System.StringComparison.OrdinalIgnoreCase) || (modelId ?? "").Trim().ToLowerInvariant().Contains("claude"));
             bool reasoning = IsReasoningModel(modelId) || thinking;
             bool temp = SupportsTemperature(modelId) && !thinking;
             var caps = new JArray { "streaming", "tools", "max-output-tokens" };

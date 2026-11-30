@@ -1,4 +1,4 @@
-<Project Sdk="WixToolset.Sdk/4.0.4">
+<Project Sdk="WixToolset.Sdk/4.0.5">
 
   <!--
     Forge for Inventor MSI (WiX v4) — DRAFT SCAFFOLD (2026-08-17). Product.Inventor.wxs + the
@@ -11,6 +11,14 @@
     <OutputName>Forge-Inventor-Setup</OutputName>
     <OutputType>Package</OutputType>
     <Platform>x64</Platform>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Product.Inventor.wxs" />
+    <Compile Include="InventorFileComponents.wxs" Condition="Exists('InventorFileComponents.wxs')" />
+    <Compile Remove="Product.wxs" />
+    <Compile Remove="FileComponents.wxs" />
+  </ItemGroup>
 
 </Project>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -25,6 +26,42 @@ namespace Forge.SolidWorks
         // or opens read-only (which then fails writes/exports). This is what repeatedly bit the demo recording and
         // would kill the 24/7 test-loop within an hour (it crashes+reopens constantly). SAFE: only delete a lock whose
         // real file is NOT currently open in this SolidWorks — so a legitimately-open document keeps its lock.
+        private static bool IsHarnessPath(string p)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(p)) return false;
+                string b = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "forge-harness"));
+                if (!b.EndsWith(Path.DirectorySeparatorChar.ToString())) b = b + Path.DirectorySeparatorChar;
+                string f = Path.GetFullPath(p);
+                return f.StartsWith(b, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static bool IsAsmPathValid(string p)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(p)) return false;
+                if (!File.Exists(p)) return false;
+                string l = p.ToLowerInvariant();
+                return l.EndsWith(".sldprt") || l.EndsWith(".sldasm") || l.EndsWith(".slddrw");
+            }
+            catch { return false; }
+        }
+
+        private static bool HarnessEnabled()
+        {
+            try
+            {
+                string v = System.Environment.GetEnvironmentVariable("FORGE_HARNESS");
+                if (v == null) return false;
+                v = v.Trim();
+                return string.Equals(v, "1", StringComparison.Ordinal) || string.Equals(v, "true", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
         private static void CleanOrphanLocks(ISldWorks app, string modelPath)
         {
             try
@@ -65,7 +102,50 @@ namespace Forge.SolidWorks
             string title = null;
             try
             {
-                var req = JObject.Parse(File.ReadAllText(requestPath));
+                if (!HarnessEnabled()) { res["ok"] = false; res["error"] = "harness disabled"; resultPath = ExtractResultPath(requestPath); if (!TryWriteResult(resultPath, res)) EventLog(res); return; }
+                long rlen = -1;
+                bool haveLen = false;
+                try { rlen = new FileInfo(requestPath).Length; haveLen = true; }
+                catch { haveLen = false; }
+                if (!haveLen) { res["ok"] = false; res["error"] = "request missing or unreadable"; resultPath = ExtractResultPath(requestPath); if (!TryWriteResult(resultPath, res)) EventLog(res); return; }
+                if (rlen > 65536) { res["ok"] = false; res["error"] = "request too large"; resultPath = ExtractResultPath(requestPath); if (!TryWriteResult(resultPath, res)) EventLog(res); return; }
+                string rawReq = null;
+                try { rawReq = File.ReadAllText(requestPath); }
+                catch (Exception rex) { res["ok"] = false; res["error"] = "request unreadable (" + rex.GetType().Name + ")"; resultPath = ExtractResultPath(requestPath); if (!TryWriteResult(resultPath, res)) EventLog(res); return; }
+                JObject req = null;
+                try { req = JObject.Parse(rawReq); }
+                catch (Exception jex) { res["ok"] = false; res["error"] = "bad request JSON (" + jex.GetType().Name + ")"; resultPath = ExtractResultPath(requestPath); if (!TryWriteResult(resultPath, res)) EventLog(res); return; }
+                string preResultPath = null;
+                try
+                {
+                    string preResult = (string)req["resultPath"];
+                    try { if (!string.IsNullOrWhiteSpace(preResult) && IsHarnessPath(preResult)) preResultPath = preResult; } catch { }
+                    string preShot = (string)req["screenshotPath"];
+                    string preOut = (string)req["outDir"];
+                    var preInspect = req["inspect"] as JObject;
+                    string preInspectA = preInspect != null ? (string)preInspect["assemblyPath"] : null;
+                    string preAsm = (string)req["assemblyPath"];
+                    if (!string.IsNullOrWhiteSpace(preResult) && !IsHarnessPath(preResult)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
+                    if (!string.IsNullOrWhiteSpace(preShot) && !IsHarnessPath(preShot)) { res["ok"] = false; res["error"] = "screenshotPath outside harness"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                    if (!string.IsNullOrWhiteSpace(preOut) && !IsHarnessPath(preOut)) { res["ok"] = false; res["error"] = "outDir outside harness"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                    if (!string.IsNullOrWhiteSpace(preInspectA) && !IsHarnessPath(preInspectA)) { res["ok"] = false; res["error"] = "inspect path outside harness"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                    if (!string.IsNullOrWhiteSpace(preAsm))
+                    {
+                        if (!IsHarnessPath(preAsm)) { res["ok"] = false; res["error"] = "assemblyPath outside harness"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                        if (!IsAsmPathValid(preAsm)) { res["ok"] = false; res["error"] = "assemblyPath missing or bad extension"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                    }
+                    if (preInspect != null && !string.IsNullOrWhiteSpace(preInspectA))
+                    {
+                        if (!IsAsmPathValid(preInspectA)) { res["ok"] = false; res["error"] = "inspect path missing or bad extension"; resultPath = preResult != null && IsHarnessPath(preResult) ? preResult : null; return; }
+                    }
+                }
+                catch (Exception preEx)
+                {
+                    res["ok"] = false;
+                    res["error"] = "pre-validation failed (" + preEx.GetType().Name + ": " + preEx.Message + ")";
+                    resultPath = IsHarnessPath(preResultPath) ? preResultPath : null;
+                    return;
+                }
 
                 // ---- INSPECT: open an assembly and report its FAILURE STATE only. Used by fixture generators that
                 //      break a model with a FILE operation (rename/move a referenced part) and must prove SolidWorks
@@ -75,7 +155,10 @@ namespace Forge.SolidWorks
                 if (inspectSpec != null)
                 {
                     resultPath = (string)req["resultPath"];
+                    if (!IsHarnessPath(resultPath)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
                     string aPath = (string)inspectSpec["assemblyPath"];
+                    if (!IsHarnessPath(aPath)) { res["ok"] = false; res["error"] = "inspect path outside harness"; return; }
+                    if (!IsAsmPathValid(aPath)) { res["ok"] = false; res["error"] = "inspect path missing or bad extension"; return; }
                     // Universal PEEK: doc-type by extension, ONE open, report open status + type facts, close. Triage only —
                     // NOT a validation. A model is only "good" once a real handler runs GREEN against it.
                     int dt = aPath.EndsWith(".sldprt", StringComparison.OrdinalIgnoreCase) ? (int)swDocumentTypes_e.swDocPART
@@ -170,7 +253,10 @@ namespace Forge.SolidWorks
                 if (recipeSpec != null)
                 {
                     resultPath = (string)req["resultPath"];
-                    string outDir = (string)req["outDir"] ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ForgeRecipes");
+                    if (!IsHarnessPath(resultPath)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
+                    string outDir = (string)req["outDir"];
+                    if (string.IsNullOrWhiteSpace(outDir)) outDir = Path.Combine(Path.GetTempPath(), "forge-harness", "recipes");
+                    if (!IsHarnessPath(outDir)) { res["ok"] = false; res["error"] = "outDir outside harness"; return; }
                     var recipe = Recipe.FromJObject(recipeSpec);
                     var rr = RecipeExecutor.Execute(app, recipe, outDir);
                     try
@@ -196,6 +282,7 @@ namespace Forge.SolidWorks
                 if (!string.IsNullOrEmpty(createIntent))
                 {
                     resultPath = (string)req["resultPath"];
+                    if (!IsHarnessPath(resultPath)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
                     res["createIntent"] = createIntent;
                     var clog = new List<string>();
                     var emitC = Collect(clog);
@@ -386,6 +473,10 @@ namespace Forge.SolidWorks
                 string intent = (string)req["handlerIntent"] ?? "mate all the bolts";
                 resultPath = (string)req["resultPath"];
                 string shotPath = (string)req["screenshotPath"];
+                if (!IsHarnessPath(resultPath)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
+                if (!string.IsNullOrWhiteSpace(shotPath) && !IsHarnessPath(shotPath)) { res["ok"] = false; res["error"] = "screenshotPath outside harness"; return; }
+                if (!IsHarnessPath(asmPath)) { res["ok"] = false; res["error"] = "assemblyPath outside harness"; return; }
+                if (!IsAsmPathValid(asmPath)) { res["ok"] = false; res["error"] = "assemblyPath missing or bad extension"; return; }
                 res["assemblyPath"] = asmPath;
                 res["handlerIntent"] = intent;
 
@@ -550,15 +641,21 @@ namespace Forge.SolidWorks
                     var shots = new JArray();
                     foreach (var v in views)
                     {
+                        string p = stem + "-" + v[0] + ".bmp";
+                        string t = p + ".tmp-" + Guid.NewGuid().ToString("N") + ".bmp";
                         try
                         {
                             model.ShowNamedView2(v[1], -1);
                             model.ViewZoomtofit2();
                             model.GraphicsRedraw2();
-                            string p = stem + "-" + v[0] + ".bmp";
-                            if (model.SaveBMP(p, 1200, 800)) shots.Add(new JObject { ["angle"] = v[0], ["path"] = p });
+                            if (model.SaveBMP(t, 1200, 800))
+                            {
+                                AtomicMove(t, p);
+                                shots.Add(new JObject { ["angle"] = v[0], ["path"] = p });
+                            }
+                            else { try { File.Delete(t); } catch { } }
                         }
-                        catch { }
+                        catch { try { File.Delete(t); } catch { } }
                     }
                     res["screenshots"] = shots;
                     if (shots.Count > 0) res["screenshot"] = (string)shots[0]["path"]; // iso, for the summary
@@ -578,13 +675,15 @@ namespace Forge.SolidWorks
                         res["run1Log"] as JArray, res["run1Result"] as JObject, false, ex.GetType().Name + ": " + ex.Message);
                 }
                 catch { }
+                if (string.IsNullOrEmpty(resultPath)) { try { resultPath = ExtractResultPath(requestPath); } catch { } }
             }
             finally
             {
                 res["finishedUtc"] = DateTime.UtcNow.ToString("o");
                 // close WITHOUT saving — model resets to its loose on-disk state for the next iteration
                 try { if (title != null) app.CloseDoc(title); } catch { }
-                Write(resultPath, res);
+                if (!string.IsNullOrEmpty(resultPath)) Write(resultPath, res);
+                else EventLog(res);
             }
         }
 
@@ -2312,9 +2411,75 @@ namespace Forge.SolidWorks
             {
                 if (string.IsNullOrEmpty(path)) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                File.WriteAllText(path, res.ToString());
+                string tmp = path + ".tmp-" + Guid.NewGuid().ToString("N");
+                File.WriteAllText(tmp, res.ToString());
+                AtomicMove(tmp, path);
             }
             catch { }
+        }
+
+        private static void AtomicMove(string tmp, string final)
+        {
+            try
+            {
+                if (File.Exists(final)) File.Replace(tmp, final, null);
+                else File.Move(tmp, final);
+            }
+            catch
+            {
+                try { File.Copy(tmp, final, true); } catch { }
+                try { File.Delete(tmp); } catch { }
+            }
+        }
+
+        private static bool TryWriteResult(string path, JObject res)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path) || !IsHarnessPath(path)) return false;
+                Write(path, res);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static void EventLog(JObject res)
+        {
+            try
+            {
+                string dir = Path.Combine(Path.GetTempPath(), "forge-harness");
+                Directory.CreateDirectory(dir);
+                string line = DateTime.UtcNow.ToString("o") + "\t" + (res != null ? res.ToString(Formatting.None) : "null") + System.Environment.NewLine;
+                File.AppendAllText(Path.Combine(dir, "harness-errors.log"), line);
+            }
+            catch { }
+        }
+
+        private static string ExtractResultPath(string requestPath)
+        {
+            try
+            {
+                string raw = null;
+                try { raw = File.ReadAllText(requestPath); } catch { return null; }
+                if (string.IsNullOrEmpty(raw)) return null;
+                if (raw.Length > 262144) raw = raw.Substring(0, 262144);
+                try
+                {
+                    var o = JObject.Parse(raw);
+                    string p = null;
+                    try { p = (string)o["resultPath"]; } catch { p = null; }
+                    if (!string.IsNullOrWhiteSpace(p)) return p;
+                }
+                catch { }
+                try
+                {
+                    var m = Regex.Match(raw, "\"resultPath\"\\s*:\\s*\"(?<p>(?:[^\"\\\\]|\\\\.)*)\"", RegexOptions.None);
+                    if (m.Success) return Regex.Unescape(m.Groups["p"].Value);
+                }
+                catch { }
+            }
+            catch { }
+            return null;
         }
     }
 }

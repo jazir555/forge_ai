@@ -70,9 +70,11 @@ Write-Host "MSI ready: $dest" -ForegroundColor Green
 # ---- 8. Optional Authenticode signing (self/corporate cert; SignPath OSS signs in CI instead) ----
 if ($Sign) {
     if (-not $CertThumbprint) { throw '-Sign requires -CertThumbprint' }
+    $signed = $dest -replace '\.msi$', '.signed.msi'
+    Copy-Item $dest $signed -Force
     $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Recurse -Filter 'signtool.exe' -EA SilentlyContinue |
         Sort-Object FullName -Descending | Select-Object -First 1
     if (-not $signtool) { throw 'signtool.exe not found - install Windows SDK' }
-    Exec $signtool.FullName @('sign', '/sha1', $CertThumbprint, '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/fd', 'SHA256', $dest)
-    Write-Host "Signed: $dest" -ForegroundColor Green
+    Exec $signtool.FullName @('sign', '/sha1', $CertThumbprint, '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', '/fd', 'SHA256', $signed)
+    Write-Host "Signed: $signed" -ForegroundColor Green
 }

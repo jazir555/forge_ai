@@ -88,6 +88,13 @@ namespace Forge.SolidWorks
 
             if (IsBodyLevelIntent(intent)) return await RunBodyCensus(app, model, part, asm, intent, emit, res);
 
+            if (part == null)
+            {
+                res.Error = "Face and hole describe intents are assemblies unsupported for this intent — open the part document itself, then resend.";
+                await emit("Narrator", null, "fail", res.Error);
+                return res;
+            }
+
             await emit("Narrator", "reading the selected geometry", "run", null);
 
             string crit = ParsePreSelectCriterion(intent);
@@ -315,6 +322,7 @@ namespace Forge.SolidWorks
         private static string ClassifyOrientation(double[] n, PartDoc part)
         {
             if (n == null || n.Length < 3) return null;
+            if (part == null) return null;
             object[] bodies = null;
             try { bodies = part.GetBodies2((int)swBodyType_e.swSolidBody, false) as object[]; } catch { }
             int vAxis = SelectFace.VerticalAxisIndex(bodies);
@@ -333,6 +341,7 @@ namespace Forge.SolidWorks
         // first found keeps the pick deterministic and biased toward the real functional hole.
         internal static Face2 FindLargestConcaveCylindricalFace(PartDoc part)
         {
+            if (part == null) return null;
             object[] bodies = null; try { bodies = part.GetBodies2((int)swBodyType_e.swSolidBody, false) as object[]; } catch { }
             if (bodies == null) return null;
 
@@ -395,17 +404,39 @@ namespace Forge.SolidWorks
                 if (dl < 1e-9) return 0;
                 axisD = new[] { axisD[0] / dl, axisD[1] / dl, axisD[2] / dl };
 
-                double[] box = null; try { box = face.GetBox() as double[]; } catch { }
-                if (box == null || box.Length < 6) return 0;
-                double minT = double.MaxValue, maxT = double.MinValue;
-                for (int cx = 0; cx < 2; cx++)
-                for (int cy = 0; cy < 2; cy++)
-                for (int cz = 0; cz < 2; cz++)
+                var pts = new List<double[]>();
+                object[] edges = null; try { edges = face.GetEdges() as object[]; } catch { }
+                foreach (var eo in edges ?? new object[0])
                 {
-                    double px = cx == 0 ? box[0] : box[3];
-                    double py = cy == 0 ? box[1] : box[4];
-                    double pz = cz == 0 ? box[2] : box[5];
-                    double t = (px - axisO[0]) * axisD[0] + (py - axisO[1]) * axisD[1] + (pz - axisO[2]) * axisD[2];
+                    var e = eo as Edge; if (e == null) continue;
+                    try
+                    {
+                        var sv = e.GetStartVertex() as Vertex;
+                        var ev = e.GetEndVertex() as Vertex;
+                        double[] a = null, b = null;
+                        try { a = sv == null ? null : sv.GetPoint() as double[]; } catch { }
+                        try { b = ev == null ? null : ev.GetPoint() as double[]; } catch { }
+                        if (a != null && a.Length >= 3) pts.Add(new[] { a[0], a[1], a[2] });
+                        if (b != null && b.Length >= 3) pts.Add(new[] { b[0], b[1], b[2] });
+                    }
+                    catch { }
+                    try
+                    {
+                        double[] cp2 = e.GetCurveParams2() as double[];
+                        if (cp2 != null && cp2.Length >= 6)
+                        {
+                            pts.Add(new[] { cp2[0], cp2[1], cp2[2] });
+                            pts.Add(new[] { cp2[3], cp2[4], cp2[5] });
+                            pts.Add(new[] { (cp2[0] + cp2[3]) / 2, (cp2[1] + cp2[4]) / 2, (cp2[2] + cp2[5]) / 2 });
+                        }
+                    }
+                    catch { }
+                }
+                if (pts.Count == 0) return 0;
+                double minT = double.MaxValue, maxT = double.MinValue;
+                foreach (var p in pts)
+                {
+                    double t = (p[0] - axisO[0]) * axisD[0] + (p[1] - axisO[1]) * axisD[1] + (p[2] - axisO[2]) * axisD[2];
                     if (t < minT) minT = t;
                     if (t > maxT) maxT = t;
                 }

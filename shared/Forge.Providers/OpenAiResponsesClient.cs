@@ -102,9 +102,14 @@ namespace Forge.Providers
                     using (resp)
                     {
                         string text;
-                        try { text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false); }
-                        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-                        catch (OperationCanceledException) { throw new ProviderException("Provider request timed out after 10 minutes — the model is overloaded; try again or switch to a faster model."); }
+                        using (ct.Register(() => { try { resp.Dispose(); } catch { } }))
+                        {
+                            try { text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false); }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                            catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (OperationCanceledException) { throw new ProviderException("Provider request timed out after 10 minutes — the model is overloaded; try again or switch to a faster model."); }
+                        }
                         if (text != null && text.Length > 5000000) throw new ProviderException("Provider returned an oversized response (" + text.Length + " chars) — retry or split the request.");
                         if (resp.IsSuccessStatusCode)
                             return Parse(text, model);
@@ -288,10 +293,22 @@ namespace Forge.Providers
                 {
                     ct.ThrowIfCancellationRequested();
                     string line;
+                    DateTime lastByteUtc = DateTime.UtcNow;
                     try
                     {
-                        while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) != null)
+                        while (true)
                         {
+                            var readTask = reader.ReadLineAsync();
+                            var idleTask = Task.Delay(TimeSpan.FromSeconds(75));
+                            var first = await Task.WhenAny(readTask, idleTask).ConfigureAwait(false);
+                            if (first == idleTask)
+                            {
+                                ct.ThrowIfCancellationRequested();
+                                throw new ProviderException("Provider stream stalled (no data for 75s) — the provider stopped sending; try again or switch model.");
+                            }
+                            line = await readTask.ConfigureAwait(false);
+                            if (line == null) break;
+                            lastByteUtc = DateTime.UtcNow;
                             if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
                             line = line.Trim().TrimStart((char)0xFEFF);
                             if (line.Length == 0) continue;
@@ -312,6 +329,8 @@ namespace Forge.Providers
                             if (data.Length == 0) continue;
                             if (data == "[DONE]") break;
                             if (pendingFrag != null) { data = pendingFrag + data; pendingFrag = null; }
+                            if (data.Length > 262144) { pendingFrag = null; continue; }
+                            if (JsonGuard.IsTooDeep(data)) { pendingFrag = null; continue; }
                             JObject evt;
                             try { evt = JObject.Parse(data); }
                             catch
@@ -359,7 +378,8 @@ namespace Forge.Providers
                                             {
                                                 var o = tc as JObject; if (o == null) continue;
                                                 int idx = -1;
-                                                try { idx = (int?)o["index"] ?? -1; } catch { idx = -1; }
+                                                try { string ixS = o["index"] != null ? o["index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                                catch { idx = -1; }
                                                 if (idx < 0)
                                                 {
                                                     idx = 0;
@@ -409,7 +429,14 @@ namespace Forge.Providers
                                     var item = evt["item"] as JObject;
                                     if (item != null && string.Equals((string)item["type"], "function_call", StringComparison.OrdinalIgnoreCase))
                                     {
-                                        int idx = (int?)evt["output_index"] ?? 0;
+                                        int idx = -1;
+                                        try { string ixS = evt["output_index"] != null ? evt["output_index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                        catch { idx = -1; }
+                                        if (idx < 0)
+                                        {
+                                            idx = 0;
+                                            foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                                        }
                                         ToolCall part;
                                         if (!toolParts.TryGetValue(idx, out part)) { part = new ToolCall(); toolParts[idx] = part; }
                                         string cid = (string)item["call_id"] ?? (string)item["id"];
@@ -421,7 +448,14 @@ namespace Forge.Providers
                                 }
                                 else if (string.Equals(type, "response.function_call_arguments.delta", StringComparison.OrdinalIgnoreCase))
                                 {
-                                    int idx = (int?)evt["output_index"] ?? 0;
+                                    int idx = -1;
+                                    try { string ixS = evt["output_index"] != null ? evt["output_index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                    catch { idx = -1; }
+                                    if (idx < 0)
+                                    {
+                                        idx = 0;
+                                        foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                                    }
                                     string frag = (string)evt["delta"];
                                     if (!string.IsNullOrEmpty(frag))
                                     {
@@ -432,12 +466,39 @@ namespace Forge.Providers
                                             part.ArgumentsJson = existing + (frag.Length > 100000 - existing.Length ? frag.Substring(0, 100000 - existing.Length) : frag);
                                     }
                                 }
+                                else if (string.Equals(type, "response.function_call_arguments.done", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    int idx = -1;
+                                    try { string ixS = evt["output_index"] != null ? evt["output_index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                    catch { idx = -1; }
+                                    if (idx < 0)
+                                    {
+                                        idx = 0;
+                                        foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                                    }
+                                    ToolCall part;
+                                    if (!toolParts.TryGetValue(idx, out part)) { part = new ToolCall(); toolParts[idx] = part; }
+                                    string cid = (string)evt["call_id"] ?? (string)evt["item_id"] ?? (string)evt["id"];
+                                    if (!string.IsNullOrEmpty(cid)) part.Id = cid;
+                                    string inm = (string)evt["name"];
+                                    if (!string.IsNullOrEmpty(inm)) part.Name = inm;
+                                    string args = (string)evt["arguments"] ?? (string)evt["argument"] ?? (string)evt["delta"];
+                                    if (args != null) part.ArgumentsJson = args;
+                                    else if (part.ArgumentsJson == null) part.ArgumentsJson = "";
+                                }
                                 else if (string.Equals(type, "response.output_item.done", StringComparison.OrdinalIgnoreCase))
                                 {
                                     var item = evt["item"] as JObject;
                                     if (item != null && string.Equals((string)item["type"], "function_call", StringComparison.OrdinalIgnoreCase))
                                     {
-                                        int idx = (int?)evt["output_index"] ?? 0;
+                                        int idx = -1;
+                                        try { string ixS = evt["output_index"] != null ? evt["output_index"].ToString() : null; if (!int.TryParse(ixS, out idx)) idx = -1; }
+                                        catch { idx = -1; }
+                                        if (idx < 0)
+                                        {
+                                            idx = 0;
+                                            foreach (int k in toolParts.Keys) if (k > idx) idx = k;
+                                        }
                                         ToolCall part;
                                         if (!toolParts.TryGetValue(idx, out part)) { part = new ToolCall(); toolParts[idx] = part; }
                                         string cid = (string)item["call_id"] ?? (string)item["id"];
@@ -448,7 +509,7 @@ namespace Forge.Providers
                                         if (args != null) part.ArgumentsJson = args;
                                     }
                                 }
-                                else if (string.Equals(type, "response.completed", StringComparison.OrdinalIgnoreCase))
+                                else if (string.Equals(type, "response.completed", StringComparison.OrdinalIgnoreCase) || string.Equals(type, "response.done", StringComparison.OrdinalIgnoreCase))
                                 {
                                     var respObj = evt["response"] as JObject;
                                     if (respObj == null) continue;
@@ -526,8 +587,9 @@ namespace Forge.Providers
                                             }
                                             else if (string.Equals(itype, "function_call", StringComparison.OrdinalIgnoreCase))
                                             {
+                                                int tIdx = (int?)io["output_index"] ?? pos;
                                                 ToolCall part;
-                                                if (!toolParts.TryGetValue(pos, out part)) { part = new ToolCall(); toolParts[pos] = part; }
+                                                if (!toolParts.TryGetValue(tIdx, out part)) { part = new ToolCall(); toolParts[tIdx] = part; }
                                                 string cid = (string)io["call_id"] ?? (string)io["id"];
                                                 if (!string.IsNullOrEmpty(cid)) part.Id = cid;
                                                 string inm = (string)io["name"];
@@ -659,6 +721,14 @@ namespace Forge.Providers
                         }
                 }
                 catch { }
+                string frU = null;
+                try { frU = (string)choice["finish_reason"]; } catch { frU = null; }
+                if (string.Equals(frU, "length", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrWhiteSpace(content) && !string.IsNullOrWhiteSpace(reasoning))
+                        throw new ProviderException("Response truncated at the output-token limit while thinking — partial reasoning discarded. Retry or shorten the conversation.");
+                    throw new ProviderException("Response was truncated at the output-token limit (finish_reason=length).");
+                }
                 if (string.IsNullOrWhiteSpace(content) && chatCalls.Count == 0)
                     throw new ProviderException("Provider returned no content — try again or rephrase. (detail: " + Truncate(text) + ")");
                 long cIn = 0, cOut = 0;

@@ -7,7 +7,7 @@ Thanks for helping make CAD talk. This project is young and moves fast — here'
 One PR = one focused change. A new command is exactly three things:
 
 1. **A spec row** — the intent → action mapping entry.
-2. **A handler class** — one class, one job, no static state.
+2. **A handler class** — one class, one job, no static mutable state.
 3. **A test** — read-only handlers: expected output. Mutating handlers: the independent re-measurement that proves it worked.
 
 ## Non-negotiables

@@ -1,4 +1,4 @@
-<Project Sdk="WixToolset.Sdk/4.0.4">
+<Project Sdk="WixToolset.Sdk/4.0.5">
 
   <!--
     Forge MSI (WiX v4). Product.wxs + the generated FileComponents.wxs (harvested from the
@@ -11,6 +11,14 @@
     <OutputName>Forge-Setup</OutputName>
     <OutputType>Package</OutputType>
     <Platform>x64</Platform>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Product.wxs" />
+    <Compile Include="FileComponents.wxs" Condition="Exists('FileComponents.wxs')" />
+    <Compile Remove="Product.Inventor.wxs" />
+    <Compile Remove="InventorFileComponents.wxs" />
+  </ItemGroup>
 
 </Project>

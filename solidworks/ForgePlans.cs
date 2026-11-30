@@ -26,19 +26,7 @@ namespace Forge.SolidWorks
 
         public static string SafeSid(string sid)
         {
-            try
-            {
-                string s = (sid ?? "").Trim();
-                if (s.Length == 0) return "default";
-                try { s = Path.GetFileName(s); } catch { }
-                foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "default";
-                if (s.Length > 128) s = s.Substring(0, 128);
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "default";
-                return s;
-            }
+            try { return McpBuild.SafeSid(sid); }
             catch { return "default"; }
         }
 
@@ -358,28 +346,51 @@ namespace Forge.SolidWorks
                 {
                     PlanRecord cached = new PlanRecord();
                     cached.Sid = key;
+                    try { cached.Title = ((string)file["title"] ?? "").Trim(); if (cached.Title.Length > 200) cached.Title = cached.Title.Substring(0, 200); } catch { cached.Title = ""; }
                     try { cached.Id = (string)file["id"] ?? ""; } catch { cached.Id = ""; }
-                    try { cached.Title = (string)file["title"] ?? ""; } catch { cached.Title = ""; }
                     try
                     {
                         JArray arr = file["steps"] as JArray;
-                        if (arr != null) foreach (JToken t in arr) { if (cached.Steps.Count < 30) cached.Steps.Add((string)t ?? ""); }
+                        if (arr != null) foreach (JToken t in arr)
+                        {
+                            if (cached.Steps.Count >= 30) break;
+                            try
+                            {
+                                string s = ((string)t ?? "").Trim();
+                                if (s.Length == 0) continue;
+                                if (s.Length > 240) s = s.Substring(0, 240);
+                                cached.Steps.Add(s);
+                            }
+                            catch { }
+                        }
                     }
                     catch { }
                     try
                     {
                         JArray arr = file["risks"] as JArray;
-                        if (arr != null) foreach (JToken t in arr) { if (cached.Risks.Count < 30) cached.Risks.Add((string)t ?? ""); }
+                        if (arr != null) foreach (JToken t in arr)
+                        {
+                            if (cached.Risks.Count >= 30) break;
+                            try
+                            {
+                                string s = ((string)t ?? "").Trim();
+                                if (s.Length == 0) continue;
+                                if (s.Length > 240) s = s.Substring(0, 240);
+                                cached.Risks.Add(s);
+                            }
+                            catch { }
+                        }
                     }
                     catch { }
                     try { cached.Status = (string)file["status"] ?? ""; } catch { cached.Status = ""; }
                      if (cached.Status != "approved" && cached.Status != "rejected" && cached.Status != "revised" && cached.Status != "timeout" && cached.Status != "cancelled") cached.Status = "timeout";
-                    try { cached.Note = (string)file["note"] ?? ""; } catch { cached.Note = ""; }
+                    try { cached.Note = ((string)file["note"] ?? "").Trim(); if (cached.Note.Length > 500) cached.Note = cached.Note.Substring(0, 500); } catch { cached.Note = ""; }
                     cached.Gate = null;
                     lock (Sync)
                     {
                         try { if (!Last.ContainsKey(key)) Last[key] = cached; } catch { }
                     }
+                    try { return Snapshot(cached); } catch { return file; }
                 }
                 catch { }
                 return file;

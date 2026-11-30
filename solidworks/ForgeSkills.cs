@@ -55,20 +55,7 @@ namespace Forge.SolidWorks
 
         public static string SafeSid(string sid)
         {
-            try
-            {
-                string s = (sid ?? "").Trim();
-                if (s.Length == 0) return "default";
-                try { s = Path.GetFileName(s); } catch { }
-                if (string.IsNullOrEmpty(s)) return "default";
-                foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "default";
-                if (s.Length > 128) s = s.Substring(0, 128);
-                s = s.Trim();
-                if (s.Length == 0 || s == "." || s == "..") return "default";
-                return s;
-            }
+            try { return McpBuild.SafeSid(sid); }
             catch { return "default"; }
         }
 
@@ -201,6 +188,7 @@ namespace Forge.SolidWorks
                     return Payload();
                 }
                 Dictionary<string, SkillSnapshot> snapshots = new Dictionary<string, SkillSnapshot>(StringComparer.OrdinalIgnoreCase);
+                string snapshotError = null;
                 try
                 {
                     HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -211,10 +199,10 @@ namespace Forge.SolidWorks
                         string found = FindSkillFile(name);
                         if (found != null)
                         {
-                            string body = null;
-                            bool ok = false;
-                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
-                            snapshots[name] = new SkillSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                            string body;
+                            try { body = File.ReadAllText(found); }
+                            catch (Exception ex) { snapshotError = "Couldn't save skills (" + Bound(ex.Message, 200) + ") — try again."; break; }
+                            snapshots[name] = new SkillSnapshot { Name = name, Path = found, Body = body, Existed = true };
                         }
                         else
                         {
@@ -222,7 +210,12 @@ namespace Forge.SolidWorks
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) { snapshotError = "Couldn't save skills (" + Bound(ex.Message, 200) + ") — try again."; }
+                if (snapshotError != null)
+                {
+                    error = snapshotError;
+                    return Payload();
+                }
                 try
                 {
                     foreach (string d in deletes) DeleteSkillDir(d);

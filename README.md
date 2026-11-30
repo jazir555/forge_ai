@@ -14,7 +14,7 @@
 "fillet all sharp edges 2mm"  → rounds found, applied, counted
 ```
 
-~240+ handlers across parts, assemblies, and drawings: dimensions, materials, colors, mates, patterns, shells, holes, equations, DXF export, health audits, and more.
+~260 static handler classes across parts, assemblies, and drawings: dimensions, materials, colors, mates, patterns, shells, holes, equations, DXF export, health audits, and more.
 
 **If Forge saves you an afternoon, star it — stars are how power users find it.**
 
@@ -50,8 +50,9 @@ Forge is free and open source. The short version: nothing about your models or i
 
 ### What "anonymous" actually means
 
-- **Never collected:** your files, geometry, dimensions, feature tree, file names, paths, part names, screenshots, or BOM.
-- **Never collected:** your name, email, or account.
+- **Never collected (usage analytics):** your files, geometry, dimensions, feature tree, file names, paths, part names, screenshots, or BOM.
+- **Never collected (usage analytics):** your name, email, or account.
+- **Functional hosted intent parsing (not analytics):** sends the current prompt plus coarse assembly context (component names, centroid positions, materials) to `getforge.build` — see `docs/INSTALL.md:408`.
 - **Only when you opt in:** counts, error codes, tool names, part-vs-assembly, durations — and commands with real names masked to `<part>` / `<file>` before they leave your machine.
 - **Install identity is a random GUID**, not your device — it can't be reversed to you.
 - **Values are bucketed** so no single row can be re-identified.
@@ -61,7 +62,7 @@ Verify it yourself: [`solidworks/Telemetry.cs`](solidworks/Telemetry.cs) and [`s
 ## Quickstart
 
 1. **Prereqs:** Windows, SolidWorks 2022+, .NET Framework 4.8, Visual Studio 2022 (or Build Tools).
-2. **Build:** `dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64`
+2. **Build:** `dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64` (non-default SolidWorks path: add `-p:SwInteropRoot="<install>\SOLIDWORKS\api\redist"` — see `docs/INSTALL.md`)
 3. **Install:** register the output DLL with `regasm /codebase` (admin), then enable Forge in SolidWorks → Tools → Add-ins.
 4. **Configure a provider** (or skip — the keyless path needs no configuration): full steps in [docs/INSTALL.md](docs/INSTALL.md).
 

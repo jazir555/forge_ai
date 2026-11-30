@@ -74,6 +74,11 @@ namespace Forge.SolidWorks
             catch { return null; }
         }
 
+        public static void Invalidate()
+        {
+            try { _json = null; } catch { }
+        }
+
         private static void MigratePlaintextApiKey()
         {
             try
@@ -83,7 +88,7 @@ namespace Forge.SolidWorks
                 if (raw == null) return;
                 string plain = null;
                 try { plain = raw.ToString(); } catch { return; }
-                if (string.IsNullOrWhiteSpace(plain)) return;
+                if (string.IsNullOrWhiteSpace(plain)) { try { _json.Remove("apiKey"); } catch { } return; }
                 bool stored = false;
                 try
                 {
@@ -93,12 +98,15 @@ namespace Forge.SolidWorks
                 catch { stored = false; }
                 if (!stored)
                 {
-                    try { Forge.Providers.KeyStore.Save(ForgeCloudSlug, plain); stored = true; }
-                    catch
+                    try { Forge.Providers.KeyStore.Save(ForgeCloudSlug, plain); }
+                    catch { return; }
+                    try
                     {
-                        try { _json.Remove("apiKey"); } catch { }
-                        return;
+                        string check = Forge.Providers.KeyStore.Load(ForgeCloudSlug);
+                        if (!string.Equals(check, plain, StringComparison.Ordinal)) return;
                     }
+                    catch { return; }
+                    stored = true;
                 }
                 try { _json.Remove("apiKey"); } catch { }
                 if (stored)

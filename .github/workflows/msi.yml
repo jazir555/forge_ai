@@ -76,9 +76,14 @@ jobs:
 
       - name: Check SignPath secrets are configured
         run: |
-          if ("${{ secrets.SIGNPATH_API_TOKEN }}" -eq "") {
-            Write-Host "SignPath OSS secrets not configured yet. Add SIGNPATH_API_TOKEN + the"
-            Write-Host "SIGNPATH_ORG_ID / SIGNPATH_PROJECT_SLUG / SIGNPATH_SIGNING_POLICY_SLUG"
+          $missing = @()
+          if ("${{ secrets.SIGNPATH_API_TOKEN }}" -eq "") { $missing += "SIGNPATH_API_TOKEN" }
+          if ("${{ secrets.SIGNPATH_ORGANIZATION_ID }}" -eq "" -and "${{ secrets.SIGNPATH_ORG_ID }}" -eq "") { $missing += "SIGNPATH_ORGANIZATION_ID (or SIGNPATH_ORG_ID)" }
+          if ("${{ secrets.SIGNPATH_PROJECT_SLUG }}" -eq "") { $missing += "SIGNPATH_PROJECT_SLUG" }
+          if ("${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}" -eq "") { $missing += "SIGNPATH_SIGNING_POLICY_SLUG" }
+          if ($missing.Count -gt 0) {
+            Write-Host "SignPath OSS secrets not configured yet. Missing: $($missing -join ', ')"
+            Write-Host "Add the SIGNPATH_ORG_ID / SIGNPATH_PROJECT_SLUG / SIGNPATH_SIGNING_POLICY_SLUG"
             Write-Host "secrets (values from the SignPath OSS dashboard) and paste the generated"
             Write-Host "signing-request step from https://docs.signpath.io/Integrations/GitHub."
             exit 1
@@ -92,6 +97,8 @@ jobs:
           SIGNPATH_ORG_ID: ${{ secrets.SIGNPATH_ORG_ID }}
           SIGNPATH_PROJECT_SLUG: ${{ secrets.SIGNPATH_PROJECT_SLUG }}
           SIGNPATH_SIGNING_POLICY_SLUG: ${{ secrets.SIGNPATH_SIGNING_POLICY_SLUG }}
+          SIGNPATH_ARTIFACT_CONFIGURATION_SLUG: ${{ secrets.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          SIGNPATH_API_URL: ${{ secrets.SIGNPATH_API_URL }}
         run: |
           $msi = Get-ChildItem -LiteralPath dist -Filter *.msi | Sort-Object LastWriteTime -Descending | Select-Object -First 1
           if (-not $msi) { throw 'No MSI artifact to sign.' }

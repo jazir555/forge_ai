@@ -66,6 +66,12 @@ namespace Forge.SolidWorks
         {
             var res = new CaptureViewportResult();
             if (model == null) { res.Error = "Open a part or assembly (.SLDPRT/.SLDASM) to capture a viewport image."; return res; }
+            int docType = -1;
+            try { docType = (int)model.GetType(); } catch (Exception ex) { res.Error = "Couldn't read the active document: " + ex.Message; return res; }
+            if (docType == (int)swDocumentTypes_e.swDocDRAWING) { res.Error = "Capturing the viewport works on a part or assembly — this is a drawing, open the model instead."; return res; }
+            var partDoc = model as PartDoc;
+            var asmDoc = model as AssemblyDoc;
+            if (partDoc == null && asmDoc == null) { res.Error = "Capturing the viewport works on a part or assembly — open one, then resend."; return res; }
 
             string viewName = ParseViewName(intent);
             res.ViewName = viewName;
@@ -113,6 +119,23 @@ namespace Forge.SolidWorks
                 try { File.Delete(outPath); } catch { }
                 res.Error = "Wrote a file but it's not a real bitmap (w=" + w + ", h=" + h + ", " + len + " bytes) — rendering may have failed silently.";
                 await emit("Shutter", null, "fail", "no valid bitmap produced");
+                return res;
+            }
+
+            long need = 54L + (long)w * (long)h * 3L;
+            if (len < need)
+            {
+                try { File.Delete(outPath); } catch { }
+                res.Error = "Wrote a bitmap header claiming " + w + "x" + h + " but the file is truncated (" + len + " bytes, need at least " + need + ") — rendering failed silently.";
+                await emit("Shutter", null, "fail", "truncated bitmap");
+                return res;
+            }
+
+            if (!HasPixelVariance(outPath, w, h))
+            {
+                try { File.Delete(outPath); } catch { }
+                res.Error = "Rendered " + w + "x" + h + " bitmap has no pixel variance (blank render) — SolidWorks didn't draw the model.";
+                await emit("Shutter", null, "fail", "blank bitmap");
                 return res;
             }
 
@@ -185,6 +208,45 @@ namespace Forge.SolidWorks
                     width = header[18] | (header[19] << 8) | (header[20] << 16) | (header[21] << 24);
                     height = Math.Abs(header[22] | (header[23] << 8) | (header[24] << 16) | (header[25] << 24));
                     return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        internal static bool HasPixelVariance(string path, int w, int h)
+        {
+            try
+            {
+                using (var fs = File.OpenRead(path))
+                {
+                    byte[] hdr = new byte[54];
+                    if (fs.Read(hdr, 0, 54) < 54) return false;
+                    int off = hdr[10] | (hdr[11] << 8) | (hdr[12] << 16) | (hdr[13] << 24);
+                    if (off < 54 || w <= 0 || h <= 0) return false;
+                    long stride = ((long)w * 3 + 3) / 4 * 4;
+                    int perRow = (int)Math.Min(stride, 4096);
+                    if (perRow <= 0) return false;
+                    byte[] row = new byte[perRow];
+                    int gmin = 256, gmax = -1;
+                    for (int s = 0; s < 8; s++)
+                    {
+                        long r = (long)h * s / 8;
+                        fs.Seek(off + r * stride, SeekOrigin.Begin);
+                        int got = 0;
+                        while (got < perRow)
+                        {
+                            int k = fs.Read(row, got, perRow - got);
+                            if (k <= 0) break;
+                            got += k;
+                        }
+                        for (int i = 0; i < got; i++)
+                        {
+                            if (row[i] < gmin) gmin = row[i];
+                            if (row[i] > gmax) gmax = row[i];
+                        }
+                        if (gmax > gmin) return true;
+                    }
+                    return gmax > gmin;
                 }
             }
             catch { return false; }

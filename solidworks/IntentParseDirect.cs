@@ -23,14 +23,22 @@ namespace Forge.SolidWorks
         private static string _systemPrompt; // lazy-loaded once
 
         /// <summary>Returns the plan JObject on success, null to fall back to the hosted parser.</summary>
-        public static async Task<JObject> TryParse(string prompt, JObject ctxObj, CancellationToken ct = default(CancellationToken))
+        public static async Task<JObject> TryParse(string prompt, JObject ctxObj, CancellationToken ct = default(CancellationToken), Action<string> wireError = null)
         {
             IProviderClient client;
             string parseModel;
             string system;
             try
             {
-                client = ProviderFactory.Resolve(out parseModel);
+                string slug, baseUrl, key;
+                if (!ProviderFactory.TryGetSnapshot(out slug, out baseUrl, out parseModel, out key)) return null;
+                try { client = ProviderFactory.ResolveFor(slug, baseUrl, parseModel, key); }
+                catch (ProviderException px)
+                {
+                    try { if (wireError != null) wireError(px.Message); } catch { }
+                    GroundTruth.Trace?.Invoke("intent-parse: direct wire path refused (" + px.Message + ")");
+                    return null;
+                }
                 if (client == null) return null;
                 system = LoadSystemPrompt();
                 if (string.IsNullOrEmpty(system)) return null;

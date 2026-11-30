@@ -1,4 +1,5 @@
 using System.IO;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using SolidWorks.Interop.sldworks;
 
@@ -6,8 +7,8 @@ namespace Forge.SolidWorks
 {
     /// <summary>
     /// INDEPENDENT ground truth for capture_viewport (tool 234). Deliberately does NOT trust the handler's own
-    /// FilePath/PngWidth/PngHeight — re-derives the expected output path from the SAME intent text
-    /// (CaptureViewport.ResolveOutputPath, a pure function, not the handler's result object, same shape as
+    /// FilePath/PngWidth/PngHeight — re-derives the expected output path from the SAME intent text via its OWN
+    /// view-name allowlist (never the handler's path helper or result object, same shape as
     /// GroundTruth.SaveDocumentAs), then independently re-reads and re-decodes the file's own BMP header itself
     /// (2026-08-01: switched from PNG/SaveAs to BMP/SaveBMP — see the GOTCHA in CaptureViewport.cs). Read-only.
     /// </summary>
@@ -16,7 +17,7 @@ namespace Forge.SolidWorks
         public static JObject MeasureCaptureViewport(IModelDoc2 model, string intent)
         {
             var mo = new JObject();
-            string expected = CaptureViewport.ResolveOutputPath(intent);
+            string expected = Path.Combine(Path.GetTempPath(), "forge-capture-" + GtCaptureViewName(intent) + ".bmp");
             mo["expectedPath"] = expected;
 
             bool exists = File.Exists(expected);
@@ -44,6 +45,18 @@ namespace Forge.SolidWorks
             mo["width"] = w;
             mo["height"] = h;
             return mo;
+        }
+
+        private static string GtCaptureViewName(string intent)
+        {
+            string c = (intent ?? "").ToLowerInvariant();
+            if (Regex.IsMatch(c, @"\bfront\b")) return "front";
+            if (Regex.IsMatch(c, @"\bback\b|\brear\b")) return "back";
+            if (Regex.IsMatch(c, @"\bleft\b")) return "left";
+            if (Regex.IsMatch(c, @"\bright\b")) return "right";
+            if (Regex.IsMatch(c, @"\btop\b")) return "top";
+            if (Regex.IsMatch(c, @"\bbottom\b")) return "bottom";
+            return "isometric";
         }
     }
 }

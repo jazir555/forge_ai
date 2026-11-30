@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net.Http;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -43,7 +44,7 @@ namespace Forge.SolidWorks
         private const string BaseUrl = "https://www.getforge.build";
 
         // ---- PARSE: raw prompt + live context (+ short per-doc session memory for "do the same"/"the other") -> plan ----
-        public static async Task<IntentPlan> Parse(string prompt, IModelDoc2 model)
+        public static async Task<IntentPlan> Parse(string prompt, IModelDoc2 model, CancellationToken ct = default(CancellationToken))
         {
             var plan = new IntentPlan();
             if (!IntentRate.Allow()) { plan.Error = "Slow down — too many commands in a short time. Try again in a moment."; return plan; }
@@ -52,7 +53,9 @@ namespace Forge.SolidWorks
             var recent = SessionMemory.Recent(docKey);
             if (recent.Count > 0) ctxObj["recentCommands"] = new JArray(recent);   // resolve pronouns/references
             // BYOK first: the user's own configured provider pays for the parse; null -> hosted path.
-            var direct = await IntentParseDirect.TryParse(prompt, ctxObj);
+            string wireError = null;
+            var direct = await IntentParseDirect.TryParse(prompt, ctxObj, ct, e => wireError = e);
+            if (!string.IsNullOrEmpty(wireError)) { plan.Error = wireError; return plan; }
             if (direct != null)
             {
                 ApplyPlan(plan, direct);
@@ -65,18 +68,34 @@ namespace Forge.SolidWorks
             {
                 using (var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/intent"))
                 {
-                    req.Headers.Add("Authorization", "Bearer " + ForgeConfig.ApiKey);
+                    try
+                    {
+                        string key = null;
+                        try { key = ForgeConfig.ApiKey; } catch { key = null; }
+                        if (!string.IsNullOrEmpty(key)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+                    }
+                    catch { }
                     req.Content = new StringContent(body, Encoding.UTF8, "application/json");
                     GroundTruth.Trace?.Invoke("intent-parse: POST /api/intent start");
-                    var resp = await Http.SendAsync(req);
-                    GroundTruth.Trace?.Invoke("intent-parse: POST /api/intent responded " + (int)resp.StatusCode);
-                    string text = await resp.Content.ReadAsStringAsync();
-                    if (!resp.IsSuccessStatusCode) { plan.Error = "Forge couldn't understand that (server " + (int)resp.StatusCode + ")."; return plan; }
-                    var j = JObject.Parse(text);
-                    IntentRate.Note((long?)j["meter"]?["tokens_in"] ?? 0, (long?)j["meter"]?["tokens_out"] ?? 0);
-                    ApplyPlan(plan, j["plan"] as JObject);
+                    using (var resp = await Http.SendAsync(req, ct))
+                    {
+                        GroundTruth.Trace?.Invoke("intent-parse: POST /api/intent responded " + (int)resp.StatusCode);
+                        string text;
+                        using (ct.Register(() => { try { resp.Dispose(); } catch { } }))
+                        {
+                            try { text = await resp.Content.ReadAsStringAsync(); }
+                            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                            catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                            catch (System.IO.IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                        }
+                        if (!resp.IsSuccessStatusCode) { plan.Error = "Forge couldn't understand that (server " + (int)resp.StatusCode + ")."; return plan; }
+                        var j = JObject.Parse(text);
+                        IntentRate.Note((long?)j["meter"]?["tokens_in"] ?? 0, (long?)j["meter"]?["tokens_out"] ?? 0);
+                        ApplyPlan(plan, j["plan"] as JObject);
+                    }
                 }
             }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex) { plan.Error = "Forge needs an internet connection to understand commands — " + ex.Message; }
             if (plan.Operations.Count > 0 && plan.Error == null) SessionMemory.Record(docKey, prompt);
             return plan;

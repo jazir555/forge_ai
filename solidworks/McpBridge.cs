@@ -196,7 +196,13 @@ namespace Forge.SolidWorks
                             string text = null;
                             try { text = new JObject { ["jsonrpc"] = "2.0", ["method"] = "notifications/roots/list_changed" }.ToString(Newtonsoft.Json.Formatting.None); } catch { text = null; }
                             if (string.IsNullOrEmpty(text)) continue;
-                            try { lock (Gate) { if (conn.Stdin != null) conn.Stdin.WriteLine(text); } } catch { }
+                            StreamWriter rootsWriter = null;
+                            object rootsLock = null;
+                            try { lock (Gate) { if (conn.Stdin != null) { rootsWriter = conn.Stdin; rootsLock = conn.WriteLock; } } } catch { rootsWriter = null; }
+                            if (rootsWriter != null)
+                            {
+                                try { lock (rootsLock) { rootsWriter.WriteLine(text); } } catch { }
+                            }
                         }
                     }
                     catch { }
@@ -275,7 +281,13 @@ namespace Forge.SolidWorks
                 }
                 else if (conn != null)
                 {
-                    try { lock (Gate) { if (conn.Stdin != null) conn.Stdin.WriteLine(body); } } catch { }
+                    StreamWriter replyWriter = null;
+                    object replyLock = null;
+                    try { lock (Gate) { if (conn.Stdin != null) { replyWriter = conn.Stdin; replyLock = conn.WriteLock; } } } catch { replyWriter = null; }
+                    if (replyWriter != null)
+                    {
+                        try { lock (replyLock) { replyWriter.WriteLine(body); } } catch { }
+                    }
                 }
                 return true;
             }
@@ -302,9 +314,24 @@ namespace Forge.SolidWorks
                 }
             }
             catch { return; }
+            try { url = ExpandAndCheckUrl(name, url ?? ""); } catch { return; }
             if (http == null || string.IsNullOrWhiteSpace(url) || string.IsNullOrEmpty(body)) return;
             string bearer = null;
             try { bearer = await GetOAuthBearerAsync(name, ct).ConfigureAwait(false); } catch { bearer = null; }
+            Dictionary<string, string> expandedRootsHdrs = null;
+            try
+            {
+                if (hdrs != null)
+                {
+                    expandedRootsHdrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var kv in hdrs)
+                    {
+                        if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                        expandedRootsHdrs[kv.Key] = ExpandAndCheckAuthHeader(kv.Key, kv.Value);
+                    }
+                }
+            }
+            catch { return; }
             try
             {
                 using (var cts = new CancellationTokenSource(15000))
@@ -316,14 +343,14 @@ namespace Forge.SolidWorks
                     req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                     req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
                     bool hasAuth = false;
-                    if (hdrs != null)
+                    if (expandedRootsHdrs != null)
                     {
-                        foreach (KeyValuePair<string, string> kv in hdrs)
+                        foreach (KeyValuePair<string, string> kv in expandedRootsHdrs)
                         {
                             try
                             {
                                 if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
-                                string xv = ExpandHeaderValue(kv.Value);
+                                string xv = kv.Value;
                                 if (!req.Headers.TryAddWithoutValidation(kv.Key, xv)) req.Content.Headers.TryAddWithoutValidation(kv.Key, xv);
                                 if (string.Equals(kv.Key, "Authorization", StringComparison.OrdinalIgnoreCase)) hasAuth = true;
                             }
@@ -374,6 +401,13 @@ namespace Forge.SolidWorks
             public string[] AlwaysAllow = new string[0];
             public string[] DisabledTools = new string[0];
             public McpOAuthConfig OAuth;
+            internal bool EnabledPresent;
+            internal bool TimeoutMsPresent;
+            internal bool TypePresent;
+            internal bool UrlPresent;
+            internal bool HeadersPresent;
+            internal bool EnvPresent;
+            internal bool CwdPresent;
 
             public class McpOAuthConfig
             {
@@ -427,10 +461,12 @@ namespace Forge.SolidWorks
             public JArray Tools = new JArray();
             public string Winner;
             public string Instructions = "";
+            public string Error = "";
         }
 
         private class McpConn
         {
+            public readonly object WriteLock = new object();
             public Process Proc;
             public StreamWriter Stdin;
             public Thread ReaderThread;
@@ -581,6 +617,13 @@ namespace Forge.SolidWorks
             c.Headers = s.Headers != null ? new Dictionary<string, string>(s.Headers, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             c.Env = s.Env != null ? new Dictionary<string, string>(s.Env, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             c.Cwd = s.Cwd;
+            c.EnabledPresent = s.EnabledPresent;
+            c.TimeoutMsPresent = s.TimeoutMsPresent;
+            c.TypePresent = s.TypePresent;
+            c.UrlPresent = s.UrlPresent;
+            c.HeadersPresent = s.HeadersPresent;
+            c.EnvPresent = s.EnvPresent;
+            c.CwdPresent = s.CwdPresent;
             c.WatchPaths = s.WatchPaths != null ? (string[])s.WatchPaths.Clone() : new string[0];
             c.AlwaysAllow = s.AlwaysAllow != null ? (string[])s.AlwaysAllow.Clone() : new string[0];
             c.DisabledTools = s.DisabledTools != null ? (string[])s.DisabledTools.Clone() : new string[0];
@@ -606,21 +649,60 @@ namespace Forge.SolidWorks
             if (!string.IsNullOrWhiteSpace(p.Command) && !string.Equals(p.Command.Trim(), "uvx", StringComparison.OrdinalIgnoreCase)) g.Command = p.Command.Trim();
             if (p.Args != null && p.Args.Length > 0 && !IsDefaultArgs(p.Args)) g.Args = (string[])p.Args.Clone();
             if (p.StartTimeoutMs >= MinConfiguredTimeoutMs) g.StartTimeoutMs = p.StartTimeoutMs;
-            if (!p.Enabled) g.Enabled = false;
-            int projectDefaultTimeout = p.IsRemote ? DefaultHttpTimeoutMs : DefaultStdioTimeoutMs;
-            if (p.TimeoutMs >= MinConfiguredTimeoutMs && p.TimeoutMs != projectDefaultTimeout) g.TimeoutMs = p.TimeoutMs;
-            if (p.IsRemote)
+            if (p.EnabledPresent) g.Enabled = p.Enabled;
+            if (p.TimeoutMsPresent && p.TimeoutMs >= MinConfiguredTimeoutMs) g.TimeoutMs = p.TimeoutMs;
+            if (p.TypePresent)
             {
-                g.Type = p.IsSse ? "sse" : "http";
-                if (!string.IsNullOrWhiteSpace(p.Url)) g.Url = p.Url.Trim();
-                if (p.Headers != null && p.Headers.Count > 0)
-                    g.Headers = new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase);
+                bool wantRemote = p.IsRemote;
+                bool wasRemote = g.IsRemote;
+                if (wantRemote != wasRemote)
+                {
+                    if (wantRemote)
+                    {
+                        g.Type = p.IsSse ? "sse" : "http";
+                        g.Url = (p.Url ?? "").Trim();
+                        g.Headers = p.Headers != null ? new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        g.Env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        g.Cwd = "";
+                    }
+                    else
+                    {
+                        g.Type = "stdio";
+                        g.Url = "";
+                        g.Headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        g.Env = p.Env != null ? new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        g.Cwd = (p.Cwd ?? "").Trim();
+                    }
+                }
+                else if (wantRemote)
+                {
+                    g.Type = p.IsSse ? "sse" : "http";
+                    if (p.UrlPresent) g.Url = (p.Url ?? "").Trim();
+                    else if (!string.IsNullOrWhiteSpace(p.Url)) g.Url = p.Url.Trim();
+                    if (p.HeadersPresent) g.Headers = p.Headers != null ? new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    else if (p.Headers != null && p.Headers.Count > 0) g.Headers = new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    if (p.EnvPresent) g.Env = p.Env != null ? new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    else if (p.Env != null && p.Env.Count > 0) g.Env = new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase);
+                    if (p.CwdPresent) g.Cwd = (p.Cwd ?? "").Trim();
+                    else if (!string.IsNullOrWhiteSpace(p.Cwd)) g.Cwd = p.Cwd.Trim();
+                }
+            }
+            else if (g.IsRemote)
+            {
+                if (p.UrlPresent) g.Url = (p.Url ?? "").Trim();
+                else if (!string.IsNullOrWhiteSpace(p.Url)) g.Url = p.Url.Trim();
+                if (p.HeadersPresent) g.Headers = p.Headers != null ? new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                else if (p.Headers != null && p.Headers.Count > 0) g.Headers = new Dictionary<string, string>(p.Headers, StringComparer.OrdinalIgnoreCase);
             }
             else
             {
-                if (p.Env != null && p.Env.Count > 0)
-                    g.Env = new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase);
-                if (!string.IsNullOrWhiteSpace(p.Cwd)) g.Cwd = p.Cwd.Trim();
+                if (p.EnvPresent) g.Env = p.Env != null ? new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                else if (p.Env != null && p.Env.Count > 0) g.Env = new Dictionary<string, string>(p.Env, StringComparer.OrdinalIgnoreCase);
+                if (p.CwdPresent) g.Cwd = (p.Cwd ?? "").Trim();
+                else if (!string.IsNullOrWhiteSpace(p.Cwd)) g.Cwd = p.Cwd.Trim();
             }
             if (p.WatchPaths != null && p.WatchPaths.Length > 0) g.WatchPaths = (string[])p.WatchPaths.Clone();
             if (p.AlwaysAllow != null && p.AlwaysAllow.Length > 0) g.AlwaysAllow = (string[])p.AlwaysAllow.Clone();
@@ -647,8 +729,7 @@ namespace Forge.SolidWorks
             {
                 if (string.IsNullOrWhiteSpace(projectKey)) return;
                 string p = ProjectConfigPath(projectKey);
-                try { Directory.CreateDirectory(Path.GetDirectoryName(p)); } catch { }
-                File.WriteAllText(p, SerializeServers(servers).ToString(Newtonsoft.Json.Formatting.None));
+                AtomicWriteAllText(p, SerializeServers(servers).ToString(Newtonsoft.Json.Formatting.None));
                 InvalidateEffectiveServersCache();
             }
             catch { }
@@ -684,6 +765,49 @@ namespace Forge.SolidWorks
             }
         }
 
+        private static bool AtomicWriteAllText(string path, string content)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || content == null) return false;
+                try { Directory.CreateDirectory(Path.GetDirectoryName(path)); } catch { }
+                string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, content);
+                    bool replaced = false;
+                    if (File.Exists(path))
+                    {
+                        try { File.Replace(tmp, path, null); replaced = true; }
+                        catch (FileNotFoundException) { replaced = false; }
+                    }
+                    if (!replaced)
+                    {
+                        try { File.Move(tmp, path); }
+                        catch (IOException) { File.Replace(tmp, path, null); }
+                    }
+                }
+                catch
+                {
+                    try { File.Delete(tmp); } catch { }
+                    return false;
+                }
+                try
+                {
+                    string check = File.ReadAllText(path);
+                    if (!string.Equals(check, content, StringComparison.Ordinal))
+                    {
+                        try { File.Delete(path); } catch { }
+                        try { File.Delete(tmp); } catch { }
+                        return false;
+                    }
+                }
+                catch { return false; }
+                return true;
+            }
+            catch { return false; }
+        }
+
         public static McpServerConfig ConfigForServer(string serverName)
         {
             string target = ResolveName(serverName);
@@ -692,6 +816,20 @@ namespace Forge.SolidWorks
                 foreach (var s in list)
                     if (s != null && string.Equals(s.Name, target, StringComparison.OrdinalIgnoreCase)) return s;
             return null;
+        }
+        public static bool IsConfiguredServer(string name)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(name)) return false;
+                string t = name.Trim();
+                var list = LoadEffectiveServers();
+                if (list != null)
+                    foreach (var s in list)
+                        if (s != null && string.Equals(s.Name, t, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            return false;
         }
 
         public static List<McpServerConfig> LoadServers()
@@ -750,21 +888,22 @@ namespace Forge.SolidWorks
                                 }
                             }
                             string type = ((string)o["type"] ?? "").Trim();
+                            s.TypePresent = (o["type"] != null);
                             s.Type = string.Equals(type, "http", StringComparison.OrdinalIgnoreCase) ? "http"
                                 : (string.Equals(type, "sse", StringComparison.OrdinalIgnoreCase) ? "sse" : "stdio");
-                            if (s.IsRemote)
-                            {
-                                string url = ((string)o["url"] ?? "").Trim();
-                                if (url.Length > 0) s.Url = url;
-                                s.Headers = ParseStringMap(o["headers"]);
-                            }
-                            else
-                            {
-                                s.Env = ParseStringMap(o["env"]);
-                                string cwd = ((string)o["cwd"] ?? "").Trim();
-                                if (cwd.Length > 0) s.Cwd = cwd;
-                            }
+                            s.UrlPresent = (o["url"] != null);
+                            s.HeadersPresent = (o["headers"] != null);
+                            s.EnvPresent = (o["env"] != null);
+                            s.CwdPresent = (o["cwd"] != null);
+                            string url = ((string)o["url"] ?? "").Trim();
+                            s.Url = url;
+                            s.Headers = ParseStringMap(o["headers"]);
+                            s.Env = ParseStringMap(o["env"]);
+                            string cwd = ((string)o["cwd"] ?? "").Trim();
+                            s.Cwd = cwd;
+                            s.EnabledPresent = (o["enabled"] != null);
                             if (o["enabled"] != null) { try { s.Enabled = (bool)o["enabled"]; } catch { s.Enabled = true; } }
+                            s.TimeoutMsPresent = (o["timeoutMs"] != null);
                             int? tmo = (int?)o["timeoutMs"];
                             s.TimeoutMs = (tmo.HasValue && tmo.Value >= MinConfiguredTimeoutMs)
                                 ? tmo.Value
@@ -970,8 +1109,7 @@ namespace Forge.SolidWorks
             try
             {
                 string p = ConfigPath();
-                try { Directory.CreateDirectory(Path.GetDirectoryName(p)); } catch { }
-                File.WriteAllText(p, SerializeServers(servers).ToString(Newtonsoft.Json.Formatting.None));
+                AtomicWriteAllText(p, SerializeServers(servers).ToString(Newtonsoft.Json.Formatting.None));
                 InvalidateEffectiveServersCache();
             }
             catch { }
@@ -1094,31 +1232,6 @@ namespace Forge.SolidWorks
             if (best == null) return false;
             string remainder = q.Substring(best.Length + 1);
             if (remainder.Length == 0) return false;
-            JArray cached = null;
-            try
-            {
-                lock (Gate)
-                {
-                    McpConn conn;
-                    if (Conns.TryGetValue(best, out conn) && conn != null && conn.CachedTools != null && conn.CachedTools.Count > 0)
-                        cached = conn.CachedTools;
-                }
-            }
-            catch { }
-            if (cached != null)
-            {
-                bool found = false;
-                foreach (var t in cached)
-                {
-                    try
-                    {
-                        string tn = t is JObject ? (string)((JObject)t)["name"] : (string)t;
-                        if (string.Equals(tn, remainder, StringComparison.OrdinalIgnoreCase)) { found = true; break; }
-                    }
-                    catch { }
-                }
-                if (!found) return false;
-            }
             server = best;
             tool = remainder;
             return true;
@@ -1162,7 +1275,7 @@ namespace Forge.SolidWorks
             var hook = ServerToolsChanged;
             if (hook != null)
             {
-                try { hook(target); } catch { }
+                try { ThreadPool.QueueUserWorkItem(delegate (object st) { try { hook(target); } catch { } }); } catch { }
             }
         }
 
@@ -1175,9 +1288,19 @@ namespace Forge.SolidWorks
                 if (jt != null && jt.Type != JTokenType.Null) return false;
                 string m = (string)o["method"];
                 if (string.IsNullOrEmpty(m)) return false;
+                if (string.Equals(m, "notifications/resources/updated", StringComparison.Ordinal))
+                {
+                    string target = ResolveName(serverName);
+                    try { lock (Gate) { McpConn rc; if (Conns.TryGetValue(target, out rc) && rc != null) rc.CachedResources = null; } } catch { }
+                    var rhook = ServerToolsChanged;
+                    if (rhook != null)
+                    {
+                        try { ThreadPool.QueueUserWorkItem(delegate (object st) { try { rhook(target); } catch { } }); } catch { }
+                    }
+                    return true;
+                }
                 if (string.Equals(m, "notifications/tools/list_changed", StringComparison.Ordinal) ||
                     string.Equals(m, "notifications/resources/list_changed", StringComparison.Ordinal) ||
-                    string.Equals(m, "notifications/resources/updated", StringComparison.Ordinal) ||
                     string.Equals(m, "notifications/prompts/list_changed", StringComparison.Ordinal))
                 {
                     string target = ResolveName(serverName);
@@ -1186,7 +1309,8 @@ namespace Forge.SolidWorks
                     OnToolsListChanged(target, conn);
                     return true;
                 }
-                return true;
+                try { AppendServerLog(ResolveName(serverName), "unknown notification: " + m); } catch { }
+                return false;
             }
             catch { }
             return false;
@@ -1350,6 +1474,8 @@ namespace Forge.SolidWorks
             foreach (var s in servers) if (s != null && s.Enabled) enabled.Add(s);
             if (enabled.Count == 0)
                 throw new McpException("MCP server is disabled — turn it on in Settings → MCP server, then retry.");
+            string firstErr = null;
+            string lastErr = null;
             foreach (var s in enabled)
             {
                 ct.ThrowIfCancellationRequested();
@@ -1359,11 +1485,29 @@ namespace Forge.SolidWorks
                     JArray tools = await ListToolsAsync(s.Name, ct).ConfigureAwait(false);
                     if (tools != null && tools.Count > 0)
                         return new RouteResult { Tools = tools, Winner = s.Name, Instructions = GetInstructions(s.Name) };
+                    string emptyMsg = "MCP server '" + s.Name + "' returned no tools.";
+                    if (firstErr == null) firstErr = emptyMsg;
+                    lastErr = emptyMsg;
                 }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception) { /* next server */ }
+                catch (Exception ex)
+                {
+                    string m = null;
+                    try { m = ex.Message; } catch { m = null; }
+                    if (string.IsNullOrEmpty(m)) m = ex.GetType().Name;
+                    if (firstErr == null) firstErr = m;
+                    lastErr = m;
+                }
             }
-            return new RouteResult { Tools = new JArray(), Winner = null };
+            string agg = null;
+            try
+            {
+                if (!string.IsNullOrEmpty(firstErr) && !string.IsNullOrEmpty(lastErr))
+                    agg = string.Equals(firstErr, lastErr, StringComparison.Ordinal) ? lastErr : "first: " + firstErr + " | last: " + lastErr;
+                else agg = firstErr ?? lastErr ?? "";
+            }
+            catch { agg = ""; }
+            return new RouteResult { Tools = new JArray(), Winner = null, Error = agg ?? "" };
         }
 
         public static async Task<RouteResult> RouteAsync(string qualified, CancellationToken ct = default(CancellationToken))
@@ -1418,7 +1562,6 @@ namespace Forge.SolidWorks
             try
             {
                 int want = timeoutMs > 0 ? timeoutMs : cfg.EffectiveStartTimeoutMs;
-                if (want <= 30000) want = 60000;
                 initTimeout = want;
                 var init = new JObject
                 {
@@ -1442,7 +1585,7 @@ namespace Forge.SolidWorks
                         if (!alreadyReady)
                         {
                             conn.IsHttp = true;
-                            conn.Url = cfg.Url;
+                            conn.Url = ExpandAndCheckUrl(name, cfg.Url ?? "");
                             conn.Headers = cfg.Headers;
                             EnsureHttpClientLocked(conn);
                         }
@@ -1480,7 +1623,7 @@ namespace Forge.SolidWorks
                         {
                             conn.IsHttp = false;
                             conn.IsSse = true;
-                            conn.Url = cfg.Url;
+                            conn.Url = ExpandAndCheckUrl(name, cfg.Url ?? "");
                             conn.Headers = cfg.Headers;
                             EnsureHttpClientLocked(conn);
                         }
@@ -1641,11 +1784,21 @@ namespace Forge.SolidWorks
                 }
             }
             catch { return; }
-            var task = RestartWatchedAsync(name);
+            CancellationToken linkedCt = CancellationToken.None;
+            try
+            {
+                lock (Gate)
+                {
+                    McpConn lc;
+                    if (Conns.TryGetValue(name, out lc) && lc != null && lc.SseCts != null) linkedCt = lc.SseCts.Token;
+                }
+            }
+            catch { linkedCt = CancellationToken.None; }
+            var task = RestartWatchedAsync(name, linkedCt);
             ObserveFault(task);
         }
 
-        private static async Task RestartWatchedAsync(string name)
+        private static async Task RestartWatchedAsync(string name, CancellationToken ct)
         {
             McpConn conn = null;
             try
@@ -1655,7 +1808,7 @@ namespace Forge.SolidWorks
                 if (!wasRunning) return;
                 var cfg = FindServer(name);
                 if (cfg == null || !cfg.Enabled) return;
-                await EnsureStartedAsync(name, 0, CancellationToken.None).ConfigureAwait(false);
+                await EnsureStartedAsync(name, 0, ct).ConfigureAwait(false);
             }
             catch { }
             finally
@@ -1696,10 +1849,16 @@ namespace Forge.SolidWorks
             };
             if (cfg.Env != null)
                 foreach (var kv in cfg.Env)
-                    if (!string.IsNullOrEmpty(kv.Key) && !string.IsNullOrEmpty(kv.Value))
-                        psi.EnvironmentVariables[kv.Key] = kv.Value;
-            if (!string.IsNullOrWhiteSpace(cfg.Cwd) && Directory.Exists(cfg.Cwd))
-                psi.WorkingDirectory = cfg.Cwd;
+                {
+                    if (string.IsNullOrEmpty(kv.Key) || string.IsNullOrEmpty(kv.Value)) continue;
+                    string ev = null;
+                    try { ev = ExpandHeaderValue(kv.Value); } catch { ev = kv.Value; }
+                    if (IsAuthFamilyHeader(kv.Key) && ContainsUnexpandedPlaceholder(ev)) throw new McpException("MCP server env '" + kv.Key + "' contains an unexpanded placeholder — set the referenced environment variable and retry.");
+                    psi.EnvironmentVariables[kv.Key] = ev ?? kv.Value;
+                }
+            string expandedCwd = ExpandAndCheckCwd(name, cfg.Cwd ?? "");
+            if (!string.IsNullOrWhiteSpace(expandedCwd) && Directory.Exists(expandedCwd))
+                psi.WorkingDirectory = expandedCwd;
             try
             {
                 conn.Proc = Process.Start(psi);
@@ -1731,8 +1890,20 @@ namespace Forge.SolidWorks
                 while ((line = reader.ReadLine()) != null)
                 {
                     if (string.IsNullOrWhiteSpace(line)) continue;
-                    // A hostile/garbled server line must never reach the JSON parser unbounded.
-                    if (line.Length > 1000000) continue;
+                    if (line.Length > 1000000)
+                    {
+                        try { AppendServerLog(rs.Name, line); } catch { }
+                        try
+                        {
+                            if (line.IndexOf("\"id\"", StringComparison.Ordinal) >= 0)
+                            {
+                                int bigId;
+                                if (TryExtractId(line, out bigId)) FailPendingFast(conn, bigId, "MCP server '" + rs.Name + "' sent an oversized line (" + line.Length + " chars) — check the server logs and retry.");
+                            }
+                        }
+                        catch { }
+                        continue;
+                    }
                     int id = -1;
                     TaskCompletionSource<string> tcs = null;
                     try
@@ -1741,16 +1912,7 @@ namespace Forge.SolidWorks
                         var jt = msg["id"];
                         if (jt == null || jt.Type == JTokenType.Null)
                         {
-                            try
-                            {
-                                string m = (string)msg["method"];
-                                    if (string.Equals(m, "notifications/tools/list_changed", StringComparison.Ordinal) ||
-                                        string.Equals(m, "notifications/resources/list_changed", StringComparison.Ordinal) ||
-                                        string.Equals(m, "notifications/resources/updated", StringComparison.Ordinal) ||
-                                        string.Equals(m, "notifications/prompts/list_changed", StringComparison.Ordinal))
-                                        OnToolsListChanged(rs.Name, conn);
-                            }
-                            catch { }
+                            try { HandleNotification(rs.Name, msg); } catch { }
                             continue;
                         }
                         try { if (TryReplyRootsRequest(rs.Name, msg)) continue; } catch { }
@@ -1760,7 +1922,20 @@ namespace Forge.SolidWorks
                         else { try { id = Convert.ToInt32(((JValue)jt).Value); } catch { continue; } }
                         conn.Pending.TryRemove(id, out tcs);
                     }
-                    catch { continue; }
+                    catch
+                    {
+                        try { AppendServerLog(rs.Name, line); } catch { }
+                        try
+                        {
+                            if (line != null && line.IndexOf("\"id\"", StringComparison.Ordinal) >= 0)
+                            {
+                                int failId;
+                                if (TryExtractId(line, out failId)) FailPendingFast(conn, failId, "MCP server '" + rs.Name + "' sent unparsable JSON (" + line.Length + " chars) — check the server logs and retry.");
+                            }
+                        }
+                        catch { }
+                        continue;
+                    }
                     if (tcs != null) { try { tcs.TrySetResult(line); } catch { } }
                 }
             }
@@ -1935,12 +2110,17 @@ namespace Forge.SolidWorks
             if (IsSseServer(name)) return SseNotifyAsync(name, method, p);
             var msg = new JObject { ["jsonrpc"] = "2.0", ["method"] = method };
             if (p != null) msg["params"] = p;
+            string text = msg.ToString(Newtonsoft.Json.Formatting.None);
+            StreamWriter writer = null;
+            object writerLock = null;
             lock (Gate)
             {
                 var conn = GetConnLocked(name);
                 if (conn.Stdin == null) throw new McpException("MCP server is not running.");
-                conn.Stdin.WriteLine(msg.ToString(Newtonsoft.Json.Formatting.None));
+                writer = conn.Stdin;
+                writerLock = conn.WriteLock;
             }
+            lock (writerLock) { writer.WriteLine(text); }
             return Task.FromResult(0);
         }
 
@@ -2015,22 +2195,29 @@ namespace Forge.SolidWorks
             int id = Interlocked.Increment(ref NextId);
             var msg = new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
             if (p != null) msg["params"] = p;
+            string payload = msg.ToString(Newtonsoft.Json.Formatting.None);
             var tcs = new TaskCompletionSource<string>();
+            McpConn targetConn = null;
+            StreamWriter targetWriter = null;
+            object targetLock = null;
             lock (Gate)
             {
                 var conn = GetConnLocked(name);
                 if (conn.Stdin == null || (conn.Proc != null && conn.Proc.HasExited))
                     throw new McpException("MCP server '" + name + "' is not running (is SolidWorks still open?) — start it in Settings → MCP servers, then retry.");
                 conn.Pending[id] = tcs;
-                try { conn.Stdin.WriteLine(msg.ToString(Newtonsoft.Json.Formatting.None)); }
-                catch (Exception ex)
-                {
-                    TaskCompletionSource<string> dropped;
-                    conn.Pending.TryRemove(id, out dropped);
-                    try { tcs.TrySetException(new McpException("MCP write failed on server '" + name + "': " + ex.Message)); } catch { }
-                    ObserveFault(tcs.Task);
-                    throw new McpException("MCP write failed on server '" + name + "': " + ex.Message + " — restart the server and retry.");
-                }
+                targetConn = conn;
+                targetWriter = conn.Stdin;
+                targetLock = conn.WriteLock;
+            }
+            try { lock (targetLock) { targetWriter.WriteLine(payload); } }
+            catch (Exception ex)
+            {
+                TaskCompletionSource<string> dropped;
+                try { targetConn.Pending.TryRemove(id, out dropped); } catch { dropped = null; }
+                try { tcs.TrySetException(new McpException("MCP write failed on server '" + name + "': " + ex.Message)); } catch { }
+                ObserveFault(tcs.Task);
+                throw new McpException("MCP write failed on server '" + name + "': " + ex.Message + " — restart the server and retry.");
             }
             // Cancellable delay: a bare Task.Delay(timeoutMs) leaves a Timer queued for the
             // full timeout (300s on tools/call) even when the reply arrives in ms.
@@ -2197,6 +2384,22 @@ namespace Forge.SolidWorks
             try { oauthBearer = await GetOAuthBearerAsync(name, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
             catch { oauthBearer = null; }
+            url = ExpandAndCheckUrl(name, url ?? "");
+            Dictionary<string, string> expandedHdrs = null;
+            try
+            {
+                if (hdrs != null)
+                {
+                    expandedHdrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var kv in hdrs)
+                    {
+                        if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                        expandedHdrs[kv.Key] = ExpandAndCheckAuthHeader(kv.Key, kv.Value);
+                    }
+                }
+            }
+            catch (McpException) { throw; }
+            catch (Exception ex2) { throw new McpException("MCP server '" + name + "' has an invalid header (" + ex2.Message + ") — check Settings → MCP servers and retry."); }
             try
             {
                 if (string.IsNullOrWhiteSpace(url)) throw new McpException("MCP server '" + name + "' has no URL configured — add a URL in Settings → MCP servers, then retry.");
@@ -2214,11 +2417,11 @@ namespace Forge.SolidWorks
                             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                             req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
                             bool hasAuthHeader = false;
-                            if (hdrs != null)
-                                foreach (var kv in hdrs)
+                            if (expandedHdrs != null)
+                                foreach (var kv in expandedHdrs)
                                 {
                                     if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
-                                    string xv = ExpandHeaderValue(kv.Value);
+                                    string xv = kv.Value;
                                     if (!req.Headers.TryAddWithoutValidation(kv.Key, xv))
                                         req.Content.Headers.TryAddWithoutValidation(kv.Key, xv);
                                     if (string.Equals(kv.Key, "Authorization", StringComparison.OrdinalIgnoreCase)) hasAuthHeader = true;
@@ -2236,6 +2439,7 @@ namespace Forge.SolidWorks
                     }
                     catch (Exception ex)
                     {
+                        if (ex is McpException) throw;
                         MarkHttpFailed(conn);
                         throw new McpException("MCP server '" + name + "' unavailable (" + ex.Message + ") — check its URL/command and retry.");
                     }
@@ -2339,8 +2543,7 @@ namespace Forge.SolidWorks
                 catch { got = ""; }
                 if (!string.Equals(got.Trim('"'), id.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))
                 {
-                    lock (Gate) { MarkHttpFailed(GetConnLocked(name)); }
-                    throw new McpException("MCP server '" + name + "' returned a reply for id " + Trunc(got, 40) + " while waiting on " + id + " (concurrent calls on one server) — the connection was reset; retry the call.");
+                    throw new McpException("MCP server '" + name + "' returned a reply for id " + Trunc(got, 40) + " while waiting on " + id + " — retry the call.");
                 }
             }
             return resp["result"] as JObject;
@@ -2453,6 +2656,7 @@ namespace Forge.SolidWorks
                 {
                     string evt = null;
                     var data = new StringBuilder();
+                    bool overflow = false;
                     string line;
                     while ((line = reader.ReadLine()) != null)
                     {
@@ -2466,6 +2670,22 @@ namespace Forge.SolidWorks
                             string ev = evt;
                             evt = null;
                             data.Length = 0;
+                            bool wasOverflow = overflow;
+                            overflow = false;
+                            if (wasOverflow)
+                            {
+                                try { AppendServerLog(name, payload ?? ""); } catch { }
+                                try
+                                {
+                                    if (!string.IsNullOrEmpty(payload) && payload.IndexOf("\"id\"", StringComparison.Ordinal) >= 0)
+                                    {
+                                        int oid;
+                                        if (TryExtractId(payload, out oid)) FailPendingFast(conn, oid, "MCP server '" + name + "' sent an oversized SSE frame (>4MB) — check the server logs and retry.");
+                                    }
+                                }
+                                catch { }
+                                continue;
+                            }
                             if (payload != null) DispatchSseFrame(name, conn, rs, ev, payload);
                             continue;
                         }
@@ -2479,8 +2699,10 @@ namespace Forge.SolidWorks
                         {
                             string d = line.Substring(5);
                             if (d.StartsWith(" ")) d = d.Substring(1);
+                            if (overflow) continue;
+                            if (data.Length + d.Length + 1 >= 4 * 1024 * 1024) { overflow = true; continue; }
                             if (data.Length > 0) data.Append('\n');
-                            if (data.Length < 4 * 1024 * 1024) data.Append(d);
+                            data.Append(d);
                         }
                     }
                 }
@@ -2530,11 +2752,27 @@ namespace Forge.SolidWorks
                 url = conn.Url;
                 hdrs = conn.Headers;
             }
+            url = ExpandAndCheckUrl(name, url ?? "");
             if (string.IsNullOrWhiteSpace(url)) throw new McpException("MCP server '" + name + "' has no URL configured — add an SSE URL in Settings → MCP servers, then retry.");
             string oauthBearer = null;
             try { oauthBearer = await GetOAuthBearerAsync(name, ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
             catch { oauthBearer = null; }
+            Dictionary<string, string> expandedSseHdrs = null;
+            try
+            {
+                if (hdrs != null)
+                {
+                    expandedSseHdrs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var kv in hdrs)
+                    {
+                        if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+                        expandedSseHdrs[kv.Key] = ExpandAndCheckAuthHeader(kv.Key, kv.Value);
+                    }
+                }
+            }
+            catch (McpException) { throw; }
+            catch (Exception exSseHdr) { throw new McpException("MCP server '" + name + "' has an invalid header (" + exSseHdr.Message + ") — check Settings → MCP servers and retry."); }
             if (timeoutMs <= 0) timeoutMs = 60000;
             var client = new HttpClient();
             try { client.Timeout = Timeout.InfiniteTimeSpan; } catch { }
@@ -2546,11 +2784,11 @@ namespace Forge.SolidWorks
                 {
                     req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
                     bool hasAuthHeader = false;
-                    if (hdrs != null)
-                        foreach (var kv in hdrs)
+                    if (expandedSseHdrs != null)
+                        foreach (var kv in expandedSseHdrs)
                         {
                             if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
-                            req.Headers.TryAddWithoutValidation(kv.Key, ExpandHeaderValue(kv.Value));
+                            req.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
                             if (string.Equals(kv.Key, "Authorization", StringComparison.OrdinalIgnoreCase)) hasAuthHeader = true;
                         }
                     if (!hasAuthHeader && !string.IsNullOrEmpty(oauthBearer)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + oauthBearer);
@@ -2646,8 +2884,10 @@ namespace Forge.SolidWorks
         private static async Task<JObject> SseRpcAsync(string name, string method, JObject p, int timeoutMs, CancellationToken ct)
         {
             if (timeoutMs <= 0) timeoutMs = 60000;
-            int start = Environment.TickCount;
-            await SseConnectAsync(name, timeoutMs, ct).ConfigureAwait(false);
+            Stopwatch sw = Stopwatch.StartNew();
+            int remainConnect = timeoutMs - (int)sw.ElapsedMilliseconds;
+            if (remainConnect <= 0) throw new McpException("MCP server '" + name + "' timed out on `" + method + "` after " + (timeoutMs / 1000) + "s — check its SSE URL/logs, then retry.");
+            await SseConnectAsync(name, remainConnect, ct).ConfigureAwait(false);
             int id = Interlocked.Increment(ref NextId);
             var msg = new JObject { ["jsonrpc"] = "2.0", ["id"] = id, ["method"] = method };
             if (p != null) msg["params"] = p;
@@ -2657,7 +2897,16 @@ namespace Forge.SolidWorks
             string body = msg.ToString(Newtonsoft.Json.Formatting.None);
             JObject resp = null;
             bool posted = false;
-            try { resp = await HttpPostAsync(name, method, body, timeoutMs, ct).ConfigureAwait(false); posted = true; }
+            int remainPost = timeoutMs - (int)sw.ElapsedMilliseconds;
+            if (remainPost <= 0)
+            {
+                TaskCompletionSource<string> early;
+                try { conn.Pending.TryRemove(id, out early); } catch { early = null; }
+                try { tcs.TrySetException(new McpException("MCP server '" + name + "' timed out on `" + method + "`.")); } catch { }
+                ObserveFault(tcs.Task);
+                throw new McpException("MCP server '" + name + "' timed out on `" + method + "` after " + (timeoutMs / 1000) + "s — check its SSE URL/logs, then retry.");
+            }
+            try { resp = await HttpPostAsync(name, method, body, remainPost, ct).ConfigureAwait(false); posted = true; }
             catch { posted = false; }
             if (posted && resp != null)
             {
@@ -2682,9 +2931,17 @@ namespace Forge.SolidWorks
                     return resp["result"] as JObject;
                 }
             }
-            int elapsed = unchecked(Environment.TickCount - start);
-            int rest = timeoutMs - elapsed;
-            if (rest < 1000) rest = 1000;
+            int rest = timeoutMs - (int)sw.ElapsedMilliseconds;
+            if (rest <= 0)
+            {
+                TaskCompletionSource<string> expired;
+                McpConn econn;
+                lock (Gate) { econn = GetConnLocked(name); }
+                try { econn.Pending.TryRemove(id, out expired); } catch { expired = null; }
+                try { tcs.TrySetException(new McpException("MCP server '" + name + "' timed out on `" + method + "`.")); } catch { }
+                ObserveFault(tcs.Task);
+                throw new McpException("MCP server '" + name + "' timed out on `" + method + "` after " + (timeoutMs / 1000) + "s — check its SSE URL/logs, then retry.");
+            }
             object winner;
             using (var timeoutCts = new CancellationTokenSource())
             {
@@ -2750,7 +3007,10 @@ namespace Forge.SolidWorks
             await EnsureStartedOnAsync(name, 0, ct).ConfigureAwait(false);
             McpConn conn;
             lock (Gate) { conn = GetConnLocked(name); if (conn.CachedTools != null) return conn.CachedTools; }
-            JObject res = await RpcOnServerAsync(name, "tools/list", new JObject(), 60000, ct).ConfigureAwait(false);
+            int listTmo;
+            try { var lcfg = FindServer(name); listTmo = lcfg != null && lcfg.TimeoutMs >= MinConfiguredTimeoutMs ? lcfg.TimeoutMs : DefaultStdioTimeoutMs; }
+            catch { listTmo = DefaultStdioTimeoutMs; }
+            JObject res = await RpcOnServerAsync(name, "tools/list", new JObject(), listTmo, ct).ConfigureAwait(false);
             // A null/missing result must not NRE here, and an empty list must not be
             // cached: otherwise one malformed reply poisons every later call.
             var tools = res != null ? res["tools"] as JArray : null;
@@ -2861,7 +3121,10 @@ namespace Forge.SolidWorks
             await EnsureStartedOnAsync(name, 0, ct).ConfigureAwait(false);
             McpConn conn;
             lock (Gate) { conn = GetConnLocked(name); if (conn.CachedResources != null) return conn.CachedResources; }
-            JObject res = await RpcOnServerAsync(name, "resources/list", new JObject(), 60000, ct).ConfigureAwait(false);
+            int resTmo;
+            try { var rcfg = FindServer(name); resTmo = rcfg != null && rcfg.TimeoutMs >= MinConfiguredTimeoutMs ? rcfg.TimeoutMs : DefaultStdioTimeoutMs; }
+            catch { resTmo = DefaultStdioTimeoutMs; }
+            JObject res = await RpcOnServerAsync(name, "resources/list", new JObject(), resTmo, ct).ConfigureAwait(false);
             var resources = res != null ? (res["resources"] as JArray ?? res["items"] as JArray) : null;
             if (resources == null || resources.Count == 0) return new JArray();
             lock (Gate) { conn.CachedResources = resources; }
@@ -2883,7 +3146,10 @@ namespace Forge.SolidWorks
             await EnsureStartedOnAsync(name, 0, ct).ConfigureAwait(false);
             McpConn conn;
             lock (Gate) { conn = GetConnLocked(name); if (conn.CachedResourceTemplates != null) return conn.CachedResourceTemplates; }
-            JObject res = await RpcOnServerAsync(name, "resources/templates/list", new JObject(), 60000, ct).ConfigureAwait(false);
+            int tplTmo;
+            try { var tcfg = FindServer(name); tplTmo = tcfg != null && tcfg.TimeoutMs >= MinConfiguredTimeoutMs ? tcfg.TimeoutMs : DefaultStdioTimeoutMs; }
+            catch { tplTmo = DefaultStdioTimeoutMs; }
+            JObject res = await RpcOnServerAsync(name, "resources/templates/list", new JObject(), tplTmo, ct).ConfigureAwait(false);
             var templates = res != null ? (res["resourceTemplates"] as JArray ?? res["templates"] as JArray) : null;
             if (templates == null || templates.Count == 0) return new JArray();
             lock (Gate) { conn.CachedResourceTemplates = templates; }
@@ -2917,12 +3183,41 @@ namespace Forge.SolidWorks
                     try
                     {
                         var o = c as JObject;
-                        if (o == null) continue;
+                        if (o == null)
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append("[non-text content omitted: unknown]");
+                            continue;
+                        }
                         string text = (string)o["text"];
-                        if (string.IsNullOrEmpty(text)) text = (string)o["blob"];
-                        if (string.IsNullOrEmpty(text)) text = (string)o["uri"] ?? o.ToString(Newtonsoft.Json.Formatting.None);
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append(text);
+                            continue;
+                        }
+                        string mime = null;
+                        try { mime = (string)o["mimeType"]; } catch { mime = null; }
+                        string blob = null;
+                        try { blob = (string)o["blob"]; } catch { blob = null; }
+                        if (!string.IsNullOrEmpty(blob))
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append("[non-text content omitted: " + (string.IsNullOrEmpty(mime) ? "blob" : mime) + "]");
+                            continue;
+                        }
+                        string u = null;
+                        try { u = (string)o["uri"]; } catch { u = null; }
+                        if (!string.IsNullOrEmpty(u))
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append(u);
+                            continue;
+                        }
+                        string rtype = null;
+                        try { rtype = (string)o["type"]; } catch { rtype = null; }
                         if (sb.Length > 0) sb.Append('\n');
-                        sb.Append(text);
+                        sb.Append("[non-text content omitted: " + (string.IsNullOrEmpty(rtype) ? (string.IsNullOrEmpty(mime) ? "resource" : mime) : rtype) + "]");
                     }
                     catch { }
                 }
@@ -2945,7 +3240,10 @@ namespace Forge.SolidWorks
             await EnsureStartedOnAsync(name, 0, ct).ConfigureAwait(false);
             McpConn conn;
             lock (Gate) { conn = GetConnLocked(name); if (conn.CachedPrompts != null) return conn.CachedPrompts; }
-            JObject res = await RpcOnServerAsync(name, "prompts/list", new JObject(), 60000, ct).ConfigureAwait(false);
+            int prmTmo;
+            try { var pcfg = FindServer(name); prmTmo = pcfg != null && pcfg.TimeoutMs >= MinConfiguredTimeoutMs ? pcfg.TimeoutMs : DefaultStdioTimeoutMs; }
+            catch { prmTmo = DefaultStdioTimeoutMs; }
+            JObject res = await RpcOnServerAsync(name, "prompts/list", new JObject(), prmTmo, ct).ConfigureAwait(false);
             var prompts = res != null ? res["prompts"] as JArray : null;
             if (prompts == null || prompts.Count == 0) return new JArray();
             var capped = new JArray();
@@ -2999,6 +3297,13 @@ namespace Forge.SolidWorks
                     try { text = (string)o["text"]; } catch { text = null; }
                     if (!string.IsNullOrEmpty(text) && (string.IsNullOrEmpty(type) || string.Equals(type, "text", StringComparison.OrdinalIgnoreCase)))
                     { if (sb.Length > 0) sb.Append('\n'); sb.Append(text); }
+                    else
+                    {
+                        string lbl = string.IsNullOrEmpty(type) ? "unknown" : type;
+                        try { string mm = (string)o["mimeType"]; if (!string.IsNullOrEmpty(mm)) lbl = mm; } catch { }
+                        if (sb.Length > 0) sb.Append('\n');
+                        sb.Append("[non-text content omitted: " + lbl + "]");
+                    }
                 }
             }
             catch { }
@@ -3105,21 +3410,35 @@ namespace Forge.SolidWorks
                     foreach (var c in content)
                     {
                         var t = c as JObject;
-                        if (t == null) continue;
-                        if ((string)t["type"] == "text") sb.Append((string)t["text"]);
+                        if (t == null)
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append("[non-text content omitted: unknown]");
+                            continue;
+                        }
+                        string ctype = null;
+                        try { ctype = (string)t["type"]; } catch { ctype = null; }
+                        if (string.Equals(ctype, "text", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string ctext = null;
+                            try { ctext = (string)t["text"]; } catch { ctext = null; }
+                            if (!string.IsNullOrEmpty(ctext)) sb.Append(ctext);
+                            else
+                            {
+                                if (sb.Length > 0) sb.Append('\n');
+                                sb.Append("[non-text content omitted: text]");
+                            }
+                        }
+                        else
+                        {
+                            if (sb.Length > 0) sb.Append('\n');
+                            sb.Append("[non-text content omitted: " + (string.IsNullOrEmpty(ctype) ? "unknown" : ctype) + "]");
+                        }
                     }
                 out_.Text = sb.ToString();
                 bool isErr = false;
                 try { isErr = res["isError"] != null && res["isError"].Value<bool>(); } catch { }
                 if (isErr) out_.Ok = false;
-                // Whitespace-tolerant {ok:false} detection: servers emit {"ok":false}, { "ok" : false }, etc.
-                try
-                {
-                    string compact = out_.Text.Replace(" ", "").Replace("\t", "").Replace("\r", "").Replace("\n", "");
-                    if (compact.Contains("\"ok\":false")) out_.Ok = false;
-                }
-                catch { }
-                // Bound memory + downstream history: the agent history re-caps at 2000 chars.
                 if (out_.Text != null && out_.Text.Length > 8000) out_.Text = out_.Text.Substring(0, 8000) + "…(truncated)";
             }
             catch { out_.Text = res != null ? Trunc(res.ToString(), 2000) : ""; }
@@ -3128,6 +3447,86 @@ namespace Forge.SolidWorks
 
         private static readonly object OAuthGate = new object();
         private static readonly HashSet<string> OAuthNeedsAuth = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> OAuthRefreshGates = new ConcurrentDictionary<string, SemaphoreSlim>(StringComparer.OrdinalIgnoreCase);
+        private static SemaphoreSlim OAuthRefreshGateFor(string name)
+        {
+            try { return OAuthRefreshGates.GetOrAdd(name ?? "", delegate (string k) { return new SemaphoreSlim(1, 1); }); }
+            catch { return new SemaphoreSlim(1, 1); }
+        }
+        private static bool ContainsUnexpandedPlaceholder(string value)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(value)) return false;
+                if (value.IndexOf("{env:", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                if (value.IndexOf("${", StringComparison.Ordinal) >= 0) return true;
+                try { if (Regex.IsMatch(value, "%[A-Za-z_][A-Za-z0-9_]*%")) return true; } catch { }
+            }
+            catch { }
+            return false;
+        }
+        private static bool IsAuthFamilyHeader(string key)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(key)) return false;
+                string k = key.Trim();
+                if (string.Equals(k, "Authorization", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(k, "Proxy-Authorization", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(k, "x-api-key", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(k, "api-key", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(k, "apikey", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(k, "x-auth-token", StringComparison.OrdinalIgnoreCase)) return true;
+                if (k.EndsWith("-Authorization", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            return false;
+        }
+        private static string ExpandAndCheckAuthHeader(string key, string value)
+        {
+            string expanded = ExpandHeaderValue(value);
+            if (IsAuthFamilyHeader(key) && ContainsUnexpandedPlaceholder(expanded))
+                throw new McpException("MCP server header '" + key + "' contains an unexpanded placeholder — set the referenced environment variable and retry.");
+            return expanded;
+        }
+        private static string ExpandAndCheckUrl(string name, string value)
+        {
+            string expanded = ExpandHeaderValue(value ?? "");
+            if (ContainsUnexpandedPlaceholder(expanded)) throw new McpException("MCP server '" + name + "' URL contains an unexpanded placeholder — set the referenced environment variable and retry.");
+            return expanded;
+        }
+        private static string ExpandAndCheckCwd(string name, string value)
+        {
+            string expanded = ExpandHeaderValue(value ?? "");
+            if (ContainsUnexpandedPlaceholder(expanded)) throw new McpException("MCP server '" + name + "' working directory contains an unexpanded placeholder — set the referenced environment variable and retry.");
+            return expanded;
+        }
+        private static bool TryExtractId(string line, out int id)
+        {
+            id = -1;
+            try
+            {
+                if (string.IsNullOrEmpty(line)) return false;
+                Match m = Regex.Match(line, "\"id\"\\s*:\\s*\"?(-?\\d+)\"?");
+                if (m == null || !m.Success) return false;
+                return int.TryParse(m.Groups[1].Value, out id);
+            }
+            catch { return false; }
+        }
+        private static void FailPendingFast(McpConn conn, int id, string message)
+        {
+            try
+            {
+                if (conn == null) return;
+                TaskCompletionSource<string> tcs;
+                if (conn.Pending.TryRemove(id, out tcs) && tcs != null)
+                {
+                    try { tcs.TrySetException(new McpException(message)); } catch { }
+                    try { ObserveFault(tcs.Task); } catch { }
+                }
+            }
+            catch { }
+        }
         private const int OAuthRedirectPortDefault = 53821;
         private const int OAuthCallbackTimeoutMs = 300000;
         private const int OAuthExpirySkewSeconds = 60;
@@ -3214,6 +3613,38 @@ namespace Forge.SolidWorks
         {
             try
             {
+                string server = (serverName ?? "").Trim().ToLowerInvariant();
+                string project = "";
+                try { project = (ProjectKey ?? "").Trim().Replace('/', '\\').TrimEnd('\\').ToLowerInvariant(); } catch { project = ""; }
+                string clientId = "";
+                string tokenUrl = "";
+                try
+                {
+                    var cfg = FindServer(serverName);
+                    if (cfg != null && cfg.OAuth != null)
+                    {
+                        clientId = (cfg.OAuth.ClientId ?? "").Trim().ToLowerInvariant();
+                        tokenUrl = (cfg.OAuth.TokenUrl ?? "").Trim().ToLowerInvariant();
+                    }
+                }
+                catch { clientId = ""; tokenUrl = ""; }
+                string key = project + "\n" + server + "\n" + tokenUrl + "\n" + clientId;
+                byte[] hash;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    hash = sha.ComputeHash(Encoding.UTF8.GetBytes(key));
+                var sb = new StringBuilder();
+                for (int i = 0; i < 16; i++) sb.Append(hash[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                string dir = OAuthTokenDir();
+                if (string.IsNullOrEmpty(dir)) return "";
+                return Path.Combine(dir, sb.ToString() + ".token.json");
+            }
+            catch { return ""; }
+        }
+
+        private static string OAuthLegacyTokenPath(string serverName)
+        {
+            try
+            {
                 string key = ((serverName ?? "").Trim().ToLowerInvariant());
                 byte[] hash;
                 using (var sha = System.Security.Cryptography.SHA256.Create())
@@ -3223,6 +3654,26 @@ namespace Forge.SolidWorks
                 string dir = OAuthTokenDir();
                 if (string.IsNullOrEmpty(dir)) return "";
                 return Path.Combine(dir, sb.ToString() + ".token.json");
+            }
+            catch { return ""; }
+        }
+
+        private static string OAuthNeedsAuthPath(string serverName)
+        {
+            try
+            {
+                string server = (serverName ?? "").Trim().ToLowerInvariant();
+                string project = "";
+                try { project = (ProjectKey ?? "").Trim().Replace('/', '\\').TrimEnd('\\').ToLowerInvariant(); } catch { project = ""; }
+                string key = project + "\n" + server;
+                byte[] hash;
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                    hash = sha.ComputeHash(Encoding.UTF8.GetBytes(key));
+                var sb = new StringBuilder();
+                for (int i = 0; i < 12; i++) sb.Append(hash[i].ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
+                string dir = OAuthTokenDir();
+                if (string.IsNullOrEmpty(dir)) return "";
+                return Path.Combine(dir, sb.ToString() + ".needs_auth");
             }
             catch { return ""; }
         }
@@ -3244,6 +3695,16 @@ namespace Forge.SolidWorks
                 string n = (name ?? "").Trim();
                 if (n.Length == 0) return;
                 lock (OAuthGate) { OAuthNeedsAuth.Add(n); }
+                try
+                {
+                    string fp = OAuthNeedsAuthPath(n);
+                    if (!string.IsNullOrEmpty(fp))
+                    {
+                        try { Directory.CreateDirectory(Path.GetDirectoryName(fp)); } catch { }
+                        try { File.WriteAllText(fp, "1"); } catch { }
+                    }
+                }
+                catch { }
             }
             catch { }
         }
@@ -3255,6 +3716,15 @@ namespace Forge.SolidWorks
                 string n = (name ?? "").Trim();
                 if (n.Length == 0) return;
                 lock (OAuthGate) { OAuthNeedsAuth.Remove(n); }
+                try
+                {
+                    string fp = OAuthNeedsAuthPath(n);
+                    if (!string.IsNullOrEmpty(fp))
+                    {
+                        try { if (File.Exists(fp)) File.Delete(fp); } catch { }
+                    }
+                }
+                catch { }
             }
             catch { }
         }
@@ -3265,7 +3735,18 @@ namespace Forge.SolidWorks
             {
                 string n = (name ?? "").Trim();
                 if (n.Length == 0) return false;
-                lock (OAuthGate) { return OAuthNeedsAuth.Contains(n); }
+                lock (OAuthGate) { if (OAuthNeedsAuth.Contains(n)) return true; }
+                try
+                {
+                    string fp = OAuthNeedsAuthPath(n);
+                    if (!string.IsNullOrEmpty(fp) && File.Exists(fp))
+                    {
+                        lock (OAuthGate) { OAuthNeedsAuth.Add(n); }
+                        return true;
+                    }
+                }
+                catch { }
+                return false;
             }
             catch { return false; }
         }
@@ -3307,7 +3788,8 @@ namespace Forge.SolidWorks
         {
             try
             {
-                string path = OAuthTokenPath(serverName);
+                string name = ResolveName(serverName);
+                string path = OAuthTokenPath(name);
                 if (string.IsNullOrEmpty(path)) return null;
                 string b64;
                 lock (OAuthGate)
@@ -3315,12 +3797,24 @@ namespace Forge.SolidWorks
                     if (!File.Exists(path)) return null;
                     b64 = File.ReadAllText(path);
                 }
-                if (string.IsNullOrWhiteSpace(b64)) return null;
+                if (string.IsNullOrWhiteSpace(b64))
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
                 byte[] prot = Convert.FromBase64String(b64.Trim());
                 byte[] raw = System.Security.Cryptography.ProtectedData.Unprotect(prot, null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
-                if (raw == null || raw.Length == 0) return null;
+                if (raw == null || raw.Length == 0)
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
                 JObject o = JObject.Parse(Encoding.UTF8.GetString(raw));
-                if (o == null) return null;
+                if (o == null)
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
                 var t = new OAuthToken();
                 t.AccessToken = (string)o["accessToken"] ?? "";
                 t.RefreshToken = (string)o["refreshToken"] ?? "";
@@ -3331,7 +3825,58 @@ namespace Forge.SolidWorks
                 else
                     t.ExpiresAtUtc = DateTime.MinValue;
                 t.Scope = (string)o["scope"] ?? "";
-                if (t.AccessToken.Length == 0) return null;
+                if (t.AccessToken.Length == 0)
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
+                McpServerConfig cfg = null;
+                try { cfg = FindServer(name); } catch { cfg = null; }
+                if (cfg == null || !cfg.HasOAuth)
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
+                string storedClient = ((string)o["clientId"] ?? "").Trim();
+                string storedUrl = ((string)o["tokenUrl"] ?? "").Trim();
+                string curClient = (cfg.OAuth.ClientId ?? "").Trim();
+                string curUrl = (cfg.OAuth.TokenUrl ?? "").Trim();
+                if (storedClient.Length == 0 || storedUrl.Length == 0
+                    || !string.Equals(storedClient, curClient, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(storedUrl, curUrl, StringComparison.OrdinalIgnoreCase))
+                {
+                    try { if (File.Exists(path)) File.Delete(path); } catch { }
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
+                try
+                {
+                    string[] cfgScope = cfg.OAuth.Scope ?? new string[0];
+                    bool needScopeCheck = false;
+                    foreach (var s in cfgScope) { if (!string.IsNullOrWhiteSpace(s)) { needScopeCheck = true; break; } }
+                    if (needScopeCheck)
+                    {
+                        var granted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        string ts = t.Scope ?? "";
+                        foreach (var s in ts.Split(new char[] { ' ', ',', ';', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+                            if (!string.IsNullOrWhiteSpace(s)) granted.Add(s.Trim());
+                        foreach (var s in cfgScope)
+                        {
+                            string c = (s ?? "").Trim();
+                            if (c.Length == 0) continue;
+                            if (!granted.Contains(c))
+                            {
+                                try { MarkOAuthNeedsAuth(name); } catch { }
+                                return null;
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    try { MarkOAuthNeedsAuth(name); } catch { }
+                    return null;
+                }
                 return t;
             }
             catch { return null; }
@@ -3342,27 +3887,48 @@ namespace Forge.SolidWorks
             try
             {
                 if (token == null || string.IsNullOrEmpty(token.AccessToken)) return false;
-                string path = OAuthTokenPath(serverName);
+                string name = ResolveName(serverName);
+                string path = OAuthTokenPath(name);
                 if (string.IsNullOrEmpty(path)) return false;
+                string curClient = "";
+                string curUrl = "";
+                try
+                {
+                    var scfg = FindServer(name);
+                    if (scfg != null && scfg.OAuth != null)
+                    {
+                        curClient = (scfg.OAuth.ClientId ?? "").Trim();
+                        curUrl = (scfg.OAuth.TokenUrl ?? "").Trim();
+                    }
+                }
+                catch { curClient = ""; curUrl = ""; }
                 var o = new JObject
                 {
                     ["accessToken"] = token.AccessToken,
                     ["refreshToken"] = token.RefreshToken ?? "",
                     ["expiresAtUtc"] = token.ExpiresAtUtc.ToUniversalTime().ToString("o"),
-                    ["scope"] = token.Scope ?? ""
+                    ["scope"] = token.Scope ?? "",
+                    ["clientId"] = curClient,
+                    ["tokenUrl"] = curUrl
                 };
                 byte[] prot = System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(o.ToString(Newtonsoft.Json.Formatting.None)), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
                 string b64 = Convert.ToBase64String(prot);
+                bool ok = false;
                 lock (OAuthGate)
                 {
-                    try
-                    {
-                        try { Directory.CreateDirectory(Path.GetDirectoryName(path)); } catch { }
-                        File.WriteAllText(path, b64);
-                    }
-                    catch { return false; }
+                    ok = AtomicWriteAllText(path, b64);
                 }
+                if (!ok) return false;
                 try { RestrictOAuthTokenFile(path); } catch { }
+                try
+                {
+                    string legacy = OAuthLegacyTokenPath(name);
+                    if (!string.IsNullOrEmpty(legacy) && !string.Equals(legacy, path, StringComparison.OrdinalIgnoreCase))
+                    {
+                        try { if (File.Exists(legacy)) File.Delete(legacy); } catch { }
+                    }
+                }
+                catch { }
                 return true;
             }
             catch { return false; }
@@ -3394,11 +3960,13 @@ namespace Forge.SolidWorks
                 string name = ResolveName(serverName);
                 ClearOAuthNeedsAuth(name);
                 string path = OAuthTokenPath(name);
-                if (string.IsNullOrEmpty(path)) return;
+                string legacy = OAuthLegacyTokenPath(name);
                 lock (OAuthGate)
                 {
-                    try { if (File.Exists(path)) File.Delete(path); } catch { }
+                    try { if (!string.IsNullOrEmpty(path) && File.Exists(path)) File.Delete(path); } catch { }
+                    try { if (!string.IsNullOrEmpty(legacy) && !string.Equals(legacy, path, StringComparison.OrdinalIgnoreCase) && File.Exists(legacy)) File.Delete(legacy); } catch { }
                 }
+                try { InvalidateEffectiveServersCache(); } catch { }
             }
             catch { }
         }
@@ -3455,12 +4023,37 @@ namespace Forge.SolidWorks
             try { fresh = (tok.ExpiresAtUtc - DateTime.UtcNow).TotalSeconds > OAuthExpirySkewSeconds; }
             catch { fresh = false; }
             if (fresh) return tok.AccessToken;
-            if (string.IsNullOrEmpty(tok.RefreshToken)) return tok.AccessToken;
-            string renewed = null;
-            try { renewed = await RefreshOAuthTokenAsync(cfg, tok, ct).ConfigureAwait(false); }
-            catch (OperationCanceledException) { throw; }
-            catch { renewed = null; }
-            return !string.IsNullOrEmpty(renewed) ? renewed : tok.AccessToken;
+            if (string.IsNullOrEmpty(tok.RefreshToken)) return null;
+            SemaphoreSlim gate = OAuthRefreshGateFor(name);
+            bool entered = false;
+            try
+            {
+                try
+                {
+                    if (ct.CanBeCanceled) await gate.WaitAsync(ct).ConfigureAwait(false);
+                    else await gate.WaitAsync().ConfigureAwait(false);
+                    entered = true;
+                }
+                catch (OperationCanceledException) { throw; }
+                catch { return null; }
+                OAuthToken latest = null;
+                try { latest = LoadOAuthToken(name); } catch { latest = null; }
+                if (latest != null && !string.IsNullOrEmpty(latest.AccessToken))
+                {
+                    bool latestFresh = false;
+                    try { latestFresh = (latest.ExpiresAtUtc - DateTime.UtcNow).TotalSeconds > OAuthExpirySkewSeconds; } catch { latestFresh = false; }
+                    if (latestFresh) return latest.AccessToken;
+                    if (string.IsNullOrEmpty(latest.RefreshToken)) return null;
+                    tok = latest;
+                }
+                string renewed = null;
+                try { renewed = await RefreshOAuthTokenAsync(cfg, tok, ct).ConfigureAwait(false); }
+                catch (OperationCanceledException) { throw; }
+                catch { renewed = null; }
+                if (string.IsNullOrEmpty(renewed)) return null;
+                return renewed;
+            }
+            finally { if (entered) { try { gate.Release(); } catch { } } }
         }
 
         private static async Task<string> RefreshOAuthTokenAsync(McpServerConfig cfg, OAuthToken current, CancellationToken ct)
@@ -3528,7 +4121,7 @@ namespace Forge.SolidWorks
                         if (e != null) expiresIn = e.Value<int>();
                     }
                     catch { expiresIn = 0; }
-                    if (expiresIn <= 0) expiresIn = 3600;
+                    if (expiresIn <= 0) expiresIn = 300;
                     try { t.ExpiresAtUtc = DateTime.UtcNow.AddSeconds(expiresIn); } catch { t.ExpiresAtUtc = DateTime.UtcNow.AddHours(1); }
                     t.Scope = (string)o["scope"];
                     if (t.Scope == null) t.Scope = "";
@@ -3675,10 +4268,15 @@ namespace Forge.SolidWorks
             {
                 string name = ResolveName(serverName);
                 var cfg = FindServer(name);
-                if (cfg == null || !cfg.HasOAuth) return "none";
+                if (cfg == null || !cfg.HasOAuth)
+                {
+                    try { ClearOAuthNeedsAuth(name); } catch { }
+                    return "none";
+                }
                 if (HasOAuthNeedsAuthFlag(name)) return "needs_auth";
                 OAuthToken tok = null;
                 try { tok = LoadOAuthToken(name); } catch { tok = null; }
+                if (HasOAuthNeedsAuthFlag(name)) return "needs_auth";
                 if (tok == null || string.IsNullOrEmpty(tok.AccessToken)) return "configured";
                 bool live = false;
                 try { live = (tok.ExpiresAtUtc - DateTime.UtcNow).TotalSeconds > OAuthExpirySkewSeconds; } catch { live = false; }
@@ -3693,10 +4291,15 @@ namespace Forge.SolidWorks
             {
                 string name = ResolveName(serverName);
                 var cfg = FindServer(name);
-                if (cfg == null || !cfg.HasOAuth) return false;
+                if (cfg == null || !cfg.HasOAuth)
+                {
+                    try { ClearOAuthNeedsAuth(name); } catch { }
+                    return false;
+                }
                 if (HasOAuthNeedsAuthFlag(name)) return true;
                 OAuthToken tok = null;
                 try { tok = LoadOAuthToken(name); } catch { tok = null; }
+                if (HasOAuthNeedsAuthFlag(name)) return true;
                 if (tok == null || string.IsNullOrEmpty(tok.AccessToken)) return true;
                 try { return (tok.ExpiresAtUtc - DateTime.UtcNow).TotalSeconds <= OAuthExpirySkewSeconds && string.IsNullOrEmpty(tok.RefreshToken); }
                 catch { return true; }

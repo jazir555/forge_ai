@@ -8,7 +8,7 @@ Forge is a SolidWorks add-in (net48 C#, COM interop, WebView2 panel) that takes 
 |---|---|---|
 | `shared/Forge.Cad` | canonical CAD interfaces (`ICadAdapter`, op contracts), host/capability types | SolidWorks- or provider-specific code |
 | `shared/Forge.Providers` | `IProviderClient` adapters, key storage (DPAPI) | knows about SolidWorks |
-| `solidworks/*.cs` (flat) | one class per handler (`IForgeHandler`), `SwAddin`/COM registration, intent pipeline, telemetry, WebView2 panel host | static state, direct `SldWorks` refs in handlers (use the adapter); async-over-sync deadlocks |
+| `solidworks/*.cs` (flat) | one static handler class per capability (exposing `IsIntent`/`Run`, routed via `ForgeCommands` + the `Harness.Dispatch` chain), `SwAddin`/COM registration, intent pipeline, telemetry, WebView2 panel host | static state, direct `SldWorks` refs in handlers (use the adapter); async-over-sync deadlocks |
 | `installer/` | WiX v4 MSI (`Product.wxs`), build/sign scripts | ships binaries (harvest output is gitignored) |
 | `docs/` | this architecture, build/install/gotcha notes | code (no behavior lives here) |
 
@@ -22,7 +22,7 @@ Every user intent flows through one pipeline: **parse** (turn the raw request in
 
 ## Handler catalog
 
-The catalog holds **~260 handlers**, each a single self-contained class implementing `IForgeHandler` — one per atomic CAD capability (fastener mating, explode, isolate, material, resize, simplify, dimension edits, pattern operations, and many more). Adding a capability means adding one handler class, one route-table row, and one test; the rest of the pipeline is untouched.
+The catalog holds **~260 static handler classes**, each a single self-contained class exposing `IsIntent`/`Run` and routed via `ForgeCommands` + the `Harness.Dispatch` chain — one per atomic CAD capability (fastener mating, explode, isolate, material, resize, simplify, dimension edits, pattern operations, and many more). Adding a capability means adding one handler class, one route-table row, and one test; the rest of the pipeline is untouched.
 
 ## GroundTruth doctrine
 
