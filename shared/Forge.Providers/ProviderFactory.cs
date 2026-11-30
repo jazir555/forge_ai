@@ -88,6 +88,15 @@ namespace Forge.Providers
                 case "anthropic":
                     return new AnthropicClient(apiKey, baseUrl, model);
                 default:
+                    try
+                    {
+                        string customKind = CustomKindFor(slug, provider);
+                        if (string.Equals(customKind, "anthropic", StringComparison.OrdinalIgnoreCase))
+                            return new AnthropicClient(apiKey, baseUrl, model);
+                        if (string.Equals(customKind, "openai-compatible", StringComparison.OrdinalIgnoreCase))
+                            return new OpenAiCompatibleClient(apiKey, baseUrl, model);
+                    }
+                    catch { }
                     return null;
             }
         }
@@ -132,6 +141,34 @@ namespace Forge.Providers
             }
             slug = sl; baseUrl = bu; model = m; key = k ?? "";
             return true;
+        }
+
+        private static string CustomKindFor(string slug, string provider)
+        {
+            try
+            {
+                JObject cfg = ReadConfig();
+                var list = cfg != null ? cfg["customProviders"] as JArray : null;
+                if (list == null) return null;
+                string s = (slug ?? "").Trim().ToLowerInvariant();
+                string p = (provider ?? "").Trim().ToLowerInvariant();
+                foreach (var e in list)
+                {
+                    try
+                    {
+                        var o = e as JObject;
+                        if (o == null) continue;
+                        string cs = ((string)o["slug"] ?? "").Trim().ToLowerInvariant();
+                        if (cs.Length == 0) continue;
+                        string ck = ((string)o["kind"] ?? "").Trim().ToLowerInvariant();
+                        if (ck != "openai-compatible" && ck != "anthropic") continue;
+                        if (cs == s || (p.Length > 0 && cs == p)) return ck;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return null;
         }
 
         /// <summary>
@@ -225,6 +262,24 @@ namespace Forge.Providers
             return string.IsNullOrEmpty(sl);
         }
 
+        public static bool SupportsReasoningEffortFor(string slug, string baseUrl, string model)
+        {
+            try
+            {
+                string sl = (slug ?? "").Trim().ToLowerInvariant();
+                if (sl == "deepseek" || sl == "anthropic" || sl == "ollama" || sl == "nvidia" || sl == "opencode" || sl == "opencode-go") return false;
+                if (!string.IsNullOrWhiteSpace(sl))
+                {
+                    string ck = null;
+                    try { ck = CustomKindFor(sl, sl); } catch { ck = null; }
+                    if (string.Equals(ck, "anthropic", StringComparison.OrdinalIgnoreCase)) return false;
+                }
+                try { return AcceptsReasoningEffort(baseUrl, model); } catch { }
+            }
+            catch { }
+            try { return SupportsReasoningEffort(slug); } catch { return false; }
+        }
+
         public static bool IsResponsesModel(string modelId)
         {
             try
@@ -257,7 +312,7 @@ namespace Forge.Providers
                 }
                 if (m.StartsWith("claude-") || m == "claude" || m.StartsWith("claude_")) return true;
                 if (m.StartsWith("gemini-") || m == "gemini" || m.StartsWith("gemini_")) return true;
-                if (m.StartsWith("jev")) return true;
+                if (m == "jev" || m.StartsWith("jev-") || m.StartsWith("jev_") || m.StartsWith("jev/")) return true;
                 return false;
             }
             catch { return false; }

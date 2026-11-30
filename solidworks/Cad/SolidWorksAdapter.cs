@@ -192,21 +192,25 @@ namespace Forge.SolidWorks.Cad
                 // true return is not trusted, the file's real geometry records are counted instead.
                 int errs = 0, warns = 0;
                 bool saved = false;
-                try { saved = doc.Extension.SaveAs(path, 0, 0, null, ref errs, ref warns); }
+                try { saved = doc.Extension.SaveAs(path, 0, (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, ref errs, ref warns); }
                 catch (Exception ex) { return CadResult.Fail<CadExportResult>("STEP export threw (" + ex.GetType().Name + "): " + ex.Message); }
                 if (!saved || !File.Exists(path))
                     return CadResult.Fail<CadExportResult>("STEP export failed" + (errs != 0 ? " — " + ((swFileSaveError_e)errs).ToString() : " — SaveAs returned false") + ".");
 
                 var fi = new FileInfo(path);
                 int points = 0;
+                bool hasSolid = false;
                 try
                 {
-                    string text = File.ReadAllText(path);
-                    int idx = 0;
-                    while ((idx = text.IndexOf("CARTESIAN_POINT", idx, StringComparison.Ordinal)) >= 0) { points++; idx += 15; }
+                    foreach (var line in File.ReadLines(path))
+                    {
+                        int idx = 0;
+                        while ((idx = line.IndexOf("CARTESIAN_POINT", idx, StringComparison.Ordinal)) >= 0) { points++; idx += 15; }
+                        if (!hasSolid && (line.IndexOf("MANIFOLD_SOLID_BREP", StringComparison.Ordinal) >= 0 || line.IndexOf("CLOSED_SHELL", StringComparison.Ordinal) >= 0 || line.IndexOf("ADVANCED_FACE", StringComparison.Ordinal) >= 0)) hasSolid = true;
+                    }
                 }
                 catch (Exception ex) { return CadResult.Fail<CadExportResult>("STEP written but unreadable for verification: " + ex.Message); }
-                if (points < 10)
+                if (points < 3 || (!hasSolid && points < 10))
                     return CadResult.Fail<CadExportResult>("STEP export looks empty — only " + points + " geometry records in " + fi.Length + " bytes.");
 
                 return new CadExportResult

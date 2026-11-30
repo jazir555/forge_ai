@@ -21,6 +21,8 @@ on:
 jobs:
   build-msi:
     runs-on: windows-latest
+    env:
+      WIX_VERSION: 4.0.5
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,14 +46,27 @@ jobs:
       - name: Build add-in (Release x64)
         run: dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="$env:GITHUB_WORKSPACE\lib\sw-interop"
 
+      - name: Install pinned WiX v4.0.5
+        run: |
+          if (Get-Command wix -EA SilentlyContinue) { dotnet tool update --global wix --version $env:WIX_VERSION } else { dotnet tool install --global wix --version $env:WIX_VERSION }
+
       - name: Build MSI
         run: powershell -ExecutionPolicy Bypass -File installer/build-msi.ps1
+
+      - name: Build MSI (Inventor)
+        run: powershell -ExecutionPolicy Bypass -File installer/build-msi.ps1 -Inventor
 
       - name: Upload MSI artifact
         uses: actions/upload-artifact@v4
         with:
           name: forge-msi
-          path: dist/*.msi
+          path: dist/Forge-Setup-*.msi
+
+      - name: Upload Inventor MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-inventor-msi
+          path: dist/Forge-Inventor-Setup-*.msi
 
   # SignPath OSS (https://www.signpath.io/oss) — free, real cert, Smart App Control trusts the result.
   # Setup checklist (Ravi):

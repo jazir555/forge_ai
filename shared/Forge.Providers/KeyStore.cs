@@ -27,6 +27,35 @@ namespace Forge.Providers
             return Path.Combine(Dir, Sanitize(provider) + ".key");
         }
 
+        private static bool _tmpSwept;
+
+        private static void SweepStaleTempFiles()
+        {
+            try
+            {
+                if (_tmpSwept) return;
+                _tmpSwept = true;
+                string dir = Dir;
+                if (!Directory.Exists(dir)) return;
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, "*.tmp"); }
+                catch { return; }
+                if (files == null || files.Length == 0) return;
+                DateTime cutoff = DateTime.UtcNow.AddHours(-24);
+                int examined = 0;
+                for (int i = 0; i < files.Length && examined < 64; i++)
+                {
+                    examined++;
+                    try
+                    {
+                        if (File.GetLastWriteTimeUtc(files[i]) < cutoff) File.Delete(files[i]);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static string Sanitize(string provider)
         {
             if (string.IsNullOrWhiteSpace(provider)) return "default";
@@ -56,26 +85,33 @@ namespace Forge.Providers
                 throw new CryptographicException("Could not lock the key in Windows secure storage — use a local Windows account profile (roaming profiles can block it). (detail: " + (detail ?? "secure-storage error") + ")", ex);
             }
             Directory.CreateDirectory(Dir);
-            // Atomic write (temp + replace): a crash or a concurrent Save/Load can
-            // never leave a half-written .key file behind that Load then misreads.
+            SweepStaleTempFiles();
             string path = PathFor(provider);
             string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(tmp, Convert.ToBase64String(protectedBlob));
-                // Replace-or-move with fallback both ways: the Exists check can race a
-                // concurrent rotation/removal between check and write.
                 bool replaced = false;
-                if (File.Exists(path))
+                try
                 {
-                    try { File.Replace(tmp, path, null); replaced = true; }
-                    catch (FileNotFoundException) { replaced = false; }
+                    if (File.Exists(path)) File.Replace(tmp, path, null);
+                    else File.Move(tmp, path);
+                    replaced = true;
+                }
+                catch
+                {
+                    replaced = false;
                 }
                 if (!replaced)
                 {
-                    try { File.Move(tmp, path); }
-                    catch (IOException) { File.Replace(tmp, path, null); }
+                    try { File.Copy(tmp, path, true); }
+                    catch
+                    {
+                        try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                        throw;
+                    }
                 }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
             catch
             {

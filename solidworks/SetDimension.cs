@@ -89,8 +89,8 @@ namespace Forge.SolidWorks
                 if (isRelative) reqMm = d.CurMm + reqMm;   // delta resolves against this unique target's current value
                 if (reqMm <= 0) return null;
                 if (Math.Abs(d.CurMm - reqMm) <= EpsMm)
-                    return d.Full + " is already " + Trim(d.CurMm) + "mm — nothing to change.";
-                return d.Full + " is " + Trim(d.CurMm) + "mm → set to " + Trim(reqMm) + "mm, proceed?";
+                    return d.Full + " is already " + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm") + " — nothing to change.";
+                return d.Full + " is " + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm") + " → set to " + Trim(reqMm) + (d.IsAngular ? "deg" : "mm") + ", proceed?";
             }
             catch { return null; }
         }
@@ -143,8 +143,9 @@ namespace Forge.SolidWorks
                 res.RequestedValueMm = reqMm;
                 if (reqMm <= 0)
                 {
+                    string uuQ = (unitEcho != null && unitEcho.ToLowerInvariant().Contains("deg")) ? "deg" : "mm";
                     res.NeedsConfirm = true;
-                    res.Question = "A dimension value has to be positive — did you mean a value like 80mm? (I read " + Trim(reqMm) + "mm" + (unitEcho != null ? " from \"" + unitEcho + "\"" : "") + ".)";
+                    res.Question = "A dimension value has to be positive — did you mean a value like 80" + uuQ + "? (I read " + Trim(reqMm) + uuQ + (unitEcho != null ? " from \"" + unitEcho + "\"" : "") + ".)";
                     await emit("Scribe", null, "ask", "non-positive value");
                     return res;
                 }
@@ -155,17 +156,19 @@ namespace Forge.SolidWorks
             res.MatchedDims = hits.Count;
             if (hits.Count == 0)
             {
+                string uu0 = (unitEcho != null && unitEcho.ToLowerInvariant().Contains("deg")) ? "deg" : "mm";
                 res.NeedsConfirm = true;
                 res.Question = "I couldn't tell which dimension you mean. This model has: " + ListDims(dims, 6) + ". Which one should I " +
-                               (isRelative ? "change by " + Trim(deltaMm) + "mm" : "set to " + Trim(reqMm) + "mm") + "?";
+                               (isRelative ? "change by " + Trim(deltaMm) + uu0 : "set to " + Trim(reqMm) + uu0) + "?";
                 await emit("Scribe", null, "ask", "target dimension not found");
                 return res;
             }
             if (hits.Count > 1)
             {
+                string uuH = hits.All(h => h.IsAngular) ? "deg" : ((unitEcho != null && unitEcho.ToLowerInvariant().Contains("deg")) ? "deg" : "mm");
                 res.NeedsConfirm = true;
                 res.Question = "That matches " + hits.Count + " dimensions — which one? " + ListHits(hits, 6) + ". (" +
-                               (isRelative ? "Changing by " + Trim(deltaMm) + "mm." : "Setting to " + Trim(reqMm) + "mm.") + ")";
+                               (isRelative ? "Changing by " + Trim(deltaMm) + uuH + "." : "Setting to " + Trim(reqMm) + uuH + ".") + ")";
                 await emit("Scribe", null, "ask", hits.Count + " candidate dims");
                 return res;
             }
@@ -173,7 +176,7 @@ namespace Forge.SolidWorks
             var dim = hits[0];
             res.TargetDim = dim.Full;
             res.OldValueMm = dim.CurMm;
-            await emit("Scribe", null, "done", "target: " + dim.Full + " = " + Trim(dim.CurMm) + "mm");
+            await emit("Scribe", null, "done", "target: " + dim.Full + " = " + Trim(dim.CurMm) + (dim.IsAngular ? "deg" : "mm"));
 
             // ---- RELATIVE delta resolves against the target's OWN current value, now that it's known. ----
             if (isRelative)
@@ -182,7 +185,7 @@ namespace Forge.SolidWorks
                 if (reqMm <= 0)
                 {
                     res.NeedsConfirm = true;
-                    res.Question = dim.Full + " is " + Trim(dim.CurMm) + "mm — reducing it by " + Trim(-deltaMm) + "mm would go non-positive (" + Trim(reqMm) + "mm). What value did you actually want?";
+                    res.Question = dim.Full + " is " + Trim(dim.CurMm) + (dim.IsAngular ? "deg" : "mm") + " — reducing it by " + Trim(-deltaMm) + (dim.IsAngular ? "deg" : "mm") + " would go non-positive (" + Trim(reqMm) + (dim.IsAngular ? "deg" : "mm") + "). What value did you actually want?";
                     await emit("Scribe", null, "ask", "relative change goes non-positive");
                     return res;
                 }
@@ -195,18 +198,20 @@ namespace Forge.SolidWorks
                 res.AlreadyDone = true;
                 res.Verified = true;
                 res.NewValueMm = dim.CurMm;
-                res.Info = dim.Full + " is already " + Trim(reqMm) + "mm — nothing to change.";
-                await emit("Setter", null, "done", "already at " + Trim(reqMm) + "mm");
+                string u0 = dim.IsAngular ? "deg" : "mm";
+                res.Info = dim.Full + " is already " + Trim(reqMm) + u0 + " — nothing to change.";
+                await emit("Setter", null, "done", "already at " + Trim(reqMm) + u0);
                 return res;
             }
 
+            string uu = dim.IsAngular ? "deg" : "mm";
             // ---- WRITE: set the dimension (metres), then rebuild. Capture the old value for rollback. ----
-            await emit("Setter", "setting " + Short(dim.Full) + " to " + Trim(reqMm) + "mm", "run", null);
-            double oldMeters = reqMm; // placeholder; overwritten below
-            try { oldMeters = dim.Dim.SystemValue; } catch { oldMeters = dim.CurMm / 1000.0; }
+            await emit("Setter", "setting " + Short(dim.Full) + " to " + Trim(reqMm) + uu, "run", null);
+            double oldMeters = reqMm;
+            try { oldMeters = dim.Dim.SystemValue; } catch { oldMeters = dim.IsAngular ? dim.CurMm * Math.PI / 180.0 : dim.CurMm / 1000.0; }
             try
             {
-                dim.Dim.SystemValue = reqMm / 1000.0;   // SystemValue is metres — same field SetSystemValue3(swThisConfiguration) writes
+                dim.Dim.SystemValue = dim.IsAngular ? reqMm * Math.PI / 180.0 : reqMm / 1000.0;
             }
             catch (Exception ex)
             {
@@ -226,8 +231,8 @@ namespace Forge.SolidWorks
                 try { model.ForceRebuild3(false); } catch { }
                 res.RolledBack = true;
                 res.NewValueMm = ReadBackMm(model, dim.Full);
-                res.Error = "Setting " + dim.Full + " to " + Trim(reqMm) + "mm broke the rebuild (" + res.RebuildErrors +
-                            " error(s)) — reverted to " + Trim(res.OldValueMm) + "mm; the part is unchanged.";
+                res.Error = "Setting " + dim.Full + " to " + Trim(reqMm) + uu + " broke the rebuild (" + res.RebuildErrors +
+                            " error(s)) — reverted to " + Trim(res.OldValueMm) + uu + "; the part is unchanged.";
                 await emit("Sentinel", null, "fail", "rebuild broke — reverted");
                 return res;
             }
@@ -243,16 +248,16 @@ namespace Forge.SolidWorks
                 try { model.ForceRebuild3(false); } catch { }
                 res.RolledBack = true;
                 res.NewValueMm = ReadBackMm(model, dim.Full);
-                res.Error = dim.Full + " didn't take the new value (read back " + Trim(res.NewValueMm) + "mm, wanted " +
-                            Trim(reqMm) + "mm — it may be driven by an equation or locked) — reverted; the part is unchanged.";
+                res.Error = dim.Full + " didn't take the new value (read back " + Trim(res.NewValueMm) + uu + ", wanted " +
+                            Trim(reqMm) + uu + " — it may be driven by an equation or locked) — reverted; the part is unchanged.";
                 await emit("Sentinel", null, "fail", "value didn't take — reverted");
                 return res;
             }
 
             res.Verified = true;
-            res.Info = dim.Full + " set " + Trim(res.OldValueMm) + "mm → " + Trim(res.NewValueMm) + "mm, rebuild clean. " +
+            res.Info = dim.Full + " set " + Trim(res.OldValueMm) + uu + " → " + Trim(res.NewValueMm) + uu + ", rebuild clean. " +
                        "One Ctrl+Z restores it; Forge didn't save.";
-            await emit("Sentinel", null, "done", Short(dim.Full) + ": " + Trim(res.OldValueMm) + " → " + Trim(res.NewValueMm) + "mm, clean");
+            await emit("Sentinel", null, "done", Short(dim.Full) + ": " + Trim(res.OldValueMm) + " → " + Trim(res.NewValueMm) + uu + ", clean");
             return res;
         }
 
@@ -302,6 +307,7 @@ namespace Forge.SolidWorks
             public string Short;   // "D1"
             public string Feature; // owning feature name, e.g. "Boss-Extrude1"
             public double CurMm;    // current value (mm)
+            public bool IsAngular;
             public string[] TypeSyn; // synonym words this dim's TYPE answers to
         }
 
@@ -339,7 +345,8 @@ namespace Forge.SolidWorks
                             string full = null; try { full = d.FullName; } catch { }
                             if (!string.IsNullOrEmpty(full) && seen.Add(full))
                             {
-                                double mm = -1; try { mm = d.SystemValue * 1000.0; } catch { }
+                                bool isAng = false; try { isAng = d.GetType() == 3; } catch { }
+                                double mm = -1; try { mm = isAng ? d.SystemValue * 180.0 / Math.PI : d.SystemValue * 1000.0; } catch { }
                                 list.Add(new DimHit
                                 {
                                     Dim = d,
@@ -347,6 +354,7 @@ namespace Forge.SolidWorks
                                     Short = full.Split('@')[0],
                                     Feature = fname ?? "",
                                     CurMm = mm,
+                                    IsAngular = isAng,
                                     TypeSyn = TypeSynonyms(d)
                                 });
                             }
@@ -484,7 +492,7 @@ namespace Forge.SolidWorks
             try
             {
                 var d = model.Parameter(fullName) as Dimension;
-                if (d != null) return d.SystemValue * 1000.0;
+                if (d != null) { int dt = 0; try { dt = d.GetType(); } catch { } return dt == 3 ? d.SystemValue * 180.0 / Math.PI : d.SystemValue * 1000.0; }
             }
             catch { }
             return -1;
@@ -495,7 +503,7 @@ namespace Forge.SolidWorks
 
         private static string ListDims(List<DimHit> dims, int cap)
         {
-            var parts = dims.Take(cap).Select(d => d.Short + " (" + Trim(d.CurMm) + "mm)").ToList();
+            var parts = dims.Take(cap).Select(d => d.Short + " (" + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm") + ")").ToList();
             string s = string.Join(", ", parts);
             if (dims.Count > cap) s += ", …";
             return s;
@@ -503,7 +511,7 @@ namespace Forge.SolidWorks
 
         private static string ListHits(List<DimHit> hits, int cap)
         {
-            var parts = hits.Take(cap).Select(d => d.Full + " = " + Trim(d.CurMm) + "mm").ToList();
+            var parts = hits.Take(cap).Select(d => d.Full + " = " + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm")).ToList();
             return string.Join(" · ", parts);
         }
 
@@ -579,6 +587,7 @@ namespace Forge.SolidWorks
                 case "cm": case "centimeter": case "centimeters": case "centimetre": case "centimetres": return 10.0;
                 case "m": case "meter": case "meters": case "metre": case "metres": return 1000.0;
                 case "in": case "inch": case "inches": case "\"": return 25.4;
+                case "deg": case "degree": case "degrees": return 1.0;
                 case "'": return 304.8;   // feet, for completeness
                 default: return 1.0;      // no/unknown unit → mm (the shop default)
             }

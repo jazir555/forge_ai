@@ -19,7 +19,7 @@ Forge is a .NET Framework 4.8 C# COM add-in hosted inside SolidWorks as a WebVie
 
   ```powershell
   dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:SwInteropRoot="D:\Path\To\SOLIDWORKS\api\redist"
-  dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:SwInteropRoot="..\lib\sw-interop"
+  dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="..\lib\sw-interop"
   ```
 
   (The interop DLLs live under `<install>\SOLIDWORKS\api\redist\` for every supported version. `..\lib\sw-interop` is project-relative and reaches `lib/sw-interop` from the repo root — committed copies produced by `installer/fetch-interop.ps1`.)
@@ -31,9 +31,9 @@ Forge is a .NET Framework 4.8 C# COM add-in hosted inside SolidWorks as a WebVie
 Close SolidWorks before every rebuild. The add-in DLL is locked while SolidWorks is running, and the build fails with MSB3027 (file-in-use) otherwise. SW process gating still applies to all three forms below.
 
 ```powershell
-dotnet build solidworks/Forge.SolidWorks.csproj -c Release
-dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:SwInteropRoot="C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R2026x\SOLIDWORKS\api\redist"
-dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:SwInteropRoot="..\lib\sw-interop"
+dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64
+dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="C:\Program Files\Dassault Systemes\SOLIDWORKS 3DEXPERIENCE R2026x\SOLIDWORKS\api\redist"
+dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64 -p:SwInteropRoot="..\lib\sw-interop"
 ```
 
 The build produces `Forge.SolidWorks.dll` (x64, net48) and copies the WebView2 native loader next to it in the output folder — a net48 COM add-in does not probe the `runtimes\` layout a .NET Core app would, so the loader must sit beside the DLL for the panel to initialise.

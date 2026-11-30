@@ -30,6 +30,7 @@ namespace Forge.SolidWorks
             public int Items;
             public string Info;
             public string Error;
+            public string Code;
             public bool AskedConfirm;    // handler-level ambiguity (e.g. unknown material/target) -> ask, don't execute
             public string Question;
             public JObject Card;         // custom panel card (e.g. "mated"); null => a plain answer card
@@ -2862,7 +2863,7 @@ namespace Forge.SolidWorks
         //      so we route them BEFORE the cloud parse — a cloud misclassification (a wrong-but-valid spec action
         //      slips past the local net) or a network hiccup can no longer break a recorded demo. Returns true iff
         //      handled. Runs AFTER pending-confirm + impact-followup, so those still resolve first. ----
-        private async Task<bool> TryDemoRouteFirst(string intent)
+        private async Task<bool> TryDemoRouteFirst(string intent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             var doc = App?.ActiveDoc as IModelDoc2;
             if (doc == null) return false;
@@ -2892,7 +2893,7 @@ namespace Forge.SolidWorks
             var op = new IntentOperation { Action = action };
             plan.Operations.Add(op);
             try { PanelCapture.Log("parse", new { intent, action, confidence = 1.0, routed = spec.Name, source = "demo-route-first" }); } catch { }
-            await ExecuteSpec(spec, doc, plan, op, intent);
+            await ExecuteSpec(spec, doc, plan, op, intent, ct);
             return true;
         }
 
@@ -2977,7 +2978,7 @@ namespace Forge.SolidWorks
                     var scaleOp = new IntentOperation { Action = "scale_part" };
                     scalePlan.Operations.Add(scaleOp);
                     try { PanelCapture.Log("parse", new { intent, action = "scale_part", confidence = 1.0, routed = scaleSpec.Name, source = "volume-ratio-route-first" }); } catch { }
-                    await ExecuteSpec(scaleSpec, doc, scalePlan, scaleOp, intent);
+                    await ExecuteSpec(scaleSpec, doc, scalePlan, scaleOp, intent, ct);
                     return true;
                 }
             }
@@ -3065,7 +3066,7 @@ namespace Forge.SolidWorks
                 var bcPlan = new IntentPlan { Confidence = 1.0 };
                 var bcOp = new IntentOperation { Action = "measure_bolt_circle" };
                 bcPlan.Operations.Add(bcOp);
-                await ExecuteSpec(bcSpec, doc, bcPlan, bcOp, intent);
+                await ExecuteSpec(bcSpec, doc, bcPlan, bcOp, intent, ct);
                 return true;
             }
 
@@ -3080,7 +3081,7 @@ namespace Forge.SolidWorks
                 var abcPlan = new IntentPlan { Confidence = 1.0 };
                 var abcOp = new IntentOperation { Action = "add_bolt_circle" };
                 abcPlan.Operations.Add(abcOp);
-                await ExecuteSpec(abcSpec, doc, abcPlan, abcOp, intent);
+                await ExecuteSpec(abcSpec, doc, abcPlan, abcOp, intent, ct);
                 return true;
             }
 
@@ -3103,7 +3104,7 @@ namespace Forge.SolidWorks
                 var wtPlan = new IntentPlan { Confidence = 1.0 };
                 var wtOp = new IntentOperation { Action = "wall_thickness" };
                 wtPlan.Operations.Add(wtOp);
-                await ExecuteSpec(wtSpec, doc, wtPlan, wtOp, intent);
+                await ExecuteSpec(wtSpec, doc, wtPlan, wtOp, intent, ct);
                 return true;
             }
 
@@ -3116,7 +3117,7 @@ namespace Forge.SolidWorks
                 var thPlan = new IntentPlan { Confidence = 1.0 };
                 var thOp = new IntentOperation { Action = "count_through_holes" };
                 thPlan.Operations.Add(thOp);
-                await ExecuteSpec(thSpec, doc, thPlan, thOp, intent);
+                await ExecuteSpec(thSpec, doc, thPlan, thOp, intent, ct);
                 return true;
             }
 
@@ -3129,7 +3130,7 @@ namespace Forge.SolidWorks
                 var moPlan = new IntentPlan { Confidence = 1.0 };
                 var moOp = new IntentOperation { Action = "mesh_openings" };
                 moPlan.Operations.Add(moOp);
-                await ExecuteSpec(moSpec, doc, moPlan, moOp, intent);
+                await ExecuteSpec(moSpec, doc, moPlan, moOp, intent, ct);
                 return true;
             }
 
@@ -3143,7 +3144,7 @@ namespace Forge.SolidWorks
                 var hsPlan = new IntentPlan { Confidence = 1.0 };
                 var hsOp = new IntentOperation { Action = "hole_spacing" };
                 hsPlan.Operations.Add(hsOp);
-                await ExecuteSpec(hsSpec, doc, hsPlan, hsOp, intent);
+                await ExecuteSpec(hsSpec, doc, hsPlan, hsOp, intent, ct);
                 return true;
             }
 
@@ -3157,7 +3158,7 @@ namespace Forge.SolidWorks
                 var ahPlan = new IntentPlan { Confidence = 1.0 };
                 var ahOp = new IntentOperation { Action = "arc_height" };
                 ahPlan.Operations.Add(ahOp);
-                await ExecuteSpec(ahSpec, doc, ahPlan, ahOp, intent);
+                await ExecuteSpec(ahSpec, doc, ahPlan, ahOp, intent, ct);
                 return true;
             }
 
@@ -3167,7 +3168,7 @@ namespace Forge.SolidWorks
                 var cnPlan = new IntentPlan { Confidence = 1.0 };
                 var cnOp = new IntentOperation { Action = "count_named_components" };
                 cnPlan.Operations.Add(cnOp);
-                await ExecuteSpec(cnSpec, doc, cnPlan, cnOp, intent);
+                await ExecuteSpec(cnSpec, doc, cnPlan, cnOp, intent, ct);
                 return true;
             }
 
@@ -3177,7 +3178,7 @@ namespace Forge.SolidWorks
                 var gtPlan = new IntentPlan { Confidence = 1.0 };
                 var gtOp = new IntentOperation { Action = "count_gear_teeth" };
                 gtPlan.Operations.Add(gtOp);
-                await ExecuteSpec(gtSpec, doc, gtPlan, gtOp, intent);
+                await ExecuteSpec(gtSpec, doc, gtPlan, gtOp, intent, ct);
                 return true;
             }
 
@@ -3191,7 +3192,7 @@ namespace Forge.SolidWorks
                 var cldPlan = new IntentPlan { Confidence = 1.0 };
                 var cldOp = new IntentOperation { Action = "close_document" };
                 cldPlan.Operations.Add(cldOp);
-                await ExecuteSpec(cldSpec, doc, cldPlan, cldOp, intent);
+                await ExecuteSpec(cldSpec, doc, cldPlan, cldOp, intent, ct);
                 return true;
             }
             // SaveBodiesAsParts (tool 166) requires BOTH a body noun AND a part/file noun together, so it's the
@@ -3204,7 +3205,7 @@ namespace Forge.SolidWorks
                 var sbpPlan = new IntentPlan { Confidence = 1.0 };
                 var sbpOp = new IntentOperation { Action = "save_bodies_as_parts" };
                 sbpPlan.Operations.Add(sbpOp);
-                await ExecuteSpec(sbpSpec, doc, sbpPlan, sbpOp, intent);
+                await ExecuteSpec(sbpSpec, doc, sbpPlan, sbpOp, intent, ct);
                 return true;
             }
             if (SaveDocumentAs.IsIntent(intent))
@@ -3213,7 +3214,7 @@ namespace Forge.SolidWorks
                 var sdaPlan = new IntentPlan { Confidence = 1.0 };
                 var sdaOp = new IntentOperation { Action = "save_document_as" };
                 sdaPlan.Operations.Add(sdaOp);
-                await ExecuteSpec(sdaSpec, doc, sdaPlan, sdaOp, intent);
+                await ExecuteSpec(sdaSpec, doc, sdaPlan, sdaOp, intent, ct);
                 return true;
             }
             if (SaveDocument.IsIntent(intent))
@@ -3222,7 +3223,7 @@ namespace Forge.SolidWorks
                 var sdPlan = new IntentPlan { Confidence = 1.0 };
                 var sdOp = new IntentOperation { Action = "save_document" };
                 sdPlan.Operations.Add(sdOp);
-                await ExecuteSpec(sdSpec, doc, sdPlan, sdOp, intent);
+                await ExecuteSpec(sdSpec, doc, sdPlan, sdOp, intent, ct);
                 return true;
             }
             if (OpenDocument.IsIntent(intent))
@@ -3231,7 +3232,7 @@ namespace Forge.SolidWorks
                 var odPlan = new IntentPlan { Confidence = 1.0 };
                 var odOp = new IntentOperation { Action = "open_document" };
                 odPlan.Operations.Add(odOp);
-                await ExecuteSpec(odSpec, doc, odPlan, odOp, intent);
+                await ExecuteSpec(odSpec, doc, odPlan, odOp, intent, ct);
                 return true;
             }
             if (BatchConvertFiles.IsIntent(intent))
@@ -3240,7 +3241,7 @@ namespace Forge.SolidWorks
                 var bcfPlan = new IntentPlan { Confidence = 1.0 };
                 var bcfOp = new IntentOperation { Action = "batch_convert_files" };
                 bcfPlan.Operations.Add(bcfOp);
-                await ExecuteSpec(bcfSpec, doc, bcfPlan, bcfOp, intent);
+                await ExecuteSpec(bcfSpec, doc, bcfPlan, bcfOp, intent, ct);
                 return true;
             }
             if (ImportFile.IsIntent(intent))
@@ -3249,7 +3250,7 @@ namespace Forge.SolidWorks
                 var ifPlan = new IntentPlan { Confidence = 1.0 };
                 var ifOp = new IntentOperation { Action = "import_file" };
                 ifPlan.Operations.Add(ifOp);
-                await ExecuteSpec(ifSpec, doc, ifPlan, ifOp, intent);
+                await ExecuteSpec(ifSpec, doc, ifPlan, ifOp, intent, ct);
                 return true;
             }
             // BatchExportDrawings BEFORE FlatDxf's own intercept (same ordering reasoning as the offline dispatch
@@ -3261,7 +3262,7 @@ namespace Forge.SolidWorks
                 var bedPlan = new IntentPlan { Confidence = 1.0 };
                 var bedOp = new IntentOperation { Action = "batch_export_drawings" };
                 bedPlan.Operations.Add(bedOp);
-                await ExecuteSpec(bedSpec, doc, bedPlan, bedOp, intent);
+                await ExecuteSpec(bedSpec, doc, bedPlan, bedOp, intent, ct);
                 return true;
             }
 
@@ -3274,7 +3275,7 @@ namespace Forge.SolidWorks
                 var emvPlan = new IntentPlan { Confidence = 1.0 };
                 var emvOp = new IntentOperation { Action = "edit_mate_value" };
                 emvPlan.Operations.Add(emvOp);
-                await ExecuteSpec(emvSpec, doc, emvPlan, emvOp, intent);
+                await ExecuteSpec(emvSpec, doc, emvPlan, emvOp, intent, ct);
                 return true;
             }
             if (DeleteMate.IsIntent(intent))
@@ -3283,7 +3284,7 @@ namespace Forge.SolidWorks
                 var dmPlan = new IntentPlan { Confidence = 1.0 };
                 var dmOp = new IntentOperation { Action = "delete_mate" };
                 dmPlan.Operations.Add(dmOp);
-                await ExecuteSpec(dmSpec, doc, dmPlan, dmOp, intent);
+                await ExecuteSpec(dmSpec, doc, dmPlan, dmOp, intent, ct);
                 return true;
             }
             if (SuppressMate.IsIntent(intent))
@@ -3292,7 +3293,7 @@ namespace Forge.SolidWorks
                 var smPlan = new IntentPlan { Confidence = 1.0 };
                 var smOp = new IntentOperation { Action = "suppress_mate" };
                 smPlan.Operations.Add(smOp);
-                await ExecuteSpec(smSpec, doc, smPlan, smOp, intent);
+                await ExecuteSpec(smSpec, doc, smPlan, smOp, intent, ct);
                 return true;
             }
             if (AddConcentricMate.IsIntent(intent))
@@ -3301,7 +3302,7 @@ namespace Forge.SolidWorks
                 var acmPlan = new IntentPlan { Confidence = 1.0 };
                 var acmOp = new IntentOperation { Action = "add_concentric_mate" };
                 acmPlan.Operations.Add(acmOp);
-                await ExecuteSpec(acmSpec, doc, acmPlan, acmOp, intent);
+                await ExecuteSpec(acmSpec, doc, acmPlan, acmOp, intent, ct);
                 return true;
             }
             if (AddCoincidentMate.IsIntent(intent))
@@ -3310,7 +3311,7 @@ namespace Forge.SolidWorks
                 var acoPlan = new IntentPlan { Confidence = 1.0 };
                 var acoOp = new IntentOperation { Action = "add_coincident_mate" };
                 acoPlan.Operations.Add(acoOp);
-                await ExecuteSpec(acoSpec, doc, acoPlan, acoOp, intent);
+                await ExecuteSpec(acoSpec, doc, acoPlan, acoOp, intent, ct);
                 return true;
             }
             if (AddParallelMate.IsIntent(intent))
@@ -3319,7 +3320,7 @@ namespace Forge.SolidWorks
                 var aplPlan = new IntentPlan { Confidence = 1.0 };
                 var aplOp = new IntentOperation { Action = "add_parallel_mate" };
                 aplPlan.Operations.Add(aplOp);
-                await ExecuteSpec(aplSpec, doc, aplPlan, aplOp, intent);
+                await ExecuteSpec(aplSpec, doc, aplPlan, aplOp, intent, ct);
                 return true;
             }
             if (AddDistanceMate.IsIntent(intent))
@@ -3328,7 +3329,7 @@ namespace Forge.SolidWorks
                 var adsPlan = new IntentPlan { Confidence = 1.0 };
                 var adsOp = new IntentOperation { Action = "add_distance_mate" };
                 adsPlan.Operations.Add(adsOp);
-                await ExecuteSpec(adsSpec, doc, adsPlan, adsOp, intent);
+                await ExecuteSpec(adsSpec, doc, adsPlan, adsOp, intent, ct);
                 return true;
             }
             if (AddAngleMate.IsIntent(intent))
@@ -3337,7 +3338,7 @@ namespace Forge.SolidWorks
                 var aagPlan = new IntentPlan { Confidence = 1.0 };
                 var aagOp = new IntentOperation { Action = "add_angle_mate" };
                 aagPlan.Operations.Add(aagOp);
-                await ExecuteSpec(aagSpec, doc, aagPlan, aagOp, intent);
+                await ExecuteSpec(aagSpec, doc, aagPlan, aagOp, intent, ct);
                 return true;
             }
             if (AddWidthMate.IsIntent(intent))
@@ -3346,7 +3347,7 @@ namespace Forge.SolidWorks
                 var awdPlan = new IntentPlan { Confidence = 1.0 };
                 var awdOp = new IntentOperation { Action = "add_width_mate" };
                 awdPlan.Operations.Add(awdOp);
-                await ExecuteSpec(awdSpec, doc, awdPlan, awdOp, intent);
+                await ExecuteSpec(awdSpec, doc, awdPlan, awdOp, intent, ct);
                 return true;
             }
 
@@ -3360,7 +3361,7 @@ namespace Forge.SolidWorks
                 var psePlan = new IntentPlan { Confidence = 1.0 };
                 var pseOp = new IntentOperation { Action = "pattern_sketch_entities" };
                 psePlan.Operations.Add(pseOp);
-                await ExecuteSpec(pseSpec, doc, psePlan, pseOp, intent);
+                await ExecuteSpec(pseSpec, doc, psePlan, pseOp, intent, ct);
                 return true;
             }
 
@@ -3374,7 +3375,7 @@ namespace Forge.SolidWorks
                 var spiPlan = new IntentPlan { Confidence = 1.0 };
                 var spiOp = new IntentOperation { Action = "skip_pattern_instance" };
                 spiPlan.Operations.Add(spiOp);
-                await ExecuteSpec(spiSpec, doc, spiPlan, spiOp, intent);
+                await ExecuteSpec(spiSpec, doc, spiPlan, spiOp, intent, ct);
                 return true;
             }
             // LinearPatternComponent (tool 41, CREATE) — must be checked BEFORE EditPatternSpacing: that handler's
@@ -3387,7 +3388,7 @@ namespace Forge.SolidWorks
                 var lpcPlan = new IntentPlan { Confidence = 1.0 };
                 var lpcOp = new IntentOperation { Action = "linear_pattern_components" };
                 lpcPlan.Operations.Add(lpcOp);
-                await ExecuteSpec(lpcSpec, doc, lpcPlan, lpcOp, intent);
+                await ExecuteSpec(lpcSpec, doc, lpcPlan, lpcOp, intent, ct);
                 return true;
             }
             // CircularPatternComponent (tool 42, CREATE) — checked here alongside its linear sibling; its
@@ -3399,7 +3400,7 @@ namespace Forge.SolidWorks
                 var cpcPlan = new IntentPlan { Confidence = 1.0 };
                 var cpcOp = new IntentOperation { Action = "circular_pattern_components" };
                 cpcPlan.Operations.Add(cpcOp);
-                await ExecuteSpec(cpcSpec, doc, cpcPlan, cpcOp, intent);
+                await ExecuteSpec(cpcSpec, doc, cpcPlan, cpcOp, intent, ct);
                 return true;
             }
             // PatternDrivenPatternComponent (tool 44, CREATE) — its "existing/feature/hole pattern"+follow/match/
@@ -3411,7 +3412,7 @@ namespace Forge.SolidWorks
                 var pdpPlan = new IntentPlan { Confidence = 1.0 };
                 var pdpOp = new IntentOperation { Action = "pattern_driven_pattern" };
                 pdpPlan.Operations.Add(pdpOp);
-                await ExecuteSpec(pdpSpec, doc, pdpPlan, pdpOp, intent);
+                await ExecuteSpec(pdpSpec, doc, pdpPlan, pdpOp, intent, ct);
                 return true;
             }
             // SketchDrivenPatternComponent (tool 45, CREATE) — its "sketch"+"point(s)"+"component" wording is
@@ -3423,7 +3424,7 @@ namespace Forge.SolidWorks
                 var sdpPlan = new IntentPlan { Confidence = 1.0 };
                 var sdpOp = new IntentOperation { Action = "sketch_driven_pattern" };
                 sdpPlan.Operations.Add(sdpOp);
-                await ExecuteSpec(sdpSpec, doc, sdpPlan, sdpOp, intent);
+                await ExecuteSpec(sdpSpec, doc, sdpPlan, sdpOp, intent, ct);
                 return true;
             }
             if (EditPatternSpacing.IsIntent(intent))
@@ -3432,7 +3433,7 @@ namespace Forge.SolidWorks
                 var epsPlan = new IntentPlan { Confidence = 1.0 };
                 var epsOp = new IntentOperation { Action = "edit_pattern_spacing" };
                 epsPlan.Operations.Add(epsOp);
-                await ExecuteSpec(epsSpec, doc, epsPlan, epsOp, intent);
+                await ExecuteSpec(epsSpec, doc, epsPlan, epsOp, intent, ct);
                 return true;
             }
             if (EditPatternCount.IsIntent(intent))
@@ -3441,7 +3442,7 @@ namespace Forge.SolidWorks
                 var epcPlan = new IntentPlan { Confidence = 1.0 };
                 var epcOp = new IntentOperation { Action = "edit_pattern_count" };
                 epcPlan.Operations.Add(epcOp);
-                await ExecuteSpec(epcSpec, doc, epcPlan, epcOp, intent);
+                await ExecuteSpec(epcSpec, doc, epcPlan, epcOp, intent, ct);
                 return true;
             }
 
@@ -3459,7 +3460,7 @@ namespace Forge.SolidWorks
                 var csdPlan = new IntentPlan { Confidence = 1.0 };
                 var csdOp = new IntentOperation { Action = "set_config_specific_dimension" };
                 csdPlan.Operations.Add(csdOp);
-                await ExecuteSpec(csdSpec, doc, csdPlan, csdOp, intent);
+                await ExecuteSpec(csdSpec, doc, csdPlan, csdOp, intent, ct);
                 return true;
             }
             if (ConfigFeatureSuppression.IsIntent(intent))
@@ -3468,7 +3469,7 @@ namespace Forge.SolidWorks
                 var cfsPlan = new IntentPlan { Confidence = 1.0 };
                 var cfsOp = new IntentOperation { Action = "set_config_feature_suppression" };
                 cfsPlan.Operations.Add(cfsOp);
-                await ExecuteSpec(cfsSpec, doc, cfsPlan, cfsOp, intent);
+                await ExecuteSpec(cfsSpec, doc, cfsPlan, cfsOp, intent, ct);
                 return true;
             }
             if (ChangeComponentConfig.IsIntent(intent))
@@ -3477,7 +3478,7 @@ namespace Forge.SolidWorks
                 var cccPlan = new IntentPlan { Confidence = 1.0 };
                 var cccOp = new IntentOperation { Action = "change_component_config" };
                 cccPlan.Operations.Add(cccOp);
-                await ExecuteSpec(cccSpec, doc, cccPlan, cccOp, intent);
+                await ExecuteSpec(cccSpec, doc, cccPlan, cccOp, intent, ct);
                 return true;
             }
             if (SetActiveConfiguration.IsIntent(intent))
@@ -3486,7 +3487,7 @@ namespace Forge.SolidWorks
                 var sacPlan = new IntentPlan { Confidence = 1.0 };
                 var sacOp = new IntentOperation { Action = "set_active_configuration" };
                 sacPlan.Operations.Add(sacOp);
-                await ExecuteSpec(sacSpec, doc, sacPlan, sacOp, intent);
+                await ExecuteSpec(sacSpec, doc, sacPlan, sacOp, intent, ct);
                 return true;
             }
             if (CreateConfiguration.IsIntent(intent))
@@ -3495,7 +3496,7 @@ namespace Forge.SolidWorks
                 var crcPlan = new IntentPlan { Confidence = 1.0 };
                 var crcOp = new IntentOperation { Action = "create_configuration" };
                 crcPlan.Operations.Add(crcOp);
-                await ExecuteSpec(crcSpec, doc, crcPlan, crcOp, intent);
+                await ExecuteSpec(crcSpec, doc, crcPlan, crcOp, intent, ct);
                 return true;
             }
             if (DeleteConfiguration.IsIntent(intent))
@@ -3504,7 +3505,7 @@ namespace Forge.SolidWorks
                 var dlcPlan = new IntentPlan { Confidence = 1.0 };
                 var dlcOp = new IntentOperation { Action = "delete_configuration" };
                 dlcPlan.Operations.Add(dlcOp);
-                await ExecuteSpec(dlcSpec, doc, dlcPlan, dlcOp, intent);
+                await ExecuteSpec(dlcSpec, doc, dlcPlan, dlcOp, intent, ct);
                 return true;
             }
             if (RenameConfiguration.IsIntent(intent))
@@ -3513,7 +3514,7 @@ namespace Forge.SolidWorks
                 var rncPlan = new IntentPlan { Confidence = 1.0 };
                 var rncOp = new IntentOperation { Action = "rename_configuration" };
                 rncPlan.Operations.Add(rncOp);
-                await ExecuteSpec(rncSpec, doc, rncPlan, rncOp, intent);
+                await ExecuteSpec(rncSpec, doc, rncPlan, rncOp, intent, ct);
                 return true;
             }
             if (CopyConfiguration.IsIntent(intent))
@@ -3522,7 +3523,7 @@ namespace Forge.SolidWorks
                 var cpcPlan = new IntentPlan { Confidence = 1.0 };
                 var cpcOp = new IntentOperation { Action = "copy_configuration" };
                 cpcPlan.Operations.Add(cpcOp);
-                await ExecuteSpec(cpcSpec, doc, cpcPlan, cpcOp, intent);
+                await ExecuteSpec(cpcSpec, doc, cpcPlan, cpcOp, intent, ct);
                 return true;
             }
             // CopyPropertiesBetweenFiles (tool 142) requires "copy" + "propert(y|ies)" + "from" — no other property
@@ -3533,7 +3534,7 @@ namespace Forge.SolidWorks
                 var cpbPlan = new IntentPlan { Confidence = 1.0 };
                 var cpbOp = new IntentOperation { Action = "copy_properties_between_files" };
                 cpbPlan.Operations.Add(cpbOp);
-                await ExecuteSpec(cpbSpec, doc, cpbPlan, cpbOp, intent);
+                await ExecuteSpec(cpbSpec, doc, cpbPlan, cpbOp, intent, ct);
                 return true;
             }
             // CopySketchToPart (tool 152) requires "copy" + "sketch" + "from" and excludes the property noun, so
@@ -3544,7 +3545,7 @@ namespace Forge.SolidWorks
                 var cstPlan = new IntentPlan { Confidence = 1.0 };
                 var cstOp = new IntentOperation { Action = "copy_sketch_to_part" };
                 cstPlan.Operations.Add(cstOp);
-                await ExecuteSpec(cstSpec, doc, cstPlan, cstOp, intent);
+                await ExecuteSpec(cstSpec, doc, cstPlan, cstOp, intent, ct);
                 return true;
             }
             // InsertLibraryFeature (tool 218) requires the explicit "library feature" phrase — disjoint from
@@ -3555,7 +3556,7 @@ namespace Forge.SolidWorks
                 var ilfPlan = new IntentPlan { Confidence = 1.0 };
                 var ilfOp = new IntentOperation { Action = "insert_library_feature" };
                 ilfPlan.Operations.Add(ilfOp);
-                await ExecuteSpec(ilfSpec, doc, ilfPlan, ilfOp, intent);
+                await ExecuteSpec(ilfSpec, doc, ilfPlan, ilfOp, intent, ct);
                 return true;
             }
             if (SetCustomProperty.IsIntent(intent))
@@ -3564,7 +3565,7 @@ namespace Forge.SolidWorks
                 var scpPlan = new IntentPlan { Confidence = 1.0 };
                 var scpOp = new IntentOperation { Action = "set_custom_property" };
                 scpPlan.Operations.Add(scpOp);
-                await ExecuteSpec(scpSpec, doc, scpPlan, scpOp, intent);
+                await ExecuteSpec(scpSpec, doc, scpPlan, scpOp, intent, ct);
                 return true;
             }
             if (DeleteCustomProperty.IsIntent(intent))
@@ -3573,7 +3574,7 @@ namespace Forge.SolidWorks
                 var dcpPlan = new IntentPlan { Confidence = 1.0 };
                 var dcpOp = new IntentOperation { Action = "delete_custom_property" };
                 dcpPlan.Operations.Add(dcpOp);
-                await ExecuteSpec(dcpSpec, doc, dcpPlan, dcpOp, intent);
+                await ExecuteSpec(dcpSpec, doc, dcpPlan, dcpOp, intent, ct);
                 return true;
             }
             if (GetCustomProperty.IsIntent(intent))
@@ -3582,7 +3583,7 @@ namespace Forge.SolidWorks
                 var gcpPlan = new IntentPlan { Confidence = 1.0 };
                 var gcpOp = new IntentOperation { Action = "get_custom_property" };
                 gcpPlan.Operations.Add(gcpOp);
-                await ExecuteSpec(gcpSpec, doc, gcpPlan, gcpOp, intent);
+                await ExecuteSpec(gcpSpec, doc, gcpPlan, gcpOp, intent, ct);
                 return true;
             }
             if (GetComponentConfig.IsIntent(intent))
@@ -3591,7 +3592,7 @@ namespace Forge.SolidWorks
                 var gccPlan = new IntentPlan { Confidence = 1.0 };
                 var gccOp = new IntentOperation { Action = "get_component_config" };
                 gccPlan.Operations.Add(gccOp);
-                await ExecuteSpec(gccSpec, doc, gccPlan, gccOp, intent);
+                await ExecuteSpec(gccSpec, doc, gccPlan, gccOp, intent, ct);
                 return true;
             }
 
@@ -3604,7 +3605,7 @@ namespace Forge.SolidWorks
                 var rndPlan = new IntentPlan { Confidence = 1.0 };
                 var rndOp = new IntentOperation { Action = "rename_dimension" };
                 rndPlan.Operations.Add(rndOp);
-                await ExecuteSpec(rndSpec, doc, rndPlan, rndOp, intent);
+                await ExecuteSpec(rndSpec, doc, rndPlan, rndOp, intent, ct);
                 return true;
             }
             if (NormalizeUnits.IsIntent(intent))
@@ -3613,7 +3614,7 @@ namespace Forge.SolidWorks
                 var nuPlan = new IntentPlan { Confidence = 1.0 };
                 var nuOp = new IntentOperation { Action = "normalize_units" };
                 nuPlan.Operations.Add(nuOp);
-                await ExecuteSpec(nuSpec, doc, nuPlan, nuOp, intent);
+                await ExecuteSpec(nuSpec, doc, nuPlan, nuOp, intent, ct);
                 return true;
             }
             if (SetAngularUnits.IsIntent(intent))
@@ -3622,7 +3623,7 @@ namespace Forge.SolidWorks
                 var sauPlan = new IntentPlan { Confidence = 1.0 };
                 var sauOp = new IntentOperation { Action = "set_angular_units" };
                 sauPlan.Operations.Add(sauOp);
-                await ExecuteSpec(sauSpec, doc, sauPlan, sauOp, intent);
+                await ExecuteSpec(sauSpec, doc, sauPlan, sauOp, intent, ct);
                 return true;
             }
             if (SetDecimalPlaces.IsIntent(intent))
@@ -3631,7 +3632,7 @@ namespace Forge.SolidWorks
                 var sdpPlan = new IntentPlan { Confidence = 1.0 };
                 var sdpOp = new IntentOperation { Action = "set_decimal_places" };
                 sdpPlan.Operations.Add(sdpOp);
-                await ExecuteSpec(sdpSpec, doc, sdpPlan, sdpOp, intent);
+                await ExecuteSpec(sdpSpec, doc, sdpPlan, sdpOp, intent, ct);
                 return true;
             }
             if (SetDraftingStandard.IsIntent(intent))
@@ -3640,7 +3641,7 @@ namespace Forge.SolidWorks
                 var sdsPlan = new IntentPlan { Confidence = 1.0 };
                 var sdsOp = new IntentOperation { Action = "set_document_properties" };
                 sdsPlan.Operations.Add(sdsOp);
-                await ExecuteSpec(sdsSpec, doc, sdsPlan, sdsOp, intent);
+                await ExecuteSpec(sdsSpec, doc, sdsPlan, sdsOp, intent, ct);
                 return true;
             }
             if (SetDocumentUnits.IsIntent(intent))
@@ -3649,7 +3650,7 @@ namespace Forge.SolidWorks
                 var sduPlan = new IntentPlan { Confidence = 1.0 };
                 var sduOp = new IntentOperation { Action = "set_document_units" };
                 sduPlan.Operations.Add(sduOp);
-                await ExecuteSpec(sduSpec, doc, sduPlan, sduOp, intent);
+                await ExecuteSpec(sduSpec, doc, sduPlan, sduOp, intent, ct);
                 return true;
             }
             if (GetDocumentUnits.IsIntent(intent))
@@ -3658,7 +3659,7 @@ namespace Forge.SolidWorks
                 var gduPlan = new IntentPlan { Confidence = 1.0 };
                 var gduOp = new IntentOperation { Action = "get_document_units" };
                 gduPlan.Operations.Add(gduOp);
-                await ExecuteSpec(gduSpec, doc, gduPlan, gduOp, intent);
+                await ExecuteSpec(gduSpec, doc, gduPlan, gduOp, intent, ct);
                 return true;
             }
 
@@ -3670,7 +3671,7 @@ namespace Forge.SolidWorks
                 var gdPlan = new IntentPlan { Confidence = 1.0 };
                 var gdOp = new IntentOperation { Action = "list_dimensions" };
                 gdPlan.Operations.Add(gdOp);
-                await ExecuteSpec(gdSpec, doc, gdPlan, gdOp, intent);
+                await ExecuteSpec(gdSpec, doc, gdPlan, gdOp, intent, ct);
                 return true;
             }
             if (ListComponents.IsIntent(intent))
@@ -3679,7 +3680,7 @@ namespace Forge.SolidWorks
                 var lcPlan = new IntentPlan { Confidence = 1.0 };
                 var lcOp = new IntentOperation { Action = "list_components" };
                 lcPlan.Operations.Add(lcOp);
-                await ExecuteSpec(lcSpec, doc, lcPlan, lcOp, intent);
+                await ExecuteSpec(lcSpec, doc, lcPlan, lcOp, intent, ct);
                 return true;
             }
             if (ListFeatureDependencies.IsIntent(intent))
@@ -3688,7 +3689,7 @@ namespace Forge.SolidWorks
                 var lfdPlan = new IntentPlan { Confidence = 1.0 };
                 var lfdOp = new IntentOperation { Action = "list_feature_dependencies" };
                 lfdPlan.Operations.Add(lfdOp);
-                await ExecuteSpec(lfdSpec, doc, lfdPlan, lfdOp, intent);
+                await ExecuteSpec(lfdSpec, doc, lfdPlan, lfdOp, intent, ct);
                 return true;
             }
             if (ListSubassemblies.IsIntent(intent))
@@ -3697,7 +3698,7 @@ namespace Forge.SolidWorks
                 var lsPlan = new IntentPlan { Confidence = 1.0 };
                 var lsOp = new IntentOperation { Action = "list_subassemblies" };
                 lsPlan.Operations.Add(lsOp);
-                await ExecuteSpec(lsSpec, doc, lsPlan, lsOp, intent);
+                await ExecuteSpec(lsSpec, doc, lsPlan, lsOp, intent, ct);
                 return true;
             }
             if (GetRefGeometry.IsIntent(intent))
@@ -3706,7 +3707,7 @@ namespace Forge.SolidWorks
                 var rgPlan = new IntentPlan { Confidence = 1.0 };
                 var rgOp = new IntentOperation { Action = "list_reference_geometry" };
                 rgPlan.Operations.Add(rgOp);
-                await ExecuteSpec(rgSpec, doc, rgPlan, rgOp, intent);
+                await ExecuteSpec(rgSpec, doc, rgPlan, rgOp, intent, ct);
                 return true;
             }
 
@@ -3719,7 +3720,7 @@ namespace Forge.SolidWorks
                 var icPlan = new IntentPlan { Confidence = 1.0 };
                 var icOp = new IntentOperation { Action = "insert_component" };
                 icPlan.Operations.Add(icOp);
-                await ExecuteSpec(icSpec, doc, icPlan, icOp, intent);
+                await ExecuteSpec(icSpec, doc, icPlan, icOp, intent, ct);
                 return true;
             }
             // BatchReplaceComponents (tool 164) BEFORE ReplaceComponent — same shadowing lesson as Harness.cs:
@@ -3731,7 +3732,7 @@ namespace Forge.SolidWorks
                 var brcPlan = new IntentPlan { Confidence = 1.0 };
                 var brcOp = new IntentOperation { Action = "batch_replace_components" };
                 brcPlan.Operations.Add(brcOp);
-                await ExecuteSpec(brcSpec, doc, brcPlan, brcOp, intent);
+                await ExecuteSpec(brcSpec, doc, brcPlan, brcOp, intent, ct);
                 return true;
             }
             if (ReplaceComponent.IsIntent(intent))
@@ -3740,7 +3741,7 @@ namespace Forge.SolidWorks
                 var rcPlan = new IntentPlan { Confidence = 1.0 };
                 var rcOp = new IntentOperation { Action = "replace_component" };
                 rcPlan.Operations.Add(rcOp);
-                await ExecuteSpec(rcSpec, doc, rcPlan, rcOp, intent);
+                await ExecuteSpec(rcSpec, doc, rcPlan, rcOp, intent, ct);
                 return true;
             }
             if (SplitBody.IsIntent(intent))
@@ -3749,7 +3750,7 @@ namespace Forge.SolidWorks
                 var sbPlan = new IntentPlan { Confidence = 1.0 };
                 var sbOp = new IntentOperation { Action = "split_body" };
                 sbPlan.Operations.Add(sbOp);
-                await ExecuteSpec(sbSpec, doc, sbPlan, sbOp, intent);
+                await ExecuteSpec(sbSpec, doc, sbPlan, sbOp, intent, ct);
                 return true;
             }
             if (RunDfmChecks.IsIntent(intent))
@@ -3758,7 +3759,7 @@ namespace Forge.SolidWorks
                 var dfmPlan = new IntentPlan { Confidence = 1.0 };
                 var dfmOp = new IntentOperation { Action = "run_dfm_checks" };
                 dfmPlan.Operations.Add(dfmOp);
-                await ExecuteSpec(dfmSpec, doc, dfmPlan, dfmOp, intent);
+                await ExecuteSpec(dfmSpec, doc, dfmPlan, dfmOp, intent, ct);
                 return true;
             }
             if (ExportBom.IsIntent(intent))
@@ -3767,7 +3768,7 @@ namespace Forge.SolidWorks
                 var ebPlan = new IntentPlan { Confidence = 1.0 };
                 var ebOp = new IntentOperation { Action = "export_bom" };
                 ebPlan.Operations.Add(ebOp);
-                await ExecuteSpec(ebSpec, doc, ebPlan, ebOp, intent);
+                await ExecuteSpec(ebSpec, doc, ebPlan, ebOp, intent, ct);
                 return true;
             }
             if (DeleteReplaceFace.IsIntent(intent))
@@ -3776,7 +3777,7 @@ namespace Forge.SolidWorks
                 var drfPlan = new IntentPlan { Confidence = 1.0 };
                 var drfOp = new IntentOperation { Action = "delete_replace_face" };
                 drfPlan.Operations.Add(drfOp);
-                await ExecuteSpec(drfSpec, doc, drfPlan, drfOp, intent);
+                await ExecuteSpec(drfSpec, doc, drfPlan, drfOp, intent, ct);
                 return true;
             }
             if (RunImportDiagnostics.IsIntent(intent))
@@ -3785,7 +3786,7 @@ namespace Forge.SolidWorks
                 var ridPlan = new IntentPlan { Confidence = 1.0 };
                 var ridOp = new IntentOperation { Action = "run_import_diagnostics" };
                 ridPlan.Operations.Add(ridOp);
-                await ExecuteSpec(ridSpec, doc, ridPlan, ridOp, intent);
+                await ExecuteSpec(ridSpec, doc, ridPlan, ridOp, intent, ct);
                 return true;
             }
             if (CheckGeometryErrors.IsIntent(intent))
@@ -3794,7 +3795,7 @@ namespace Forge.SolidWorks
                 var cgePlan = new IntentPlan { Confidence = 1.0 };
                 var cgeOp = new IntentOperation { Action = "check_geometry_errors" };
                 cgePlan.Operations.Add(cgeOp);
-                await ExecuteSpec(cgeSpec, doc, cgePlan, cgeOp, intent);
+                await ExecuteSpec(cgeSpec, doc, cgePlan, cgeOp, intent, ct);
                 return true;
             }
             if (AddCenterMarks.IsIntent(intent))
@@ -3803,7 +3804,7 @@ namespace Forge.SolidWorks
                 var acmPlan = new IntentPlan { Confidence = 1.0 };
                 var acmOp = new IntentOperation { Action = "add_center_marks" };
                 acmPlan.Operations.Add(acmOp);
-                await ExecuteSpec(acmSpec, doc, acmPlan, acmOp, intent);
+                await ExecuteSpec(acmSpec, doc, acmPlan, acmOp, intent, ct);
                 return true;
             }
             if (ReplaceSheetFormat.IsIntent(intent))
@@ -3812,7 +3813,7 @@ namespace Forge.SolidWorks
                 var rsfPlan = new IntentPlan { Confidence = 1.0 };
                 var rsfOp = new IntentOperation { Action = "replace_sheet_format" };
                 rsfPlan.Operations.Add(rsfOp);
-                await ExecuteSpec(rsfSpec, doc, rsfPlan, rsfOp, intent);
+                await ExecuteSpec(rsfSpec, doc, rsfPlan, rsfOp, intent, ct);
                 return true;
             }
             if (UpdateRevisionTable.IsIntent(intent))
@@ -3821,7 +3822,7 @@ namespace Forge.SolidWorks
                 var urtPlan = new IntentPlan { Confidence = 1.0 };
                 var urtOp = new IntentOperation { Action = "update_revision_table" };
                 urtPlan.Operations.Add(urtOp);
-                await ExecuteSpec(urtSpec, doc, urtPlan, urtOp, intent);
+                await ExecuteSpec(urtSpec, doc, urtPlan, urtOp, intent, ct);
                 return true;
             }
             if (CheckDraftingStandards.IsIntent(intent))
@@ -3830,7 +3831,7 @@ namespace Forge.SolidWorks
                 var cdsPlan = new IntentPlan { Confidence = 1.0 };
                 var cdsOp = new IntentOperation { Action = "check_drafting_standards" };
                 cdsPlan.Operations.Add(cdsOp);
-                await ExecuteSpec(cdsSpec, doc, cdsPlan, cdsOp, intent);
+                await ExecuteSpec(cdsSpec, doc, cdsPlan, cdsOp, intent, ct);
                 return true;
             }
             if (CombineBodies.IsIntent(intent))
@@ -3839,7 +3840,7 @@ namespace Forge.SolidWorks
                 var cbPlan = new IntentPlan { Confidence = 1.0 };
                 var cbOp = new IntentOperation { Action = "combine_bodies" };
                 cbPlan.Operations.Add(cbOp);
-                await ExecuteSpec(cbSpec, doc, cbPlan, cbOp, intent);
+                await ExecuteSpec(cbSpec, doc, cbPlan, cbOp, intent, ct);
                 return true;
             }
 
@@ -3851,7 +3852,7 @@ namespace Forge.SolidWorks
                 var ffPlan = new IntentPlan { Confidence = 1.0 };
                 var ffOp = new IntentOperation { Action = "find_floating_components" };
                 ffPlan.Operations.Add(ffOp);
-                await ExecuteSpec(ffSpec, doc, ffPlan, ffOp, intent);
+                await ExecuteSpec(ffSpec, doc, ffPlan, ffOp, intent, ct);
                 return true;
             }
             if (FindOverDefined.IsIntent(intent))
@@ -3860,7 +3861,7 @@ namespace Forge.SolidWorks
                 var foPlan = new IntentPlan { Confidence = 1.0 };
                 var foOp = new IntentOperation { Action = "find_over_defined_components" };
                 foPlan.Operations.Add(foOp);
-                await ExecuteSpec(foSpec, doc, foPlan, foOp, intent);
+                await ExecuteSpec(foSpec, doc, foPlan, foOp, intent, ct);
                 return true;
             }
             if (ResolveDuplicatePaths.IsIntent(intent))
@@ -3869,7 +3870,7 @@ namespace Forge.SolidWorks
                 var rdPlan = new IntentPlan { Confidence = 1.0 };
                 var rdOp = new IntentOperation { Action = "resolve_duplicate_paths" };
                 rdPlan.Operations.Add(rdOp);
-                await ExecuteSpec(rdSpec, doc, rdPlan, rdOp, intent);
+                await ExecuteSpec(rdSpec, doc, rdPlan, rdOp, intent, ct);
                 return true;
             }
             if (FindDuplicateComponents.IsIntent(intent))
@@ -3878,7 +3879,7 @@ namespace Forge.SolidWorks
                 var fdPlan = new IntentPlan { Confidence = 1.0 };
                 var fdOp = new IntentOperation { Action = "find_duplicate_components" };
                 fdPlan.Operations.Add(fdOp);
-                await ExecuteSpec(fdSpec, doc, fdPlan, fdOp, intent);
+                await ExecuteSpec(fdSpec, doc, fdPlan, fdOp, intent, ct);
                 return true;
             }
             if (CheckPartSymmetry.IsIntent(intent))
@@ -3887,7 +3888,7 @@ namespace Forge.SolidWorks
                 var cpsPlan = new IntentPlan { Confidence = 1.0 };
                 var cpsOp = new IntentOperation { Action = "check_part_symmetry" };
                 cpsPlan.Operations.Add(cpsOp);
-                await ExecuteSpec(cpsSpec, doc, cpsPlan, cpsOp, intent);
+                await ExecuteSpec(cpsSpec, doc, cpsPlan, cpsOp, intent, ct);
                 return true;
             }
             if (DissolveSubassembly.IsIntent(intent))
@@ -3896,7 +3897,7 @@ namespace Forge.SolidWorks
                 var dsPlan = new IntentPlan { Confidence = 1.0 };
                 var dsOp = new IntentOperation { Action = "dissolve_subassembly" };
                 dsPlan.Operations.Add(dsOp);
-                await ExecuteSpec(dsSpec, doc, dsPlan, dsOp, intent);
+                await ExecuteSpec(dsSpec, doc, dsPlan, dsOp, intent, ct);
                 return true;
             }
             if (SetSubassemblyFlexibility.IsIntent(intent))
@@ -3905,7 +3906,7 @@ namespace Forge.SolidWorks
                 var sfPlan = new IntentPlan { Confidence = 1.0 };
                 var sfOp = new IntentOperation { Action = "set_subassembly_flexibility" };
                 sfPlan.Operations.Add(sfOp);
-                await ExecuteSpec(sfSpec, doc, sfPlan, sfOp, intent);
+                await ExecuteSpec(sfSpec, doc, sfPlan, sfOp, intent, ct);
                 return true;
             }
             // RepairExplodedView (tool 193) checked here, BEFORE the direct Exploder intercept further down in
@@ -3917,7 +3918,7 @@ namespace Forge.SolidWorks
                 var rvPlan = new IntentPlan { Confidence = 1.0 };
                 var rvOp = new IntentOperation { Action = "repair_exploded_view" };
                 rvPlan.Operations.Add(rvOp);
-                await ExecuteSpec(rvSpec, doc, rvPlan, rvOp, intent);
+                await ExecuteSpec(rvSpec, doc, rvPlan, rvOp, intent, ct);
                 return true;
             }
             // ManageDesignTable (tool 194) — unique "design table" vocabulary, no ordering dependency.
@@ -3927,7 +3928,7 @@ namespace Forge.SolidWorks
                 var mdPlan = new IntentPlan { Confidence = 1.0 };
                 var mdOp = new IntentOperation { Action = "manage_design_table" };
                 mdPlan.Operations.Add(mdOp);
-                await ExecuteSpec(mdSpec, doc, mdPlan, mdOp, intent);
+                await ExecuteSpec(mdSpec, doc, mdPlan, mdOp, intent, ct);
                 return true;
             }
             // FillSurface (tool 226) — fill/patch + surface(s) vocabulary, disjoint from knit/stitch/sew+surfaces
@@ -3938,7 +3939,7 @@ namespace Forge.SolidWorks
                 var fsPlan = new IntentPlan { Confidence = 1.0 };
                 var fsOp = new IntentOperation { Action = "fill_surface" };
                 fsPlan.Operations.Add(fsOp);
-                await ExecuteSpec(fsSpec, doc, fsPlan, fsOp, intent);
+                await ExecuteSpec(fsSpec, doc, fsPlan, fsOp, intent, ct);
                 return true;
             }
             // DescribeGeometry (tool 237) — describe/explain + face/geometry/shape/surface vocabulary, disjoint
@@ -3950,7 +3951,7 @@ namespace Forge.SolidWorks
                 var dgPlan = new IntentPlan { Confidence = 1.0 };
                 var dgOp = new IntentOperation { Action = "describe_geometry" };
                 dgPlan.Operations.Add(dgOp);
-                await ExecuteSpec(dgSpec, doc, dgPlan, dgOp, intent);
+                await ExecuteSpec(dgSpec, doc, dgPlan, dgOp, intent, ct);
                 return true;
             }
             // HighlightEntities (tool 238) — highlight/flash/light up + face/hole/bore vocabulary, disjoint from
@@ -3961,7 +3962,7 @@ namespace Forge.SolidWorks
                 var hePlan = new IntentPlan { Confidence = 1.0 };
                 var heOp = new IntentOperation { Action = "highlight_entities" };
                 hePlan.Operations.Add(heOp);
-                await ExecuteSpec(heSpec, doc, hePlan, heOp, intent);
+                await ExecuteSpec(heSpec, doc, hePlan, heOp, intent, ct);
                 return true;
             }
             // HandleLockedFiles (tool 248) — locked/read-only/checked-out/permission-denied + file/document
@@ -3973,7 +3974,7 @@ namespace Forge.SolidWorks
                 var lfPlan = new IntentPlan { Confidence = 1.0 };
                 var lfOp = new IntentOperation { Action = "handle_locked_files" };
                 lfPlan.Operations.Add(lfOp);
-                await ExecuteSpec(lfSpec, doc, lfPlan, lfOp, intent);
+                await ExecuteSpec(lfSpec, doc, lfPlan, lfOp, intent, ct);
                 return true;
             }
             // DetectInContextWrites (tool 242) — in-context/external-reference/ripple/propagate vocabulary;
@@ -3984,7 +3985,7 @@ namespace Forge.SolidWorks
                 var icwPlan = new IntentPlan { Confidence = 1.0 };
                 var icwOp = new IntentOperation { Action = "detect_in_context_writes" };
                 icwPlan.Operations.Add(icwOp);
-                await ExecuteSpec(icwSpec, doc, icwPlan, icwOp, intent);
+                await ExecuteSpec(icwSpec, doc, icwPlan, icwOp, intent, ct);
                 return true;
             }
             // HandleUnknownFeatures (tool 243) — unknown/third-party/plugin/macro-feature vocabulary, disjoint
@@ -3995,7 +3996,7 @@ namespace Forge.SolidWorks
                 var hufPlan = new IntentPlan { Confidence = 1.0 };
                 var hufOp = new IntentOperation { Action = "handle_unknown_features" };
                 hufPlan.Operations.Add(hufOp);
-                await ExecuteSpec(hufSpec, doc, hufPlan, hufOp, intent);
+                await ExecuteSpec(hufSpec, doc, hufPlan, hufOp, intent, ct);
                 return true;
             }
             // HandleAssemblyFeatures (tool 250) — assembly-level cut/hole/fillet/chamfer/draft vocabulary,
@@ -4007,7 +4008,7 @@ namespace Forge.SolidWorks
                 var hafPlan = new IntentPlan { Confidence = 1.0 };
                 var hafOp = new IntentOperation { Action = "handle_assembly_features" };
                 hafPlan.Operations.Add(hafOp);
-                await ExecuteSpec(hafSpec, doc, hafPlan, hafOp, intent);
+                await ExecuteSpec(hafSpec, doc, hafPlan, hafOp, intent, ct);
                 return true;
             }
             // TraceDerivedParts (tool 251) — derived/lineage/derivation vocabulary, or trace+chain/parts;
@@ -4018,7 +4019,7 @@ namespace Forge.SolidWorks
                 var tdpPlan = new IntentPlan { Confidence = 1.0 };
                 var tdpOp = new IntentOperation { Action = "trace_derived_parts" };
                 tdpPlan.Operations.Add(tdpOp);
-                await ExecuteSpec(tdpSpec, doc, tdpPlan, tdpOp, intent);
+                await ExecuteSpec(tdpSpec, doc, tdpPlan, tdpOp, intent, ct);
                 return true;
             }
             // RecoverAutosave (tool 253) — recover/restore/salvage + autosave/backup/crash vocabulary; disjoint
@@ -4029,7 +4030,7 @@ namespace Forge.SolidWorks
                 var raPlan = new IntentPlan { Confidence = 1.0 };
                 var raOp = new IntentOperation { Action = "recover_autosave" };
                 raPlan.Operations.Add(raOp);
-                await ExecuteSpec(raSpec, doc, raPlan, raOp, intent);
+                await ExecuteSpec(raSpec, doc, raPlan, raOp, intent, ct);
                 return true;
             }
             // HandleConfigExplosion (tool 255) — "activate/rebuild ALL/EVERY config(s)" bulk phrasing or explicit
@@ -4040,7 +4041,7 @@ namespace Forge.SolidWorks
                 var hcePlan = new IntentPlan { Confidence = 1.0 };
                 var hceOp = new IntentOperation { Action = "handle_config_explosion" };
                 hcePlan.Operations.Add(hceOp);
-                await ExecuteSpec(hceSpec, doc, hcePlan, hceOp, intent);
+                await ExecuteSpec(hceSpec, doc, hcePlan, hceOp, intent, ct);
                 return true;
             }
             // DetectSimulationArtifacts (tool 256) — weld-bead/belt-chain/sim-artifact vocabulary; disjoint from
@@ -4051,7 +4052,7 @@ namespace Forge.SolidWorks
                 var dsaPlan = new IntentPlan { Confidence = 1.0 };
                 var dsaOp = new IntentOperation { Action = "detect_simulation_artifacts" };
                 dsaPlan.Operations.Add(dsaOp);
-                await ExecuteSpec(dsaSpec, doc, dsaPlan, dsaOp, intent);
+                await ExecuteSpec(dsaSpec, doc, dsaPlan, dsaOp, intent, ct);
                 return true;
             }
             // QuarantineFile (tool 257) — quarantine/isolate+file/poltergeist vocabulary; Isolator.IsIsolateIntent
@@ -4062,7 +4063,7 @@ namespace Forge.SolidWorks
                 var qfPlan = new IntentPlan { Confidence = 1.0 };
                 var qfOp = new IntentOperation { Action = "quarantine_file" };
                 qfPlan.Operations.Add(qfOp);
-                await ExecuteSpec(qfSpec, doc, qfPlan, qfOp, intent);
+                await ExecuteSpec(qfSpec, doc, qfPlan, qfOp, intent, ct);
                 return true;
             }
             // KnitSurfacesToSolid (tool 181) — knit/stitch/sew + "surface(s)" is disjoint vocabulary from
@@ -4073,7 +4074,7 @@ namespace Forge.SolidWorks
                 var ksPlan = new IntentPlan { Confidence = 1.0 };
                 var ksOp = new IntentOperation { Action = "knit_surfaces_to_solid" };
                 ksPlan.Operations.Add(ksOp);
-                await ExecuteSpec(ksSpec, doc, ksPlan, ksOp, intent);
+                await ExecuteSpec(ksSpec, doc, ksPlan, ksOp, intent, ct);
                 return true;
             }
             // ArrangeDrawingAnnotations (tool 190) — excludes bom/balloon/revision-table nouns and check/audit/
@@ -4084,7 +4085,7 @@ namespace Forge.SolidWorks
                 var avPlan = new IntentPlan { Confidence = 1.0 };
                 var avOp = new IntentOperation { Action = "arrange_drawing_annotations" };
                 avPlan.Operations.Add(avOp);
-                await ExecuteSpec(avSpec, doc, avPlan, avOp, intent);
+                await ExecuteSpec(avSpec, doc, avPlan, avOp, intent, ct);
                 return true;
             }
 
@@ -4096,7 +4097,7 @@ namespace Forge.SolidWorks
                 var gfiPlan = new IntentPlan { Confidence = 1.0 };
                 var gfiOp = new IntentOperation { Action = "get_feature_info" };
                 gfiPlan.Operations.Add(gfiOp);
-                await ExecuteSpec(gfiSpec, doc, gfiPlan, gfiOp, intent);
+                await ExecuteSpec(gfiSpec, doc, gfiPlan, gfiOp, intent, ct);
                 return true;
             }
             if (FindFeaturesByType.IsIntent(intent))
@@ -4105,7 +4106,7 @@ namespace Forge.SolidWorks
                 var fftPlan = new IntentPlan { Confidence = 1.0 };
                 var fftOp = new IntentOperation { Action = "find_features_by_type" };
                 fftPlan.Operations.Add(fftOp);
-                await ExecuteSpec(fftSpec, doc, fftPlan, fftOp, intent);
+                await ExecuteSpec(fftSpec, doc, fftPlan, fftOp, intent, ct);
                 return true;
             }
             if (FindFeatureByName.IsIntent(intent))
@@ -4114,7 +4115,7 @@ namespace Forge.SolidWorks
                 var ffnPlan = new IntentPlan { Confidence = 1.0 };
                 var ffnOp = new IntentOperation { Action = "find_feature_by_name" };
                 ffnPlan.Operations.Add(ffnOp);
-                await ExecuteSpec(ffnSpec, doc, ffnPlan, ffnOp, intent);
+                await ExecuteSpec(ffnSpec, doc, ffnPlan, ffnOp, intent, ct);
                 return true;
             }
             if (FindWhereUsed.IsIntent(intent))
@@ -4123,7 +4124,7 @@ namespace Forge.SolidWorks
                 var fwuPlan = new IntentPlan { Confidence = 1.0 };
                 var fwuOp = new IntentOperation { Action = "find_where_used" };
                 fwuPlan.Operations.Add(fwuOp);
-                await ExecuteSpec(fwuSpec, doc, fwuPlan, fwuOp, intent);
+                await ExecuteSpec(fwuSpec, doc, fwuPlan, fwuOp, intent, ct);
                 return true;
             }
 
@@ -4136,7 +4137,7 @@ namespace Forge.SolidWorks
                 var gctPlan = new IntentPlan { Confidence = 1.0 };
                 var gctOp = new IntentOperation { Action = "get_component_transform" };
                 gctPlan.Operations.Add(gctOp);
-                await ExecuteSpec(gctSpec, doc, gctPlan, gctOp, intent);
+                await ExecuteSpec(gctSpec, doc, gctPlan, gctOp, intent, ct);
                 return true;
             }
             if (GetMateInfo.IsIntent(intent))
@@ -4145,7 +4146,7 @@ namespace Forge.SolidWorks
                 var gmiPlan = new IntentPlan { Confidence = 1.0 };
                 var gmiOp = new IntentOperation { Action = "get_mate_info" };
                 gmiPlan.Operations.Add(gmiOp);
-                await ExecuteSpec(gmiSpec, doc, gmiPlan, gmiOp, intent);
+                await ExecuteSpec(gmiSpec, doc, gmiPlan, gmiOp, intent, ct);
                 return true;
             }
             if (GetActiveDocument.IsIntent(intent))
@@ -4154,7 +4155,7 @@ namespace Forge.SolidWorks
                 var gadPlan = new IntentPlan { Confidence = 1.0 };
                 var gadOp = new IntentOperation { Action = "get_active_document" };
                 gadPlan.Operations.Add(gadOp);
-                await ExecuteSpec(gadSpec, doc, gadPlan, gadOp, intent);
+                await ExecuteSpec(gadSpec, doc, gadPlan, gadOp, intent, ct);
                 return true;
             }
             if (GetFaces.IsIntent(intent))
@@ -4163,7 +4164,7 @@ namespace Forge.SolidWorks
                 var gfPlan = new IntentPlan { Confidence = 1.0 };
                 var gfOp = new IntentOperation { Action = "get_face_normal" };
                 gfPlan.Operations.Add(gfOp);
-                await ExecuteSpec(gfSpec, doc, gfPlan, gfOp, intent);
+                await ExecuteSpec(gfSpec, doc, gfPlan, gfOp, intent, ct);
                 return true;
             }
             if (GetMaterialDensity.IsIntent(intent))
@@ -4172,7 +4173,7 @@ namespace Forge.SolidWorks
                 var gmdPlan = new IntentPlan { Confidence = 1.0 };
                 var gmdOp = new IntentOperation { Action = "get_material_density" };
                 gmdPlan.Operations.Add(gmdOp);
-                await ExecuteSpec(gmdSpec, doc, gmdPlan, gmdOp, intent);
+                await ExecuteSpec(gmdSpec, doc, gmdPlan, gmdOp, intent, ct);
                 return true;
             }
             if (SetSheetMetalThickness.IsIntent(intent))
@@ -4181,7 +4182,7 @@ namespace Forge.SolidWorks
                 var ssmtPlan = new IntentPlan { Confidence = 1.0 };
                 var ssmtOp = new IntentOperation { Action = "set_sheet_metal_thickness" };
                 ssmtPlan.Operations.Add(ssmtOp);
-                await ExecuteSpec(ssmtSpec, doc, ssmtPlan, ssmtOp, intent);
+                await ExecuteSpec(ssmtSpec, doc, ssmtPlan, ssmtOp, intent, ct);
                 return true;
             }
             if (GetSheetMetalProps.IsIntent(intent))
@@ -4190,7 +4191,7 @@ namespace Forge.SolidWorks
                 var gsmpPlan = new IntentPlan { Confidence = 1.0 };
                 var gsmpOp = new IntentOperation { Action = "get_sheet_metal_properties" };
                 gsmpPlan.Operations.Add(gsmpOp);
-                await ExecuteSpec(gsmpSpec, doc, gsmpPlan, gsmpOp, intent);
+                await ExecuteSpec(gsmpSpec, doc, gsmpPlan, gsmpOp, intent, ct);
                 return true;
             }
             if (GetPartNumber.IsIntent(intent))
@@ -4199,7 +4200,7 @@ namespace Forge.SolidWorks
                 var gpnPlan = new IntentPlan { Confidence = 1.0 };
                 var gpnOp = new IntentOperation { Action = "get_part_number" };
                 gpnPlan.Operations.Add(gpnOp);
-                await ExecuteSpec(gpnSpec, doc, gpnPlan, gpnOp, intent);
+                await ExecuteSpec(gpnSpec, doc, gpnPlan, gpnOp, intent, ct);
                 return true;
             }
             if (GetAppearance.IsIntent(intent))
@@ -4208,7 +4209,7 @@ namespace Forge.SolidWorks
                 var gapPlan = new IntentPlan { Confidence = 1.0 };
                 var gapOp = new IntentOperation { Action = "get_appearance" };
                 gapPlan.Operations.Add(gapOp);
-                await ExecuteSpec(gapSpec, doc, gapPlan, gapOp, intent);
+                await ExecuteSpec(gapSpec, doc, gapPlan, gapOp, intent, ct);
                 return true;
             }
             if (GetRebuildErrors.IsIntent(intent))
@@ -4217,7 +4218,7 @@ namespace Forge.SolidWorks
                 var grePlan = new IntentPlan { Confidence = 1.0 };
                 var greOp = new IntentOperation { Action = "get_rebuild_errors" };
                 grePlan.Operations.Add(greOp);
-                await ExecuteSpec(greSpec, doc, grePlan, greOp, intent);
+                await ExecuteSpec(greSpec, doc, grePlan, greOp, intent, ct);
                 return true;
             }
             if (HandleRollbackBar.IsIntent(intent))
@@ -4226,7 +4227,7 @@ namespace Forge.SolidWorks
                 var hrbPlan = new IntentPlan { Confidence = 1.0 };
                 var hrbOp = new IntentOperation { Action = "handle_rollback_bar" };
                 hrbPlan.Operations.Add(hrbOp);
-                await ExecuteSpec(hrbSpec, doc, hrbPlan, hrbOp, intent);
+                await ExecuteSpec(hrbSpec, doc, hrbPlan, hrbOp, intent, ct);
                 return true;
             }
             if (GetComponentMass.IsIntent(intent))
@@ -4235,7 +4236,7 @@ namespace Forge.SolidWorks
                 var gcmPlan = new IntentPlan { Confidence = 1.0 };
                 var gcmOp = new IntentOperation { Action = "get_component_mass" };
                 gcmPlan.Operations.Add(gcmOp);
-                await ExecuteSpec(gcmSpec, doc, gcmPlan, gcmOp, intent);
+                await ExecuteSpec(gcmSpec, doc, gcmPlan, gcmOp, intent, ct);
                 return true;
             }
             // Sketch-diagnostic WRITE/READ trio — live-dispatch gap fix (2026-07-29). Harness.cs IntentDispatch's own
@@ -4247,7 +4248,7 @@ namespace Forge.SolidWorks
                 var fdsPlan = new IntentPlan { Confidence = 1.0 };
                 var fdsOp = new IntentOperation { Action = "fully_define_sketch" };
                 fdsPlan.Operations.Add(fdsOp);
-                await ExecuteSpec(fdsSpec, doc, fdsPlan, fdsOp, intent);
+                await ExecuteSpec(fdsSpec, doc, fdsPlan, fdsOp, intent, ct);
                 return true;
             }
             if (DiagnoseSketch.IsIntent(intent))
@@ -4256,7 +4257,7 @@ namespace Forge.SolidWorks
                 var dsPlan = new IntentPlan { Confidence = 1.0 };
                 var dsOp = new IntentOperation { Action = "diagnose_sketch" };
                 dsPlan.Operations.Add(dsOp);
-                await ExecuteSpec(dsSpec, doc, dsPlan, dsOp, intent);
+                await ExecuteSpec(dsSpec, doc, dsPlan, dsOp, intent, ct);
                 return true;
             }
             if (DetectSharedSketches.IsIntent(intent))
@@ -4265,7 +4266,7 @@ namespace Forge.SolidWorks
                 var dssPlan = new IntentPlan { Confidence = 1.0 };
                 var dssOp = new IntentOperation { Action = "detect_shared_sketches" };
                 dssPlan.Operations.Add(dssOp);
-                await ExecuteSpec(dssSpec, doc, dssPlan, dssOp, intent);
+                await ExecuteSpec(dssSpec, doc, dssPlan, dssOp, intent, ct);
                 return true;
             }
             if (GetSketches.IsIntent(intent))
@@ -4274,7 +4275,7 @@ namespace Forge.SolidWorks
                 var gsPlan = new IntentPlan { Confidence = 1.0 };
                 var gsOp = new IntentOperation { Action = "get_sketch_info" };
                 gsPlan.Operations.Add(gsOp);
-                await ExecuteSpec(gsSpec, doc, gsPlan, gsOp, intent);
+                await ExecuteSpec(gsSpec, doc, gsPlan, gsOp, intent, ct);
                 return true;
             }
             if (GetPatternInfo.IsIntent(intent))
@@ -4283,7 +4284,7 @@ namespace Forge.SolidWorks
                 var gpiPlan = new IntentPlan { Confidence = 1.0 };
                 var gpiOp = new IntentOperation { Action = "get_pattern_info" };
                 gpiPlan.Operations.Add(gpiOp);
-                await ExecuteSpec(gpiSpec, doc, gpiPlan, gpiOp, intent);
+                await ExecuteSpec(gpiSpec, doc, gpiPlan, gpiOp, intent, ct);
                 return true;
             }
             if (GetCutList.IsIntent(intent))
@@ -4292,7 +4293,7 @@ namespace Forge.SolidWorks
                 var gclPlan = new IntentPlan { Confidence = 1.0 };
                 var gclOp = new IntentOperation { Action = "get_cut_list" };
                 gclPlan.Operations.Add(gclOp);
-                await ExecuteSpec(gclSpec, doc, gclPlan, gclOp, intent);
+                await ExecuteSpec(gclSpec, doc, gclPlan, gclOp, intent, ct);
                 return true;
             }
             // PackAndGo (tool 133) BEFORE GetFileReferences: same specific-first ordering as Harness.cs.
@@ -4302,7 +4303,7 @@ namespace Forge.SolidWorks
                 var pagPlan = new IntentPlan { Confidence = 1.0 };
                 var pagOp = new IntentOperation { Action = "pack_and_go" };
                 pagPlan.Operations.Add(pagOp);
-                await ExecuteSpec(pagSpec, doc, pagPlan, pagOp, intent);
+                await ExecuteSpec(pagSpec, doc, pagPlan, pagOp, intent, ct);
                 return true;
             }
             // RenameFileWithReferences BEFORE RenameComponent's own intercept below: both can share "rename ... to",
@@ -4313,7 +4314,7 @@ namespace Forge.SolidWorks
                 var rfrPlan = new IntentPlan { Confidence = 1.0 };
                 var rfrOp = new IntentOperation { Action = "rename_file_with_references" };
                 rfrPlan.Operations.Add(rfrOp);
-                await ExecuteSpec(rfrSpec, doc, rfrPlan, rfrOp, intent);
+                await ExecuteSpec(rfrSpec, doc, rfrPlan, rfrOp, intent, ct);
                 return true;
             }
             // MoveFileWithReferences: same "file"-noun-gated ordering as RenameFileWithReferences above, checked
@@ -4324,7 +4325,7 @@ namespace Forge.SolidWorks
                 var mfrPlan = new IntentPlan { Confidence = 1.0 };
                 var mfrOp = new IntentOperation { Action = "move_file_with_references" };
                 mfrPlan.Operations.Add(mfrOp);
-                await ExecuteSpec(mfrSpec, doc, mfrPlan, mfrOp, intent);
+                await ExecuteSpec(mfrSpec, doc, mfrPlan, mfrOp, intent, ct);
                 return true;
             }
             // UpdateSheetReferences BEFORE RepairMissingReferences: its drawing-scope noun requirement (sheet/
@@ -4335,7 +4336,7 @@ namespace Forge.SolidWorks
                 var usrPlan = new IntentPlan { Confidence = 1.0 };
                 var usrOp = new IntentOperation { Action = "update_sheet_references" };
                 usrPlan.Operations.Add(usrOp);
-                await ExecuteSpec(usrSpec, doc, usrPlan, usrOp, intent);
+                await ExecuteSpec(usrSpec, doc, usrPlan, usrOp, intent, ct);
                 return true;
             }
             // InsertBomTable: "bom"/"bill of materials" is a vocabulary no other matcher claims, so no ordering
@@ -4346,7 +4347,7 @@ namespace Forge.SolidWorks
                 var ibtPlan = new IntentPlan { Confidence = 1.0 };
                 var ibtOp = new IntentOperation { Action = "insert_bom_table" };
                 ibtPlan.Operations.Add(ibtOp);
-                await ExecuteSpec(ibtSpec, doc, ibtPlan, ibtOp, intent);
+                await ExecuteSpec(ibtSpec, doc, ibtPlan, ibtOp, intent, ct);
                 return true;
             }
             // CleanBomTable: same "bom" noun as InsertBomTable but a clean-ish verb and an explicit insert-verb
@@ -4357,7 +4358,7 @@ namespace Forge.SolidWorks
                 var cbtPlan = new IntentPlan { Confidence = 1.0 };
                 var cbtOp = new IntentOperation { Action = "clean_bom_table" };
                 cbtPlan.Operations.Add(cbtOp);
-                await ExecuteSpec(cbtSpec, doc, cbtPlan, cbtOp, intent);
+                await ExecuteSpec(cbtSpec, doc, cbtPlan, cbtOp, intent, ct);
                 return true;
             }
             // RepairBalloonReferences: "balloon(s)" is a vocabulary no other matcher claims, so no ordering
@@ -4368,7 +4369,7 @@ namespace Forge.SolidWorks
                 var rbrPlan = new IntentPlan { Confidence = 1.0 };
                 var rbrOp = new IntentOperation { Action = "repair_balloon_references" };
                 rbrPlan.Operations.Add(rbrOp);
-                await ExecuteSpec(rbrSpec, doc, rbrPlan, rbrOp, intent);
+                await ExecuteSpec(rbrSpec, doc, rbrPlan, rbrOp, intent, ct);
                 return true;
             }
             // InsertSectionView: the explicit "section" word (and excluded "detail") is a vocabulary no other
@@ -4379,7 +4380,7 @@ namespace Forge.SolidWorks
                 var isvPlan = new IntentPlan { Confidence = 1.0 };
                 var isvOp = new IntentOperation { Action = "insert_section_view" };
                 isvPlan.Operations.Add(isvOp);
-                await ExecuteSpec(isvSpec, doc, isvPlan, isvOp, intent);
+                await ExecuteSpec(isvSpec, doc, isvPlan, isvOp, intent, ct);
                 return true;
             }
             // InsertDetailView: the explicit "detail" word is a vocabulary no other drawing-view matcher claims,
@@ -4390,7 +4391,7 @@ namespace Forge.SolidWorks
                 var idvPlan = new IntentPlan { Confidence = 1.0 };
                 var idvOp = new IntentOperation { Action = "insert_detail_view" };
                 idvPlan.Operations.Add(idvOp);
-                await ExecuteSpec(idvSpec, doc, idvPlan, idvOp, intent);
+                await ExecuteSpec(idvSpec, doc, idvPlan, idvOp, intent, ct);
                 return true;
             }
             // AddDrawingDimension: excludes "model"/"dangling"/"broken"/"repair"/"reattach" and any standalone
@@ -4401,7 +4402,7 @@ namespace Forge.SolidWorks
                 var addPlan = new IntentPlan { Confidence = 1.0 };
                 var addOp = new IntentOperation { Action = "add_drawing_dimension" };
                 addPlan.Operations.Add(addOp);
-                await ExecuteSpec(addSpec, doc, addPlan, addOp, intent);
+                await ExecuteSpec(addSpec, doc, addPlan, addOp, intent, ct);
                 return true;
             }
             // RepairMate BEFORE RepairMissingReferences: requires the explicit "mate(s)" noun, which 132's noun set
@@ -4413,7 +4414,7 @@ namespace Forge.SolidWorks
                 var rmPlan = new IntentPlan { Confidence = 1.0 };
                 var rmOp = new IntentOperation { Action = "repair_mate" };
                 rmPlan.Operations.Add(rmOp);
-                await ExecuteSpec(rmSpec, doc, rmPlan, rmOp, intent);
+                await ExecuteSpec(rmSpec, doc, rmPlan, rmOp, intent, ct);
                 return true;
             }
             // RepairMissingReferences BEFORE GetFileReferences: a repair/fix/resolve verb + missing/broken wording
@@ -4424,7 +4425,7 @@ namespace Forge.SolidWorks
                 var rmrPlan = new IntentPlan { Confidence = 1.0 };
                 var rmrOp = new IntentOperation { Action = "repair_missing_references" };
                 rmrPlan.Operations.Add(rmrOp);
-                await ExecuteSpec(rmrSpec, doc, rmrPlan, rmrOp, intent);
+                await ExecuteSpec(rmrSpec, doc, rmrPlan, rmrOp, intent, ct);
                 return true;
             }
             if (GetFileReferences.IsIntent(intent))
@@ -4433,7 +4434,7 @@ namespace Forge.SolidWorks
                 var gfrPlan = new IntentPlan { Confidence = 1.0 };
                 var gfrOp = new IntentOperation { Action = "get_file_references" };
                 gfrPlan.Operations.Add(gfrOp);
-                await ExecuteSpec(gfrSpec, doc, gfrPlan, gfrOp, intent);
+                await ExecuteSpec(gfrSpec, doc, gfrPlan, gfrOp, intent, ct);
                 return true;
             }
             // ListDanglingDimensions (tool 110) BEFORE GetDrawingViews/DrawingPkg: both would also fire on
@@ -4444,7 +4445,7 @@ namespace Forge.SolidWorks
                 var lddPlan = new IntentPlan { Confidence = 1.0 };
                 var lddOp = new IntentOperation { Action = "list_dangling_dimensions" };
                 lddPlan.Operations.Add(lddOp);
-                await ExecuteSpec(lddSpec, doc, lddPlan, lddOp, intent);
+                await ExecuteSpec(lddSpec, doc, lddPlan, lddOp, intent, ct);
                 return true;
             }
             if (GetDrawingViews.IsIntent(intent))
@@ -4453,7 +4454,7 @@ namespace Forge.SolidWorks
                 var gdvPlan = new IntentPlan { Confidence = 1.0 };
                 var gdvOp = new IntentOperation { Action = "get_drawing_views" };
                 gdvPlan.Operations.Add(gdvOp);
-                await ExecuteSpec(gdvSpec, doc, gdvPlan, gdvOp, intent);
+                await ExecuteSpec(gdvSpec, doc, gdvPlan, gdvOp, intent, ct);
                 return true;
             }
             if (GetDrivingDimensions.IsIntent(intent))
@@ -4462,7 +4463,7 @@ namespace Forge.SolidWorks
                 var gddPlan = new IntentPlan { Confidence = 1.0 };
                 var gddOp = new IntentOperation { Action = "get_driving_dimensions" };
                 gddPlan.Operations.Add(gddOp);
-                await ExecuteSpec(gddSpec, doc, gddPlan, gddOp, intent);
+                await ExecuteSpec(gddSpec, doc, gddPlan, gddOp, intent, ct);
                 return true;
             }
 
@@ -4474,7 +4475,7 @@ namespace Forge.SolidWorks
                 var arPlan = new IntentPlan { Confidence = 1.0 };
                 var arOp = new IntentOperation { Action = "add_revolve" };
                 arPlan.Operations.Add(arOp);
-                await ExecuteSpec(arSpec, doc, arPlan, arOp, intent);
+                await ExecuteSpec(arSpec, doc, arPlan, arOp, intent, ct);
                 return true;
             }
             if (AddSweep.IsIntent(intent))
@@ -4483,7 +4484,7 @@ namespace Forge.SolidWorks
                 var aswPlan = new IntentPlan { Confidence = 1.0 };
                 var aswOp = new IntentOperation { Action = "add_sweep" };
                 aswPlan.Operations.Add(aswOp);
-                await ExecuteSpec(aswSpec, doc, aswPlan, aswOp, intent);
+                await ExecuteSpec(aswSpec, doc, aswPlan, aswOp, intent, ct);
                 return true;
             }
             if (AddLoft.IsIntent(intent))
@@ -4492,7 +4493,7 @@ namespace Forge.SolidWorks
                 var alPlan = new IntentPlan { Confidence = 1.0 };
                 var alOp = new IntentOperation { Action = "add_loft" };
                 alPlan.Operations.Add(alOp);
-                await ExecuteSpec(alSpec, doc, alPlan, alOp, intent);
+                await ExecuteSpec(alSpec, doc, alPlan, alOp, intent, ct);
                 return true;
             }
             if (AddHelix.IsIntent(intent))
@@ -4501,7 +4502,7 @@ namespace Forge.SolidWorks
                 var ahPlan = new IntentPlan { Confidence = 1.0 };
                 var ahOp = new IntentOperation { Action = "add_helix" };
                 ahPlan.Operations.Add(ahOp);
-                await ExecuteSpec(ahSpec, doc, ahPlan, ahOp, intent);
+                await ExecuteSpec(ahSpec, doc, ahPlan, ahOp, intent, ct);
                 return true;
             }
             if (AddDome.IsIntent(intent))
@@ -4510,7 +4511,7 @@ namespace Forge.SolidWorks
                 var adPlan = new IntentPlan { Confidence = 1.0 };
                 var adOp = new IntentOperation { Action = "add_dome" };
                 adPlan.Operations.Add(adOp);
-                await ExecuteSpec(adSpec, doc, adPlan, adOp, intent);
+                await ExecuteSpec(adSpec, doc, adPlan, adOp, intent, ct);
                 return true;
             }
             if (CreateThicken.IsIntent(intent))
@@ -4519,7 +4520,7 @@ namespace Forge.SolidWorks
                 var ctPlan = new IntentPlan { Confidence = 1.0 };
                 var ctOp = new IntentOperation { Action = "create_thicken" };
                 ctPlan.Operations.Add(ctOp);
-                await ExecuteSpec(ctSpec, doc, ctPlan, ctOp, intent);
+                await ExecuteSpec(ctSpec, doc, ctPlan, ctOp, intent, ct);
                 return true;
             }
 
@@ -4531,7 +4532,7 @@ namespace Forge.SolidWorks
                 var acgPlan = new IntentPlan { Confidence = 1.0 };
                 var acgOp = new IntentOperation { Action = "add_construction_geometry" };
                 acgPlan.Operations.Add(acgOp);
-                await ExecuteSpec(acgSpec, doc, acgPlan, acgOp, intent);
+                await ExecuteSpec(acgSpec, doc, acgPlan, acgOp, intent, ct);
                 return true;
             }
             if (AddSketchArc.IsIntent(intent))
@@ -4540,7 +4541,7 @@ namespace Forge.SolidWorks
                 var asaPlan = new IntentPlan { Confidence = 1.0 };
                 var asaOp = new IntentOperation { Action = "add_sketch_arc" };
                 asaPlan.Operations.Add(asaOp);
-                await ExecuteSpec(asaSpec, doc, asaPlan, asaOp, intent);
+                await ExecuteSpec(asaSpec, doc, asaPlan, asaOp, intent, ct);
                 return true;
             }
             if (AddSketchEntity.IsIntent(intent))
@@ -4549,7 +4550,7 @@ namespace Forge.SolidWorks
                 var aseePlan = new IntentPlan { Confidence = 1.0 };
                 var aseeOp = new IntentOperation { Action = "add_sketch_entity" };
                 aseePlan.Operations.Add(aseeOp);
-                await ExecuteSpec(aseeSpec, doc, aseePlan, aseeOp, intent);
+                await ExecuteSpec(aseeSpec, doc, aseePlan, aseeOp, intent, ct);
                 return true;
             }
             if (AddSketchDimension.IsIntent(intent))
@@ -4558,7 +4559,7 @@ namespace Forge.SolidWorks
                 var asdPlan = new IntentPlan { Confidence = 1.0 };
                 var asdOp = new IntentOperation { Action = "add_sketch_dimension" };
                 asdPlan.Operations.Add(asdOp);
-                await ExecuteSpec(asdSpec, doc, asdPlan, asdOp, intent);
+                await ExecuteSpec(asdSpec, doc, asdPlan, asdOp, intent, ct);
                 return true;
             }
             // AddSketchRelation (tool 84) is deliberately NOT wired into live dispatch: ISketchRelationManager.
@@ -4571,7 +4572,7 @@ namespace Forge.SolidWorks
                 var c3dPlan = new IntentPlan { Confidence = 1.0 };
                 var c3dOp = new IntentOperation { Action = "create_3d_sketch" };
                 c3dPlan.Operations.Add(c3dOp);
-                await ExecuteSpec(c3dSpec, doc, c3dPlan, c3dOp, intent);
+                await ExecuteSpec(c3dSpec, doc, c3dPlan, c3dOp, intent, ct);
                 return true;
             }
             if (ImportDxfToSketch.IsIntent(intent))
@@ -4580,7 +4581,7 @@ namespace Forge.SolidWorks
                 var idxPlan = new IntentPlan { Confidence = 1.0 };
                 var idxOp = new IntentOperation { Action = "import_dxf_to_sketch" };
                 idxPlan.Operations.Add(idxOp);
-                await ExecuteSpec(idxSpec, doc, idxPlan, idxOp, intent);
+                await ExecuteSpec(idxSpec, doc, idxPlan, idxOp, intent, ct);
                 return true;
             }
             if (CreateLayoutSketch.IsIntent(intent))
@@ -4589,7 +4590,7 @@ namespace Forge.SolidWorks
                 var clsPlan = new IntentPlan { Confidence = 1.0 };
                 var clsOp = new IntentOperation { Action = "create_layout_sketch" };
                 clsPlan.Operations.Add(clsOp);
-                await ExecuteSpec(clsSpec, doc, clsPlan, clsOp, intent);
+                await ExecuteSpec(clsSpec, doc, clsPlan, clsOp, intent, ct);
                 return true;
             }
             if (CreateSketch.IsIntent(intent))
@@ -4598,7 +4599,7 @@ namespace Forge.SolidWorks
                 var csPlan = new IntentPlan { Confidence = 1.0 };
                 var csOp = new IntentOperation { Action = "create_sketch" };
                 csPlan.Operations.Add(csOp);
-                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent);
+                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent, ct);
                 return true;
             }
             if (AddSketchEllipse.IsIntent(intent))
@@ -4607,7 +4608,7 @@ namespace Forge.SolidWorks
                 var asePlan = new IntentPlan { Confidence = 1.0 };
                 var aseOp = new IntentOperation { Action = "add_sketch_ellipse" };
                 asePlan.Operations.Add(aseOp);
-                await ExecuteSpec(aseSpec, doc, asePlan, aseOp, intent);
+                await ExecuteSpec(aseSpec, doc, asePlan, aseOp, intent, ct);
                 return true;
             }
             if (AddSketchPolygon.IsIntent(intent))
@@ -4616,7 +4617,7 @@ namespace Forge.SolidWorks
                 var aspPlan = new IntentPlan { Confidence = 1.0 };
                 var aspOp = new IntentOperation { Action = "add_sketch_polygon" };
                 aspPlan.Operations.Add(aspOp);
-                await ExecuteSpec(aspSpec, doc, aspPlan, aspOp, intent);
+                await ExecuteSpec(aspSpec, doc, aspPlan, aspOp, intent, ct);
                 return true;
             }
             if (AddSketchSlot.IsIntent(intent))
@@ -4625,7 +4626,7 @@ namespace Forge.SolidWorks
                 var assPlan = new IntentPlan { Confidence = 1.0 };
                 var assOp = new IntentOperation { Action = "add_sketch_slot" };
                 assPlan.Operations.Add(assOp);
-                await ExecuteSpec(assSpec, doc, assPlan, assOp, intent);
+                await ExecuteSpec(assSpec, doc, assPlan, assOp, intent, ct);
                 return true;
             }
             if (AddSketchSpline.IsIntent(intent))
@@ -4634,7 +4635,7 @@ namespace Forge.SolidWorks
                 var aslPlan = new IntentPlan { Confidence = 1.0 };
                 var aslOp = new IntentOperation { Action = "add_sketch_spline" };
                 aslPlan.Operations.Add(aslOp);
-                await ExecuteSpec(aslSpec, doc, aslPlan, aslOp, intent);
+                await ExecuteSpec(aslSpec, doc, aslPlan, aslOp, intent, ct);
                 return true;
             }
             if (AddSketchText.IsIntent(intent))
@@ -4643,7 +4644,7 @@ namespace Forge.SolidWorks
                 var astPlan = new IntentPlan { Confidence = 1.0 };
                 var astOp = new IntentOperation { Action = "add_sketch_text" };
                 astPlan.Operations.Add(astOp);
-                await ExecuteSpec(astSpec, doc, astPlan, astOp, intent);
+                await ExecuteSpec(astSpec, doc, astPlan, astOp, intent, ct);
                 return true;
             }
 
@@ -4657,7 +4658,7 @@ namespace Forge.SolidWorks
                 var mdPlan = new IntentPlan { Confidence = 1.0 };
                 var mdOp = new IntentOperation { Action = "measure_distance" };
                 mdPlan.Operations.Add(mdOp);
-                await ExecuteSpec(mdSpec, doc, mdPlan, mdOp, intent);
+                await ExecuteSpec(mdSpec, doc, mdPlan, mdOp, intent, ct);
                 return true;
             }
             if (MeasureAngle.IsIntent(intent))
@@ -4666,7 +4667,7 @@ namespace Forge.SolidWorks
                 var maPlan = new IntentPlan { Confidence = 1.0 };
                 var maOp = new IntentOperation { Action = "measure_angle" };
                 maPlan.Operations.Add(maOp);
-                await ExecuteSpec(maSpec, doc, maPlan, maOp, intent);
+                await ExecuteSpec(maSpec, doc, maPlan, maOp, intent, ct);
                 return true;
             }
             if (OffsetSketchEntities.IsIntent(intent))
@@ -4675,7 +4676,7 @@ namespace Forge.SolidWorks
                 var osePlan = new IntentPlan { Confidence = 1.0 };
                 var oseOp = new IntentOperation { Action = "offset_sketch_entities" };
                 osePlan.Operations.Add(oseOp);
-                await ExecuteSpec(oseSpec, doc, osePlan, oseOp, intent);
+                await ExecuteSpec(oseSpec, doc, osePlan, oseOp, intent, ct);
                 return true;
             }
             if (ConvertEntities.IsIntent(intent))
@@ -4684,7 +4685,7 @@ namespace Forge.SolidWorks
                 var cePlan = new IntentPlan { Confidence = 1.0 };
                 var ceOp = new IntentOperation { Action = "convert_entities" };
                 cePlan.Operations.Add(ceOp);
-                await ExecuteSpec(ceSpec, doc, cePlan, ceOp, intent);
+                await ExecuteSpec(ceSpec, doc, cePlan, ceOp, intent, ct);
                 return true;
             }
             if (TrimExtendSketch.IsIntent(intent))
@@ -4693,7 +4694,7 @@ namespace Forge.SolidWorks
                 var tePlan = new IntentPlan { Confidence = 1.0 };
                 var teOp = new IntentOperation { Action = "trim_extend" };
                 tePlan.Operations.Add(teOp);
-                await ExecuteSpec(teSpec, doc, tePlan, teOp, intent);
+                await ExecuteSpec(teSpec, doc, tePlan, teOp, intent, ct);
                 return true;
             }
             if (MirrorSketchEntities.IsIntent(intent))
@@ -4702,7 +4703,7 @@ namespace Forge.SolidWorks
                 var msePlan = new IntentPlan { Confidence = 1.0 };
                 var mseOp = new IntentOperation { Action = "mirror_sketch_entities" };
                 msePlan.Operations.Add(mseOp);
-                await ExecuteSpec(mseSpec, doc, msePlan, mseOp, intent);
+                await ExecuteSpec(mseSpec, doc, msePlan, mseOp, intent, ct);
                 return true;
             }
 
@@ -4714,7 +4715,7 @@ namespace Forge.SolidWorks
                 var cbfPlan = new IntentPlan { Confidence = 1.0 };
                 var cbfOp = new IntentOperation { Action = "create_boundary_feature" };
                 cbfPlan.Operations.Add(cbfOp);
-                await ExecuteSpec(cbfSpec, doc, cbfPlan, cbfOp, intent);
+                await ExecuteSpec(cbfSpec, doc, cbfPlan, cbfOp, intent, ct);
                 return true;
             }
             if (CreateCoordSys.IsIntent(intent))
@@ -4723,7 +4724,7 @@ namespace Forge.SolidWorks
                 var ccsPlan = new IntentPlan { Confidence = 1.0 };
                 var ccsOp = new IntentOperation { Action = "create_coordinate_system" };
                 ccsPlan.Operations.Add(ccsOp);
-                await ExecuteSpec(ccsSpec, doc, ccsPlan, ccsOp, intent);
+                await ExecuteSpec(ccsSpec, doc, ccsPlan, ccsOp, intent, ct);
                 return true;
             }
             if (CreateCurve.IsIntent(intent))
@@ -4732,7 +4733,7 @@ namespace Forge.SolidWorks
                 var ccPlan = new IntentPlan { Confidence = 1.0 };
                 var ccOp = new IntentOperation { Action = "create_curve" };
                 ccPlan.Operations.Add(ccOp);
-                await ExecuteSpec(ccSpec, doc, ccPlan, ccOp, intent);
+                await ExecuteSpec(ccSpec, doc, ccPlan, ccOp, intent, ct);
                 return true;
             }
             if (CreateExtrudedSurface.IsIntent(intent))
@@ -4741,7 +4742,7 @@ namespace Forge.SolidWorks
                 var cesPlan = new IntentPlan { Confidence = 1.0 };
                 var cesOp = new IntentOperation { Action = "create_extruded_surface" };
                 cesPlan.Operations.Add(cesOp);
-                await ExecuteSpec(cesSpec, doc, cesPlan, cesOp, intent);
+                await ExecuteSpec(cesSpec, doc, cesPlan, cesOp, intent, ct);
                 return true;
             }
             if (CaptureViewport.IsIntent(intent))
@@ -4750,7 +4751,7 @@ namespace Forge.SolidWorks
                 var cvPlan = new IntentPlan { Confidence = 1.0 };
                 var cvOp = new IntentOperation { Action = "capture_viewport" };
                 cvPlan.Operations.Add(cvOp);
-                await ExecuteSpec(cvSpec, doc, cvPlan, cvOp, intent);
+                await ExecuteSpec(cvSpec, doc, cvPlan, cvOp, intent, ct);
                 return true;
             }
             if (CaptureSection.IsIntent(intent))
@@ -4759,7 +4760,7 @@ namespace Forge.SolidWorks
                 var csPlan = new IntentPlan { Confidence = 1.0 };
                 var csOp = new IntentOperation { Action = "capture_section" };
                 csPlan.Operations.Add(csOp);
-                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent);
+                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent, ct);
                 return true;
             }
             if (GetSelectedEntities.IsIntent(intent))
@@ -4770,7 +4771,7 @@ namespace Forge.SolidWorks
                 var gsePlan = new IntentPlan { Confidence = 1.0 };
                 var gseOp = new IntentOperation { Action = "get_selected_entities" };
                 gsePlan.Operations.Add(gseOp);
-                await ExecuteSpec(gseSpec, doc, gsePlan, gseOp, intent);
+                await ExecuteSpec(gseSpec, doc, gsePlan, gseOp, intent, ct);
                 return true;
             }
             if (ClearSelection.IsIntent(intent))
@@ -4779,7 +4780,7 @@ namespace Forge.SolidWorks
                 var csPlan = new IntentPlan { Confidence = 1.0 };
                 var csOp = new IntentOperation { Action = "clear_selection" };
                 csPlan.Operations.Add(csOp);
-                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent);
+                await ExecuteSpec(csSpec, doc, csPlan, csOp, intent, ct);
                 return true;
             }
             if (SelectFace.IsIntent(intent))
@@ -4788,7 +4789,7 @@ namespace Forge.SolidWorks
                 var sfPlan = new IntentPlan { Confidence = 1.0 };
                 var sfOp = new IntentOperation { Action = "select_face" };
                 sfPlan.Operations.Add(sfOp);
-                await ExecuteSpec(sfSpec, doc, sfPlan, sfOp, intent);
+                await ExecuteSpec(sfSpec, doc, sfPlan, sfOp, intent, ct);
                 return true;
             }
             if (SelectComponent.IsIntent(intent))
@@ -4797,7 +4798,7 @@ namespace Forge.SolidWorks
                 var scPlan = new IntentPlan { Confidence = 1.0 };
                 var scOp = new IntentOperation { Action = "select_component" };
                 scPlan.Operations.Add(scOp);
-                await ExecuteSpec(scSpec, doc, scPlan, scOp, intent);
+                await ExecuteSpec(scSpec, doc, scPlan, scOp, intent, ct);
                 return true;
             }
             if (SelectEdge.IsIntent(intent))
@@ -4806,7 +4807,7 @@ namespace Forge.SolidWorks
                 var sePlan = new IntentPlan { Confidence = 1.0 };
                 var seOp = new IntentOperation { Action = "select_edge" };
                 sePlan.Operations.Add(seOp);
-                await ExecuteSpec(seSpec, doc, sePlan, seOp, intent);
+                await ExecuteSpec(seSpec, doc, sePlan, seOp, intent, ct);
                 return true;
             }
             if (SelectPlane.IsIntent(intent))
@@ -4815,7 +4816,7 @@ namespace Forge.SolidWorks
                 var spPlan = new IntentPlan { Confidence = 1.0 };
                 var spOp = new IntentOperation { Action = "select_plane" };
                 spPlan.Operations.Add(spOp);
-                await ExecuteSpec(spSpec, doc, spPlan, spOp, intent);
+                await ExecuteSpec(spSpec, doc, spPlan, spOp, intent, ct);
                 return true;
             }
             if (CreateRefAxis.IsIntent(intent))
@@ -4824,7 +4825,7 @@ namespace Forge.SolidWorks
                 var craPlan = new IntentPlan { Confidence = 1.0 };
                 var craOp = new IntentOperation { Action = "create_reference_axis" };
                 craPlan.Operations.Add(craOp);
-                await ExecuteSpec(craSpec, doc, craPlan, craOp, intent);
+                await ExecuteSpec(craSpec, doc, craPlan, craOp, intent, ct);
                 return true;
             }
             if (CreateRib.IsIntent(intent))
@@ -4833,7 +4834,7 @@ namespace Forge.SolidWorks
                 var crPlan = new IntentPlan { Confidence = 1.0 };
                 var crOp = new IntentOperation { Action = "create_rib" };
                 crPlan.Operations.Add(crOp);
-                await ExecuteSpec(crSpec, doc, crPlan, crOp, intent);
+                await ExecuteSpec(crSpec, doc, crPlan, crOp, intent, ct);
                 return true;
             }
             if (CreateSweptSurface.IsIntent(intent))
@@ -4842,7 +4843,7 @@ namespace Forge.SolidWorks
                 var cssPlan = new IntentPlan { Confidence = 1.0 };
                 var cssOp = new IntentOperation { Action = "create_swept_lofted_surface" };
                 cssPlan.Operations.Add(cssOp);
-                await ExecuteSpec(cssSpec, doc, cssPlan, cssOp, intent);
+                await ExecuteSpec(cssSpec, doc, cssPlan, cssOp, intent, ct);
                 return true;
             }
             if (CreateTreeFolder.IsIntent(intent))
@@ -4851,7 +4852,7 @@ namespace Forge.SolidWorks
                 var ctfPlan = new IntentPlan { Confidence = 1.0 };
                 var ctfOp = new IntentOperation { Action = "create_tree_folder" };
                 ctfPlan.Operations.Add(ctfOp);
-                await ExecuteSpec(ctfSpec, doc, ctfPlan, ctfOp, intent);
+                await ExecuteSpec(ctfSpec, doc, ctfPlan, ctfOp, intent, ct);
                 return true;
             }
             if (CreateVariableFillet.IsIntent(intent))
@@ -4860,7 +4861,7 @@ namespace Forge.SolidWorks
                 var cvfPlan = new IntentPlan { Confidence = 1.0 };
                 var cvfOp = new IntentOperation { Action = "create_variable_fillet" };
                 cvfPlan.Operations.Add(cvfOp);
-                await ExecuteSpec(cvfSpec, doc, cvfPlan, cvfOp, intent);
+                await ExecuteSpec(cvfSpec, doc, cvfPlan, cvfOp, intent, ct);
                 return true;
             }
 
@@ -4873,7 +4874,7 @@ namespace Forge.SolidWorks
                 var sbfPlan = new IntentPlan { Confidence = 1.0 };
                 var sbfOp = new IntentOperation { Action = "select_components_by_filter" };
                 sbfPlan.Operations.Add(sbfOp);
-                await ExecuteSpec(sbfSpec, doc, sbfPlan, sbfOp, intent);
+                await ExecuteSpec(sbfSpec, doc, sbfPlan, sbfOp, intent, ct);
                 return true;
             }
             if (BatchUpdateMaterials.IsIntent(intent))
@@ -4882,7 +4883,7 @@ namespace Forge.SolidWorks
                 var bumPlan = new IntentPlan { Confidence = 1.0 };
                 var bumOp = new IntentOperation { Action = "batch_update_materials" };
                 bumPlan.Operations.Add(bumOp);
-                await ExecuteSpec(bumSpec, doc, bumPlan, bumOp, intent);
+                await ExecuteSpec(bumSpec, doc, bumPlan, bumOp, intent, ct);
                 return true;
             }
             if (BatchUpdateCustomProperties.IsIntent(intent))
@@ -4891,7 +4892,7 @@ namespace Forge.SolidWorks
                 var bucPlan = new IntentPlan { Confidence = 1.0 };
                 var bucOp = new IntentOperation { Action = "batch_update_custom_properties" };
                 bucPlan.Operations.Add(bucOp);
-                await ExecuteSpec(bucSpec, doc, bucPlan, bucOp, intent);
+                await ExecuteSpec(bucSpec, doc, bucPlan, bucOp, intent, ct);
                 return true;
             }
             if (DetectGhostReferences.IsIntent(intent))
@@ -4900,7 +4901,7 @@ namespace Forge.SolidWorks
                 var dgrPlan = new IntentPlan { Confidence = 1.0 };
                 var dgrOp = new IntentOperation { Action = "detect_ghost_references" };
                 dgrPlan.Operations.Add(dgrOp);
-                await ExecuteSpec(dgrSpec, doc, dgrPlan, dgrOp, intent);
+                await ExecuteSpec(dgrSpec, doc, dgrPlan, dgrOp, intent, ct);
                 return true;
             }
             if (ValidateSheetMetal.IsIntent(intent))
@@ -4909,7 +4910,7 @@ namespace Forge.SolidWorks
                 var vsmPlan = new IntentPlan { Confidence = 1.0 };
                 var vsmOp = new IntentOperation { Action = "validate_sheet_metal" };
                 vsmPlan.Operations.Add(vsmOp);
-                await ExecuteSpec(vsmSpec, doc, vsmPlan, vsmOp, intent);
+                await ExecuteSpec(vsmSpec, doc, vsmPlan, vsmOp, intent, ct);
                 return true;
             }
             if (RebuildDocument.IsIntent(intent))
@@ -4918,7 +4919,7 @@ namespace Forge.SolidWorks
                 var rdPlan = new IntentPlan { Confidence = 1.0 };
                 var rdOp = new IntentOperation { Action = "rebuild_document" };
                 rdPlan.Operations.Add(rdOp);
-                await ExecuteSpec(rdSpec, doc, rdPlan, rdOp, intent);
+                await ExecuteSpec(rdSpec, doc, rdPlan, rdOp, intent, ct);
                 return true;
             }
             if (CompareBodies.IsIntent(intent))
@@ -4927,7 +4928,7 @@ namespace Forge.SolidWorks
                 var compPlan = new IntentPlan { Confidence = 1.0 };
                 var compOp = new IntentOperation { Action = "compare_bodies" };
                 compPlan.Operations.Add(compOp);
-                await ExecuteSpec(compSpec, doc, compPlan, compOp, intent);
+                await ExecuteSpec(compSpec, doc, compPlan, compOp, intent, ct);
                 return true;
             }
             if (ValidateScaleSanity.IsIntent(intent))
@@ -4936,7 +4937,7 @@ namespace Forge.SolidWorks
                 var vssPlan = new IntentPlan { Confidence = 1.0 };
                 var vssOp = new IntentOperation { Action = "validate_scale_sanity" };
                 vssPlan.Operations.Add(vssOp);
-                await ExecuteSpec(vssSpec, doc, vssPlan, vssOp, intent);
+                await ExecuteSpec(vssSpec, doc, vssPlan, vssOp, intent, ct);
                 return true;
             }
             if (ResolveLocalizedNames.IsIntent(intent))
@@ -4945,7 +4946,7 @@ namespace Forge.SolidWorks
                 var rlnPlan = new IntentPlan { Confidence = 1.0 };
                 var rlnOp = new IntentOperation { Action = "resolve_localized_names" };
                 rlnPlan.Operations.Add(rlnOp);
-                await ExecuteSpec(rlnSpec, doc, rlnPlan, rlnOp, intent);
+                await ExecuteSpec(rlnSpec, doc, rlnPlan, rlnOp, intent, ct);
                 return true;
             }
             if (BatchRenameFeatures.IsIntent(intent))
@@ -4954,7 +4955,7 @@ namespace Forge.SolidWorks
                 var brfPlan = new IntentPlan { Confidence = 1.0 };
                 var brfOp = new IntentOperation { Action = "batch_rename_features" };
                 brfPlan.Operations.Add(brfOp);
-                await ExecuteSpec(brfSpec, doc, brfPlan, brfOp, intent);
+                await ExecuteSpec(brfSpec, doc, brfPlan, brfOp, intent, ct);
                 return true;
             }
             if (SetComponentLightweight.IsIntent(intent))
@@ -4963,7 +4964,7 @@ namespace Forge.SolidWorks
                 var sclPlan = new IntentPlan { Confidence = 1.0 };
                 var sclOp = new IntentOperation { Action = "set_component_lightweight" };
                 sclPlan.Operations.Add(sclOp);
-                await ExecuteSpec(sclSpec, doc, sclPlan, sclOp, intent);
+                await ExecuteSpec(sclSpec, doc, sclPlan, sclOp, intent, ct);
                 return true;
             }
             if (SetRebuildVerification.IsIntent(intent))
@@ -4972,7 +4973,7 @@ namespace Forge.SolidWorks
                 var srvPlan = new IntentPlan { Confidence = 1.0 };
                 var srvOp = new IntentOperation { Action = "set_rebuild_verification" };
                 srvPlan.Operations.Add(srvOp);
-                await ExecuteSpec(srvSpec, doc, srvPlan, srvOp, intent);
+                await ExecuteSpec(srvSpec, doc, srvPlan, srvOp, intent, ct);
                 return true;
             }
             if (EditFeatureParameter.IsIntent(intent))
@@ -4981,7 +4982,7 @@ namespace Forge.SolidWorks
                 var efpPlan = new IntentPlan { Confidence = 1.0 };
                 var efpOp = new IntentOperation { Action = "edit_feature_parameter" };
                 efpPlan.Operations.Add(efpOp);
-                await ExecuteSpec(efpSpec, doc, efpPlan, efpOp, intent);
+                await ExecuteSpec(efpSpec, doc, efpPlan, efpOp, intent, ct);
                 return true;
             }
             if (EditLastFeature.IsIntent(intent))
@@ -4990,7 +4991,7 @@ namespace Forge.SolidWorks
                 var elfPlan = new IntentPlan { Confidence = 1.0 };
                 var elfOp = new IntentOperation { Action = "edit_last_feature" };
                 elfPlan.Operations.Add(elfOp);
-                await ExecuteSpec(elfSpec, doc, elfPlan, elfOp, intent);
+                await ExecuteSpec(elfSpec, doc, elfPlan, elfOp, intent, ct);
                 return true;
             }
 
@@ -5002,7 +5003,7 @@ namespace Forge.SolidWorks
                 var isvPlan = new IntentPlan { Confidence = 1.0 };
                 var isvOp = new IntentOperation { Action = "insert_standard_views" };
                 isvPlan.Operations.Add(isvOp);
-                await ExecuteSpec(isvSpec, doc, isvPlan, isvOp, intent);
+                await ExecuteSpec(isvSpec, doc, isvPlan, isvOp, intent, ct);
                 return true;
             }
 
@@ -5015,7 +5016,7 @@ namespace Forge.SolidWorks
                 var ivPlan = new IntentPlan { Confidence = 1.0 };
                 var ivOp = new IntentOperation { Action = "insert_view" };
                 ivPlan.Operations.Add(ivOp);
-                await ExecuteSpec(ivSpec, doc, ivPlan, ivOp, intent);
+                await ExecuteSpec(ivSpec, doc, ivPlan, ivOp, intent, ct);
                 return true;
             }
 
@@ -5027,7 +5028,7 @@ namespace Forge.SolidWorks
                 var svPlan = new IntentPlan { Confidence = 1.0 };
                 var svOp = new IntentOperation { Action = "set_view_scale" };
                 svPlan.Operations.Add(svOp);
-                await ExecuteSpec(svSpec, doc, svPlan, svOp, intent);
+                await ExecuteSpec(svSpec, doc, svPlan, svOp, intent, ct);
                 return true;
             }
 
@@ -5039,7 +5040,7 @@ namespace Forge.SolidWorks
                 var dvPlan = new IntentPlan { Confidence = 1.0 };
                 var dvOp = new IntentOperation { Action = "delete_view" };
                 dvPlan.Operations.Add(dvOp);
-                await ExecuteSpec(dvSpec, doc, dvPlan, dvOp, intent);
+                await ExecuteSpec(dvSpec, doc, dvPlan, dvOp, intent, ct);
                 return true;
             }
 
@@ -5050,7 +5051,7 @@ namespace Forge.SolidWorks
                 var anPlan = new IntentPlan { Confidence = 1.0 };
                 var anOp = new IntentOperation { Action = "add_note" };
                 anPlan.Operations.Add(anOp);
-                await ExecuteSpec(anSpec, doc, anPlan, anOp, intent);
+                await ExecuteSpec(anSpec, doc, anPlan, anOp, intent, ct);
                 return true;
             }
 
@@ -5063,7 +5064,7 @@ namespace Forge.SolidWorks
                 var imdPlan = new IntentPlan { Confidence = 1.0 };
                 var imdOp = new IntentOperation { Action = "import_model_dimensions" };
                 imdPlan.Operations.Add(imdOp);
-                await ExecuteSpec(imdSpec, doc, imdPlan, imdOp, intent);
+                await ExecuteSpec(imdSpec, doc, imdPlan, imdOp, intent, ct);
                 return true;
             }
 
@@ -5073,7 +5074,7 @@ namespace Forge.SolidWorks
                 var cdPlan = new IntentPlan { Confidence = 1.0 };
                 var cdOp = new IntentOperation { Action = "create_drawing" };
                 cdPlan.Operations.Add(cdOp);
-                await ExecuteSpec(cdSpec, doc, cdPlan, cdOp, intent);
+                await ExecuteSpec(cdSpec, doc, cdPlan, cdOp, intent, ct);
                 return true;
             }
 
@@ -5083,7 +5084,7 @@ namespace Forge.SolidWorks
                 var ipPlan = new IntentPlan { Confidence = 1.0 };
                 var ipOp = new IntentOperation { Action = "insert_new_part_in_context" };
                 ipPlan.Operations.Add(ipOp);
-                await ExecuteSpec(ipSpec, doc, ipPlan, ipOp, intent);
+                await ExecuteSpec(ipSpec, doc, ipPlan, ipOp, intent, ct);
                 return true;
             }
 
@@ -5104,7 +5105,7 @@ namespace Forge.SolidWorks
             // a secondary feature, EXECUTE both (primary solid, then the feature fused onto its top face). Anything that
             // isn't a confident compound — a single shape, or a parse that couldn't identify both shapes — falls through
             // to the single-shape intercepts + guardrail below, exactly as before.
-            if (await TryRunCompoundCreate(intent)) return true;
+            if (await TryRunCompoundCreate(intent, ct)) return true;
 
             // BASIC-SOLID intercepts (WRITE, from scratch) — the same live-dispatch-gap class as create_part below:
             // the cloud parser has no create_sphere/create_cylinder/create_plate action, so a bare "create a sphere"
@@ -5118,7 +5119,7 @@ namespace Forge.SolidWorks
                 var spPlan = new IntentPlan { Confidence = 1.0 };
                 var spOp = new IntentOperation { Action = "create_sphere" };
                 spPlan.Operations.Add(spOp);
-                await ExecuteSpec(spSpec, doc, spPlan, spOp, intent);
+                await ExecuteSpec(spSpec, doc, spPlan, spOp, intent, ct);
                 return true;
             }
 
@@ -5133,7 +5134,7 @@ namespace Forge.SolidWorks
                 var flPlan = new IntentPlan { Confidence = 1.0 };
                 var flOp = new IntentOperation { Action = "create_flange" };
                 flPlan.Operations.Add(flOp);
-                await ExecuteSpec(flSpec, doc, flPlan, flOp, intent);
+                await ExecuteSpec(flSpec, doc, flPlan, flOp, intent, ct);
                 return true;
             }
 
@@ -5143,7 +5144,7 @@ namespace Forge.SolidWorks
                 var cnPlan = new IntentPlan { Confidence = 1.0 };
                 var cnOp = new IntentOperation { Action = "create_cone" };
                 cnPlan.Operations.Add(cnOp);
-                await ExecuteSpec(cnSpec, doc, cnPlan, cnOp, intent);
+                await ExecuteSpec(cnSpec, doc, cnPlan, cnOp, intent, ct);
                 return true;
             }
 
@@ -5153,7 +5154,7 @@ namespace Forge.SolidWorks
                 var toPlan = new IntentPlan { Confidence = 1.0 };
                 var toOp = new IntentOperation { Action = "create_torus" };
                 toPlan.Operations.Add(toOp);
-                await ExecuteSpec(toSpec, doc, toPlan, toOp, intent);
+                await ExecuteSpec(toSpec, doc, toPlan, toOp, intent, ct);
                 return true;
             }
 
@@ -5163,7 +5164,7 @@ namespace Forge.SolidWorks
                 var tuPlan = new IntentPlan { Confidence = 1.0 };
                 var tuOp = new IntentOperation { Action = "create_tube" };
                 tuPlan.Operations.Add(tuOp);
-                await ExecuteSpec(tuSpec, doc, tuPlan, tuOp, intent);
+                await ExecuteSpec(tuSpec, doc, tuPlan, tuOp, intent, ct);
                 return true;
             }
 
@@ -5173,7 +5174,7 @@ namespace Forge.SolidWorks
                 var cyPlan = new IntentPlan { Confidence = 1.0 };
                 var cyOp = new IntentOperation { Action = "create_cylinder" };
                 cyPlan.Operations.Add(cyOp);
-                await ExecuteSpec(cySpec, doc, cyPlan, cyOp, intent);
+                await ExecuteSpec(cySpec, doc, cyPlan, cyOp, intent, ct);
                 return true;
             }
 
@@ -5183,7 +5184,7 @@ namespace Forge.SolidWorks
                 var plPlan = new IntentPlan { Confidence = 1.0 };
                 var plOp = new IntentOperation { Action = "create_plate" };
                 plPlan.Operations.Add(plOp);
-                await ExecuteSpec(plSpec, doc, plPlan, plOp, intent);
+                await ExecuteSpec(plSpec, doc, plPlan, plOp, intent, ct);
                 return true;
             }
 
@@ -5193,7 +5194,7 @@ namespace Forge.SolidWorks
                 var cpPlan = new IntentPlan { Confidence = 1.0 };
                 var cpOp = new IntentOperation { Action = "create_part" };
                 cpPlan.Operations.Add(cpOp);
-                await ExecuteSpec(cpSpec, doc, cpPlan, cpOp, intent);
+                await ExecuteSpec(cpSpec, doc, cpPlan, cpOp, intent, ct);
                 return true;
             }
 
@@ -5203,7 +5204,7 @@ namespace Forge.SolidWorks
                 var caPlan = new IntentPlan { Confidence = 1.0 };
                 var caOp = new IntentOperation { Action = "create_assembly" };
                 caPlan.Operations.Add(caOp);
-                await ExecuteSpec(caSpec, doc, caPlan, caOp, intent);
+                await ExecuteSpec(caSpec, doc, caPlan, caOp, intent, ct);
                 return true;
             }
 
@@ -5336,7 +5337,7 @@ namespace Forge.SolidWorks
             Send(new { type = "status", message = "Understanding…" });
             var plan = await IntentLayer.Parse(intent, doc);
             if (plan == null || plan.Error != null || plan.Operations == null || plan.Operations.Count == 0)
-                return await TryLocalFallback(intent, doc);   // cloud down/unparseable -> local net for the demo handlers, else false
+                return await TryLocalFallback(intent, doc, ct);   // cloud down/unparseable -> local net for the demo handlers, else false
 
             var op = plan.Operations[0];
             string action = (op.Action ?? "").Trim().ToLowerInvariant();
@@ -5344,7 +5345,7 @@ namespace Forge.SolidWorks
             // Observability (panel-testing.md): the intent internals — acted-vs-asked is derivable from what we Send next.
             try { PanelCapture.Log("parse", new { intent, action, confidence = plan.Confidence,
                 ambiguities = plan.Ambiguities, routed = spec?.Name }); } catch { }
-            if (spec == null) return await TryLocalFallback(intent, doc);  // parser returned a non-pipeline/wrong action -> local net first, else legacy
+            if (spec == null) return await TryLocalFallback(intent, doc, ct);  // parser returned a non-pipeline/wrong action -> local net first, else legacy
 
             bool isAsm = (int)doc.GetType() == (int)swDocumentTypes_e.swDocASSEMBLY;
             if (spec.AssemblyOnly && !isAsm)
@@ -5392,7 +5393,7 @@ namespace Forge.SolidWorks
                 }
             }
 
-            var firstOutcome = await ExecuteSpec(spec, doc, plan, op, intent);
+            var firstOutcome = await ExecuteSpec(spec, doc, plan, op, intent, ct);
             // CHAIN CONTINUATION (test-loop false-success flange-12: "mate the flanges, bump up the bolt size, check for
             // interference" parsed 3 ops but only op[0] ever ran — the other two were silently dropped, never even
             // mentioned. A multi-op plan means the user named every step in ONE message, so once the first step lands
@@ -5402,32 +5403,38 @@ namespace Forge.SolidWorks
             // them, the hedge Rule #3 isn't meant to protect against). Each leg still runs the full verify/log/report
             // stage, and one leg failing doesn't abort the rest (Rule #4: partial success beats total failure).
             if (chainRest != null && firstOutcome != null && firstOutcome.Error == null && !firstOutcome.AskedConfirm)
-                await RunChainRest(doc, plan, chainRest, intent);
+                await RunChainRest(doc, plan, chainRest, intent, ct);
             return true;
         }
 
         // ---- shared execute + verify + log stage (used by the pipeline AND by a confirmed preview). Returns the
         //      outcome so a multi-op chain can decide whether to run its next leg. ----
-        private async Task<HOutcome> ExecuteSpec(HSpec spec, IModelDoc2 doc, IntentPlan plan, IntentOperation op, string intent)
+        private async Task<HOutcome> ExecuteSpec(HSpec spec, IModelDoc2 doc, IntentPlan plan, IntentOperation op, string intent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
+            string myId = _currentRunId;
             // The doc is captured before awaits (cloud parse, approvals): it can be null or closed
             // by the time we run. Fail closed with an actionable message — never a COM cascade.
-            if (doc == null) { Send(new { type = "error", message = "Open a part or assembly first (.SLDPRT/.SLDASM) — open it, then resend." }); return new HOutcome { Error = "no open document — open a part or assembly first (.SLDPRT/.SLDASM), then resend" }; }
+            if (doc == null) { if (myId != _currentRunId) return new HOutcome { Error = "no open document — open a part or assembly first (.SLDPRT/.SLDASM), then resend" }; Send(new { type = "error", message = "Open a part or assembly first (.SLDPRT/.SLDASM) — open it, then resend." }); return new HOutcome { Error = "no open document — open a part or assembly first (.SLDPRT/.SLDASM), then resend" }; }
             try { string probe = doc.GetTitle(); }
-            catch { Send(new { type = "error", message = "The model was closed — reopen it and ask again." }); return new HOutcome { Error = "model was closed — reopen it and ask again" }; }
+            catch { if (myId != _currentRunId) return new HOutcome { Error = "model was closed — reopen it and ask again" }; Send(new { type = "error", message = "The model was closed — reopen it and ask again." }); return new HOutcome { Error = "model was closed — reopen it and ask again" }; }
+            ct.ThrowIfCancellationRequested();
             OpCounter.Increment();
             ForgeData.RunBegin(spec.Name, ForgeData.Mask(intent, IntentLayer.ComponentNames(doc)), 0);
             var sw = System.Diagnostics.Stopwatch.StartNew();
             Func<string, string, string, string, Task> emit = async (a, g, s, r) =>
-            { Send(new { type = "step", agent = a, gloss = g, state = s, result = r }); await Task.Delay(60); };
+            { ct.ThrowIfCancellationRequested(); if (myId != _currentRunId) return; Send(new { type = "step", agent = a, gloss = g, state = s, result = r }); await Task.Delay(60); };
 
             HOutcome o;
-            try { o = await spec.Execute(doc, plan, op, intent, emit); }
+            ct.ThrowIfCancellationRequested();
+            try { o = await spec.Execute(doc, plan, op, intent, emit); ct.ThrowIfCancellationRequested(); }
+            catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
-                LogRun(spec.Name, intent, doc, "error", false, 0, plan, ex.GetType().Name, sw.ElapsedMilliseconds);
-                Telemetry.Log("edit_run", success: false, swVersion: SwVer(), opsUsed: OpCounter.Count, errorCode: ex.GetType().Name, questionType: "edit", questionSummary: spec.Name);
-                Send(new { type = "error", message = "Couldn't finish that step (" + BoundDetail(ex.Message, 300) + ") — check the model for partial changes, then retry." });
+                string exCode = McpTextCode(ex.Message);
+                LogRun(spec.Name, intent, doc, "error", false, 0, plan, exCode ?? ex.GetType().Name, sw.ElapsedMilliseconds);
+                Telemetry.Log("edit_run", success: false, swVersion: SwVer(), opsUsed: OpCounter.Count, errorCode: exCode ?? ex.GetType().Name, questionType: "edit", questionSummary: spec.Name);
+                if (myId != _currentRunId) return new HOutcome { Error = BoundDetail(ex.Message, 200) };
+                Send(new { type = "error", message = "Couldn't finish that step (" + BoundDetail(ex.Message, 300) + ") — check the model for partial changes, then retry.", code = exCode, sid = QueueActiveSid(), runId = _currentRunId, handler = spec.Name });
                 return new HOutcome { Error = BoundDetail(ex.Message, 200) };
             }
 
@@ -5436,14 +5443,17 @@ namespace Forge.SolidWorks
             {
                 LogRun(spec.Name, intent, doc, "asked", false, 0, plan, durationMs: sw.ElapsedMilliseconds);
                 Telemetry.Log("edit_run", success: false, swVersion: SwVer(), opsUsed: OpCounter.Count, questionType: "edit", questionSummary: spec.Name + " (ask)");
+                if (myId != _currentRunId) return o;
                 Send(new { type = "answer", answer = o.Question });
                 return o;
             }
+            if (o.Error != null && string.IsNullOrEmpty(o.Code)) o.Code = McpTextCode(o.Error);
             if (o.Error != null)
             {
                 LogRun(spec.Name, intent, doc, "error", false, 0, plan, spec.Name, sw.ElapsedMilliseconds);
                 Telemetry.Log("edit_run", success: false, swVersion: SwVer(), opsUsed: OpCounter.Count, errorCode: spec.Name, questionType: "edit", questionSummary: spec.Name);
-                Send(new { type = "error", message = o.Error });
+                if (myId != _currentRunId) return o;
+                Send(new { type = "error", message = o.Error, code = o.Code, sid = QueueActiveSid(), runId = _currentRunId, handler = spec.Name });
                 return o;
             }
 
@@ -5452,10 +5462,10 @@ namespace Forge.SolidWorks
             Telemetry.Log(IsReadHandler(spec.Name) ? "read_run" : "edit_run", success: o.Verified, featuresCount: o.Items,
                 durationMs: sw.ElapsedMilliseconds, swVersion: SwVer(), opsUsed: OpCounter.Count, questionType: "edit", questionSummary: spec.Name);
 
-            if (o.Card != null) { o.Card["runId"] = _currentRunId; o.Card["handler"] = spec.Name; Send(o.Card); }
+            if (o.Card != null) { if (myId != _currentRunId) return o; o.Card["runId"] = _currentRunId; o.Card["handler"] = spec.Name; Send(o.Card); }
             // Unverified but error-free: report the result HONESTLY — never a clean success claim.
-            else if (!o.Verified) Send(new { type = "answer", answer = (string.IsNullOrWhiteSpace(o.Info) ? "Ran, but nothing to show." : o.Info) + " (couldn't verify — check the model.)", runId = _currentRunId, handler = spec.Name });
-            else Send(new { type = "answer", answer = o.Info, runId = _currentRunId, handler = spec.Name });
+            else if (!o.Verified) { if (myId != _currentRunId) return o; Send(new { type = "answer", answer = (string.IsNullOrWhiteSpace(o.Info) ? "Ran, but nothing to show." : o.Info) + " (couldn't verify — check the model.)", runId = _currentRunId, handler = spec.Name }); }
+            else { if (myId != _currentRunId) return o; Send(new { type = "answer", answer = o.Info, runId = _currentRunId, handler = spec.Name }); }
             return o;
         }
 
@@ -5465,8 +5475,9 @@ namespace Forge.SolidWorks
         //      is reported honestly and skipped — never silently dropped (Rule #4: partial success beats total
         //      failure, but every part of the ask must at least be ACKNOWLEDGED). One leg's failure doesn't stop
         //      the rest. ----
-        private async Task RunChainRest(IModelDoc2 doc, IntentPlan plan, List<IntentOperation> ops, string intent)
+        private async Task RunChainRest(IModelDoc2 doc, IntentPlan plan, List<IntentOperation> ops, string intent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
+            string myId = _currentRunId;
             // test-loop false-success fix (suppress-rotate-unsuppress, the regression corpus):
             // "suppress the axis, rotate the assembly 45, then unsuppress the axis" ran all 3 legs, but leg 2
             // (rotate) only ASKED a clarifying question ("which direction?") — ExecuteSpec sent that question as
@@ -5497,8 +5508,10 @@ namespace Forge.SolidWorks
                     action = nextOp.Action = "wall_thickness";
 
                 var nextSpec = Specs().Find(s => Array.IndexOf(s.Actions, action) >= 0);
+                if (myId != _currentRunId) return;
                 if (nextSpec == null)
                 {
+                    if (myId != _currentRunId) return;
                     Send(new { type = "answer", answer = "(also asked: \"" + action + "\" — Forge doesn't have a handler for that yet, skipped; rephrase it as explicit steps and resend)" });
                     incomplete.Add("\"" + action + "\": no handler, skipped");
                     continue;
@@ -5506,32 +5519,40 @@ namespace Forge.SolidWorks
                 bool isAsm = (int)liveDoc.GetType() == (int)swDocumentTypes_e.swDocASSEMBLY;
                 if (nextSpec.AssemblyOnly && !isAsm)
                 {
+                    if (myId != _currentRunId) return;
                     Send(new { type = "answer", answer = "(also asked: \"" + action + "\" — needs the assembly open, skipped; open the assembly (.SLDASM) and resend)" });
                     incomplete.Add("\"" + action + "\": needs an assembly, skipped");
                     continue;
                 }
-                var outcome = await ExecuteSpec(nextSpec, liveDoc, plan, nextOp, intent);
+                var outcome = await ExecuteSpec(nextSpec, liveDoc, plan, nextOp, intent, ct);
+                if (myId != _currentRunId) return;
                 if (outcome == null) incomplete.Add(nextSpec.Name + ": no result");
                 else if (outcome.AskedConfirm) incomplete.Add(nextSpec.Name + " still needs your input (" + outcome.Question + ")");
                 else if (outcome.Error != null) incomplete.Add(nextSpec.Name + " failed (" + outcome.Error + ")");
                 else if (!outcome.Verified) incomplete.Add(nextSpec.Name + " ran but couldn't verify the change");
             }
+            if (myId != _currentRunId) return;
             if (incomplete.Count > 0)
+            {
+                if (myId != _currentRunId) return;
                 Send(new { type = "answer", answer = "Chain not fully done — " + string.Join("; ", incomplete) + "." });
+            }
         }
 
         // ---- a pending preview is awaiting confirmation; returns true if this message resolved it. ----
-        private async Task<bool> ResolvePendingConfirm(string intent)
+        private async Task<bool> ResolvePendingConfirm(string intent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
+            string myId = _currentRunId;
             if (_pendingConfirm == null) return false;
             var pc = _pendingConfirm; _pendingConfirm = null;
             if (!IsAffirmative(intent)) return false;   // not a "go" -> treat as a fresh command
             var doc = App?.ActiveDoc as IModelDoc2;
-            if (doc == null) { Send(new { type = "error", message = "Open the model again to run that." }); return true; }
-            var outcome = await ExecuteSpec(pc.Spec, doc, pc.Plan, pc.Op, pc.Intent);
+            if (doc == null) { if (myId != _currentRunId) return true; Send(new { type = "error", message = "Open the model again to run that." }); return true; }
+            var outcome = await ExecuteSpec(pc.Spec, doc, pc.Plan, pc.Op, pc.Intent, ct);
+            if (myId != _currentRunId) return true;
             // this "go" only confirmed op[0] of a multi-op chain — the rest is still queued (see RunViaPipeline).
             if (pc.Remaining != null && pc.Remaining.Count > 0 && outcome != null && outcome.Error == null && !outcome.AskedConfirm)
-                await RunChainRest(doc, pc.Plan, pc.Remaining, pc.Intent);
+                await RunChainRest(doc, pc.Plan, pc.Remaining, pc.Intent, ct);
             return true;
         }
 
@@ -5545,12 +5566,12 @@ namespace Forge.SolidWorks
         //      handlers with no other offline route live here (ForgePanel.Generate already covers mate/mirror/explode/
         //      material/scan/isolate/resize/batch/simplify); everything else returns false so the existing offline regex
         //      blocks / legacy path still handle it. Returns true iff this handled the command. ----
-        private async Task<bool> TryLocalFallback(string intent, IModelDoc2 doc)
+        private async Task<bool> TryLocalFallback(string intent, IModelDoc2 doc, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             // COMPOUND CREATE first — the cloud never parses a two-step "create X and add Y on top" ask into a runnable
             // plan, so it lands here as a 0-op / unmatched-action fallback. Run the primary-then-secondary flow before
             // LocalActionFor can hand it to a single-shape handler (which would then guardrail-refuse on "and"/"on top").
-            if (await TryRunCompoundCreate(intent)) return true;
+            if (await TryRunCompoundCreate(intent, ct)) return true;
 
             string action = LocalActionFor(intent);
             if (action == null) return false;
@@ -5577,14 +5598,14 @@ namespace Forge.SolidWorks
                     return true;
                 }
             }
-            await ExecuteSpec(spec, doc, plan, op, intent);
+            await ExecuteSpec(spec, doc, plan, op, intent, ct);
             return true;
         }
 
         // ---- COMPOUND CREATE ("create X and add Y on top"): run the primary solid through its normal spec, then fuse the
         //      secondary feature onto the freshly-created part's top face. Returns true iff this command was a confident
         //      compound (handled, or reported honestly); false lets the single-shape paths + guardrail keep their behaviour.
-        private async Task<bool> TryRunCompoundCreate(string intent)
+        private async Task<bool> TryRunCompoundCreate(string intent, System.Threading.CancellationToken ct = default(System.Threading.CancellationToken))
         {
             if (IsEditPhrasing(intent)) return false; // "build up the flange and …": an edit, not a two-step from-scratch
             var comp = CompoundCreate.Parse(intent);
@@ -5603,7 +5624,7 @@ namespace Forge.SolidWorks
             var op = new IntentOperation { Action = action };
             plan.Operations.Add(op);
 
-            var o = await ExecuteSpec(spec, App?.ActiveDoc as IModelDoc2, plan, op, comp.PrimaryIntent);
+            var o = await ExecuteSpec(spec, App?.ActiveDoc as IModelDoc2, plan, op, comp.PrimaryIntent, ct);
             // Only attempt the secondary when the primary spec actually created a document/solid (Items>0) and didn't
             // error or ask — otherwise the active doc may still be the user's pre-existing model, which we must not touch.
             if (o == null || o.Error != null || o.AskedConfirm || o.Items <= 0) return true;
@@ -5643,19 +5664,23 @@ namespace Forge.SolidWorks
             private readonly System.Diagnostics.Stopwatch _sw;
             private readonly System.Text.StringBuilder _buf = new System.Text.StringBuilder();
             private readonly string _label;
+            private readonly string _sid;
+            private readonly string _runId;
             private DateTime _lastFlush = DateTime.MinValue;
 
-            public ThinkRelay(string label, Action<object> send, Func<bool> alive = null)
+            public ThinkRelay(string label, Action<object> send, Func<bool> alive = null, string sid = null, string runId = null)
             {
                 _label = label ?? "Thinking";
                 _send = send;
                 _alive = alive;
+                _sid = sid;
+                _runId = runId;
                 try { _ui = System.Threading.SynchronizationContext.Current; } catch { }
                 _sw = System.Diagnostics.Stopwatch.StartNew();
             }
             public void Start(string model)
             {
-                Post(new { type = "thinkStart", model = model, label = _label });
+                Post(new { type = "thinkStart", model = model, label = _label, runId = _runId, sid = _sid });
             }
             private bool _ended; // End() won: late deltas are dropped, never posted after thinkEnd
             public void OnDelta(string kind, string text)
@@ -5675,14 +5700,14 @@ namespace Forge.SolidWorks
             {
                 string chunk;
                 lock (_buf) { chunk = _buf.ToString(); _buf.Clear(); }
-                if (chunk.Length > 0) Post(new { type = "think", text = chunk });
+                if (chunk.Length > 0) Post(new { type = "think", text = chunk, runId = _runId, sid = _sid });
             }
             public void End(bool interrupted)
             {
                 lock (_buf) { if (_ended) return; _ended = true; } // idempotent: double-End sends one thinkEnd
                 Flush();
                 try { _sw.Stop(); } catch { }
-                Post(new { type = "thinkEnd", seconds = (int)_sw.Elapsed.TotalSeconds, interrupted = interrupted });
+                Post(new { type = "thinkEnd", seconds = (int)_sw.Elapsed.TotalSeconds, interrupted = interrupted, runId = _runId, sid = _sid });
             }
             private void Post(object msg)
             {
@@ -5736,25 +5761,77 @@ namespace Forge.SolidWorks
             catch { return false; }
         }
 
+        private static string McpTextCode(string text)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(text)) return null;
+                if (text.IndexOf("needs_auth", System.StringComparison.OrdinalIgnoreCase) >= 0) return "needs_auth";
+                if (text.IndexOf("nokey", System.StringComparison.OrdinalIgnoreCase) >= 0) return "nokey";
+                if (text.IndexOf("auth", System.StringComparison.OrdinalIgnoreCase) >= 0) return "auth";
+            }
+            catch { }
+            return null;
+        }
+
+        private static string McpOutcomeCode(McpBuild.McpBuildOutcome mc)
+        {
+            try
+            {
+                var p = typeof(McpBuild.McpBuildOutcome).GetProperty("Code");
+                if (p != null)
+                {
+                    string v = null;
+                    try { v = p.GetValue(mc, null) as string; } catch { v = null; }
+                    if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
+                }
+            }
+            catch { }
+            try
+            {
+                string e = mc != null ? mc.Error : null;
+                return McpTextCode(e);
+            }
+            catch { }
+            return null;
+        }
+
+        private static string McpOutcomeSid(McpBuild.McpBuildOutcome mc, string fallback)
+        {
+            try
+            {
+                var p = typeof(McpBuild.McpBuildOutcome).GetProperty("Sid");
+                if (p == null) p = typeof(McpBuild.McpBuildOutcome).GetProperty("sid");
+                if (p == null) p = typeof(McpBuild.McpBuildOutcome).GetProperty("RunId");
+                if (p != null)
+                {
+                    string v = null;
+                    try { v = p.GetValue(mc, null) as string; } catch { v = null; }
+                    if (!string.IsNullOrWhiteSpace(v)) return v;
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
         // MCP BUILD runner: explicit "mcp" asks, assembly from-scratch builds, and 3+-step compounds
         // execute as LLM-authored tool plans against the SolidWorks-MCP server. True when claimed
         // (success OR honest error); false falls through (bare/single-part -> recipe/deterministic paths).
         private async Task<bool> TryRunMcpBuild(string intent, System.Threading.CancellationToken ct, string sid)
         {
             if (!McpBuild.IsMcpCreate(intent)) return false;
-            if (ProviderFactoryAvailable() == false) return false;
-
-            string myId = _currentRunId; // a newer Generate owns the panel: stay silent when stale
+            string myId = _currentRunId;
+            if (ProviderFactoryAvailable() == false) { if (myId != _currentRunId) return true; Send(new { type = "error", code = "nokey", message = "No provider key saved \u2014 save a key in Settings \u2192 Provider, then resend.", runId = _currentRunId, sid = sid, handler = "mcp_build" }); return true; }
             try { PanelCapture.Log("parse", new { intent, action = "mcp_build", confidence = 1.0, routed = "mcp_build", source = "mcp-build" }); } catch { }
             Func<string, string, string, string, Task> emitM = async (a, g, s, r) =>
-            { if (myId != _currentRunId) return; Send(new { type = "step", agent = a, gloss = g, state = s, result = r }); await Task.Delay(60); };
-            var relay = new ThinkRelay("Planning", msg => Send(msg), () => myId == _currentRunId);
+            { if (myId != _currentRunId) return; Send(new { type = "step", agent = a, gloss = g, state = s, result = r, runId = _currentRunId, sid = sid }); await Task.Delay(60); };
+            var relay = new ThinkRelay("Planning", msg => Send(msg), () => myId == _currentRunId, sid, myId);
             try { relay.Start(Forge.Providers.ProviderFactory.CurrentModel() ?? "the selected model"); } catch { }
             McpBuild.McpBuildOutcome mc;
             // The approval gate posts its cards through this sender: without it the panel never
             // shows the approve/reject card and any gated tool hangs until stop. Stale-guarded so
             // a superseded run's late card can't hijack the new run's approval flow.
-            var mySender = new Action<JObject>(card => { if (myId == _currentRunId) Send(card); });
+            var mySender = new Action<JObject>(card => { if (myId == _currentRunId) { try { if (card["runId"] == null) card["runId"] = _currentRunId; if (card["sid"] == null) card["sid"] = sid; } catch { } Send(card); } });
             McpBuild.CardSender = mySender;
             try { mc = await McpBuild.RunAgent(intent, emitM, ct, relay.OnDelta, sid, mySender, () => myId == _currentRunId); relay.End(mc == null || mc.Error == "INTERRUPTED"); }
             catch (OperationCanceledException)
@@ -5764,7 +5841,7 @@ namespace Forge.SolidWorks
                 {
                     if (!ct.IsCancellationRequested)
                     {
-                        Send(new { type = "error", message = "Timed out after 10 minutes of thinking — what built so far stays open; check the model, then edit and resend.", runId = _currentRunId, handler = "mcp_build" });
+                        Send(new { type = "error", code = "timeout", message = "Timed out after 10 minutes of thinking — what built so far stays open; check the model, then edit and resend.", runId = _currentRunId, sid = sid, handler = "mcp_build" });
                         try { NotifyToast("Forge timed out", "Timed out after 10 minutes of thinking — what built so far stays open; check the model, then edit and resend."); } catch { }
                     }
                     else
@@ -5781,7 +5858,8 @@ namespace Forge.SolidWorks
                     string answer = "Build failed (" + BoundDetail(ex.Message, 300) + ") — what built so far stays open; edit and resend.";
                     if (myId == _currentRunId)
                     {
-                        Send(new { type = "answer", answer = answer, runId = _currentRunId, handler = "mcp_build" });
+                        string exCode = McpTextCode(ex.Message);
+                        Send(new { type = "error", code = exCode, message = answer, runId = _currentRunId, sid = sid, handler = "mcp_build" });
                         try { NotifyToast("Forge failed", "Build failed (" + BoundDetail(ex.Message, 300) + ")"); } catch { }
                     }
                     return true;
@@ -5793,17 +5871,20 @@ namespace Forge.SolidWorks
             {
                 if (mc.Error == "INTERRUPTED")
                 {
-                    Send(new { type = "answer", answer = "Interrupted — partial thinking is kept above. ↩ revert a turn, or edit and resend.", runId = _currentRunId, handler = "mcp_build" });
+                    if (myId != _currentRunId) return true;
+                    Send(new { type = "answer", answer = "Interrupted — partial thinking is kept above. ↩ revert a turn, or edit and resend.", runId = _currentRunId, sid = McpOutcomeSid(mc, sid), handler = "mcp_build" });
                     try { NotifyToast("Forge done", "Run interrupted — partial thinking is kept above."); } catch { }
                 }
                 else
                 {
-                    Send(new { type = "answer", answer = mc.Error, runId = _currentRunId, handler = "mcp_build" });
+                    if (myId != _currentRunId) return true;
+                    Send(new { type = "error", code = McpOutcomeCode(mc), message = mc.Error, runId = _currentRunId, sid = McpOutcomeSid(mc, sid), handler = "mcp_build" });
                     try { NotifyToast("Forge failed", mc.Error); } catch { }
                 }
                 return true;
             }
-            Send(new { type = "answer", answer = mc.Summary, runId = _currentRunId, handler = "mcp_build" });
+            if (myId != _currentRunId) return true;
+            Send(new { type = "answer", answer = mc.Summary, runId = _currentRunId, sid = sid, handler = "mcp_build" });
             try { NotifyToast("Forge done", mc.Summary); } catch { }
             return true;
         }

@@ -40,7 +40,8 @@ namespace Forge.SolidWorks
         public static string PrivacySummary() =>
             (ShareUsage ? "Anonymous usage sharing is ON" : "Anonymous usage sharing is OFF") +
             ". Collected (when ON): masked commands, what Forge understood, verified outcome, part-count buckets, time saved — tied only to an anonymous install ID. " +
-            "NEVER collected: geometry, dimensions, file names, part names, screenshots, or BOM. Say 'share data off' or 'share data on' to change it.";
+            "Usage telemetry never includes: geometry, dimensions, file names, part names, screenshots, or BOM. " +
+            "With sharing OFF, anonymous usage events stop, but hosted intent parsing and provider calls still send the redacted prompt, dimension names/values, feature/dependency names, component names, positions/materials, and recent prompts to getforge.build / the chosen provider. Say 'share data off' or 'share data on' to change it.";
         private static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge");
         private static string P(string f) => Path.Combine(Dir, f);
 
@@ -69,6 +70,7 @@ namespace Forge.SolidWorks
         private static long _settingsLen;
         static ForgeData()
         {
+            try { SweepTmpOrphans(); } catch { }
             try
             {
                 var f = P("settings.json");
@@ -99,33 +101,89 @@ namespace Forge.SolidWorks
                         {
                             FileInfo fi = new FileInfo(p);
                             if (!fi.Exists) { stamp = DateTime.MinValue; len = -1; }
-                            else { stamp = File.GetLastWriteTimeUtc(p); len = fi.Length; }
+                            else { stamp = fi.LastWriteTimeUtc; len = fi.Length; }
                         }
                         catch { return _shareUsage; }
-                        if (stamp != _settingsStampUtc || len != _settingsLen)
+                        if (stamp == _settingsStampUtc && len == _settingsLen) return _shareUsageLoaded ? _shareUsage : false;
+                        bool exists = false;
+                        string text = null;
+                        DateTime stamp2 = stamp;
+                        long len2 = len;
+                        try
                         {
-                            lock (_lock)
+                            exists = File.Exists(p);
+                            if (exists) text = File.ReadAllText(p);
+                            try
                             {
-                                try
+                                FileInfo sfi = new FileInfo(p);
+                                if (sfi.Exists) { stamp2 = sfi.LastWriteTimeUtc; len2 = sfi.Length; }
+                                else { exists = false; text = null; stamp2 = DateTime.MinValue; len2 = -1; }
+                            }
+                            catch { }
+                        }
+                        catch { exists = false; text = null; }
+                        bool value = false;
+                        if (exists && text != null)
+                        {
+                            try { value = (bool?)(JObject.Parse(text)["shareUsage"]) ?? false; }
+                            catch { value = false; }
+                        }
+                        lock (_lock)
+                        {
+                            try
+                            {
+                                if (stamp != _settingsStampUtc || len != _settingsLen)
                                 {
-                                    FileInfo rfi = new FileInfo(p);
-                                    if (!rfi.Exists)
+                                    DateTime curStamp = DateTime.MinValue;
+                                    long curLen = -1;
+                                    try
                                     {
-                                        _shareUsage = false;
-                                        _settingsStampUtc = DateTime.MinValue;
-                                        _settingsLen = -1;
+                                        FileInfo curFi = new FileInfo(p);
+                                        if (curFi.Exists) { curStamp = curFi.LastWriteTimeUtc; curLen = curFi.Length; }
                                     }
-                                    else
+                                    catch { return _shareUsageLoaded ? _shareUsage : false; }
+                                    if (curStamp != stamp2 || curLen != len2)
                                     {
-                                        try { _shareUsage = (bool?)(JObject.Parse(File.ReadAllText(p))["shareUsage"]) ?? false; }
-                                        catch { _shareUsage = false; }
-                                        try { FileInfo sfi = new FileInfo(p); _settingsStampUtc = File.GetLastWriteTimeUtc(p); _settingsLen = sfi.Length; }
-                                        catch { _settingsStampUtc = stamp; _settingsLen = len; }
+                                        try
+                                        {
+                                            bool reExists = File.Exists(p);
+                                            string reText = reExists ? File.ReadAllText(p) : null;
+                                            DateTime reStamp = DateTime.MinValue;
+                                            long reLen = -1;
+                                            try
+                                            {
+                                                FileInfo reFi = new FileInfo(p);
+                                                if (reFi.Exists) { reStamp = reFi.LastWriteTimeUtc; reLen = reFi.Length; }
+                                                else { reExists = false; reText = null; }
+                                            }
+                                            catch { return false; }
+                                            DateTime reVerifyStamp = DateTime.MinValue;
+                                            long reVerifyLen = -1;
+                                            try
+                                            {
+                                                FileInfo reVerifyFi = new FileInfo(p);
+                                                if (reVerifyFi.Exists) { reVerifyStamp = reVerifyFi.LastWriteTimeUtc; reVerifyLen = reVerifyFi.Length; }
+                                            }
+                                            catch { return false; }
+                                            if (reVerifyStamp != reStamp || reVerifyLen != reLen) return false;
+                                            if (reExists && reText != null)
+                                            {
+                                                try { value = (bool?)(JObject.Parse(reText)["shareUsage"]) ?? false; }
+                                                catch { value = false; }
+                                            }
+                                            else value = false;
+                                            stamp2 = reStamp;
+                                            len2 = reLen;
+                                        }
+                                        catch { return false; }
                                     }
+                                    _shareUsage = value;
+                                    _settingsStampUtc = stamp2;
+                                    _settingsLen = len2;
                                     _shareUsageLoaded = true;
                                 }
-                                catch { }
                             }
+                            catch { }
                         }
                     }
                     catch { }
@@ -133,29 +191,137 @@ namespace Forge.SolidWorks
                 }
                 set
                 {
+                    string ignored;
+                    TrySetShareUsage(value, out ignored);
+                }
+            }
+
+        public static bool TrySetShareUsage(bool value, out string error)
+        {
+            error = null;
+            try { SweepTmpOrphans(); } catch { }
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                string p = P("settings.json");
+                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                bool placed = false;
+                string failDetail = null;
+                try
+                {
+                    File.WriteAllText(tmp, new JObject { ["shareUsage"] = value }.ToString());
+                    if (File.Exists(p))
+                    {
+                        try { File.Replace(tmp, p, null); placed = true; }
+                        catch (Exception replaceEx)
+                        {
+                            try { File.Copy(tmp, p, true); placed = true; }
+                            catch (Exception copyEx) { failDetail = copyEx.Message; placed = false; }
+                            try { File.Delete(tmp); } catch { }
+                            if (!placed && failDetail == null) failDetail = replaceEx.Message;
+                        }
+                    }
+                    else
+                    {
+                        try { File.Move(tmp, p); placed = true; }
+                        catch (Exception moveEx)
+                        {
+                            try
+                            {
+                                if (File.Exists(p))
+                                {
+                                    try { File.Copy(tmp, p, true); placed = true; }
+                                    catch { placed = false; }
+                                    try { File.Delete(tmp); } catch { }
+                                }
+                                else throw moveEx;
+                            }
+                            catch { placed = false; failDetail = moveEx.Message; }
+                            if (!placed)
+                            {
+                                try { File.Delete(tmp); } catch { }
+                            }
+                        }
+                    }
+                }
+                catch (Exception writeEx)
+                {
+                    try { File.Delete(tmp); } catch { }
+                    error = "Couldn't save sharing preference (" + BoundDetail(writeEx.Message) + ") — try again.";
+                    return false;
+                }
+                try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                if (!placed)
+                {
+                    error = "Couldn't save sharing preference (" + BoundDetail(failDetail ?? "write failed") + ") — try again.";
+                    return false;
+                }
+                DateTime stamp = DateTime.MinValue;
+                long len = -1;
+                try { FileInfo sfi = new FileInfo(p); stamp = sfi.LastWriteTimeUtc; len = sfi.Length; }
+                catch { }
+                lock (_lock)
+                {
+                    _shareUsage = value;
+                    _shareUsageLoaded = true;
+                    _settingsStampUtc = stamp;
+                    _settingsLen = len;
+                }
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = "Couldn't save sharing preference (" + BoundDetail(ex.Message) + ") — try again.";
+                return false;
+            }
+        }
+        private static string BoundDetail(string s)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return "";
+                s = s.Trim();
+                return s.Length <= 200 ? s : s.Substring(0, 200);
+            }
+            catch { return ""; }
+        }
+        private static bool _tmpSwept;
+        private static readonly object _tmpSweepLock = new object();
+        private static void SweepTmpOrphans()
+        {
+            lock (_tmpSweepLock)
+            {
+                if (_tmpSwept) return;
+                _tmpSwept = true;
+            }
+            try
+            {
+                string appForge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge");
+                string[] dirs = new string[] { Path.Combine(appForge, "agent"), appForge, Path.Combine(appForge, "keys") };
+                DateTime cutoff = DateTime.UtcNow - TimeSpan.FromHours(24);
+                foreach (string d in dirs)
+                {
+                    string[] files = null;
                     try
                     {
-                        Directory.CreateDirectory(Dir);
-                        string p = P("settings.json");
-                        string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                        if (!Directory.Exists(d)) continue;
+                        files = Directory.GetFiles(d, "*.tmp");
+                    }
+                    catch { continue; }
+                    if (files == null) continue;
+                    foreach (string f in files)
+                    {
                         try
                         {
-                            File.WriteAllText(tmp, new JObject { ["shareUsage"] = value }.ToString());
-                            if (File.Exists(p)) File.Replace(tmp, p, null);
-                            else File.Move(tmp, p);
+                            DateTime w = File.GetLastWriteTimeUtc(f);
+                            if (w > cutoff) continue;
+                            try { File.Delete(f); } catch { }
                         }
-                        catch
-                        {
-                            try { File.Delete(tmp); } catch { }
-                            throw;
-                        }
-                        _shareUsage = value;
-                        _shareUsageLoaded = true;
-                        try { FileInfo sfi = new FileInfo(p); _settingsStampUtc = File.GetLastWriteTimeUtc(p); _settingsLen = sfi.Length; }
                         catch { }
                     }
-                    catch { }
                 }
+            }
+            catch { }
         }
 
         // ---- NAME MASKING: replace any real component name (and file-name-looking tokens) with <part>. Applied
@@ -253,7 +419,7 @@ namespace Forge.SolidWorks
                 if (ShareUsage)
                 {
                     string json = ev.ToString(Formatting.None);
-                    Task.Run(async () => { try { await Cloud.PostAsync("https://www.getforge.build/api/telemetry", json); } catch { } });
+                    Task.Run(async () => { try { if (!ShareUsage) return; await Cloud.PostAsync("https://www.getforge.build/api/telemetry", json); } catch { } });
                 }
             }
             catch { }
@@ -265,6 +431,9 @@ namespace Forge.SolidWorks
         {
             try
             {
+                try { maskedPrompt = string.IsNullOrEmpty(maskedPrompt) ? maskedPrompt : Mask(RedactSecrets(maskedPrompt), null); } catch { maskedPrompt = "[REDACTED]"; }
+                try { userDidMasked = string.IsNullOrEmpty(userDidMasked) ? userDidMasked : Mask(RedactSecrets(userDidMasked), null); } catch { userDidMasked = "[REDACTED]"; }
+                try { rephraseOfMasked = string.IsNullOrEmpty(rephraseOfMasked) ? rephraseOfMasked : Mask(RedactSecrets(rephraseOfMasked), null); } catch { rephraseOfMasked = "[REDACTED]"; }
                 var ev = new JObject
                 {
                     ["schema_version"] = SchemaVersion, ["ts"] = DateTime.UtcNow.ToString("o"), ["install_id"] = InstallId,
@@ -272,7 +441,7 @@ namespace Forge.SolidWorks
                     ["prompt_masked"] = maskedPrompt, ["user_did"] = userDidMasked, ["rephrase_of"] = rephraseOfMasked
                 };
                 Append("events.jsonl", ev); Append("corrections.jsonl", ev);
-                if (ShareUsage) { string j = ev.ToString(Formatting.None); Task.Run(async () => { try { await Cloud.PostAsync("https://www.getforge.build/api/telemetry", j); } catch { } }); }
+                if (ShareUsage) { string j = ev.ToString(Formatting.None); Task.Run(async () => { try { if (!ShareUsage) return; await Cloud.PostAsync("https://www.getforge.build/api/telemetry", j); } catch { } }); }
             }
             catch { }
         }
@@ -293,7 +462,7 @@ namespace Forge.SolidWorks
                 };
                 Append("events.jsonl", ev);
                 if (rating < 0) Append("failures.jsonl", ev);  // thumbs-down feeds the improvement backlog
-                if (ShareUsage) { string j = ev.ToString(Formatting.None); Task.Run(async () => { try { await Cloud.PostAsync("https://www.getforge.build/api/telemetry", j); } catch { } }); }
+                if (ShareUsage) { string j = ev.ToString(Formatting.None); Task.Run(async () => { try { if (!ShareUsage) return; await Cloud.PostAsync("https://www.getforge.build/api/telemetry", j); } catch { } }); }
             }
             catch { }
         }
@@ -309,6 +478,9 @@ namespace Forge.SolidWorks
         {
             try
             {
+                try { maskedDescription = string.IsNullOrEmpty(maskedDescription) ? maskedDescription : Mask(RedactSecrets(maskedDescription), null); } catch { maskedDescription = "[REDACTED]"; }
+                try { failedOp = string.IsNullOrEmpty(failedOp) ? failedOp : Mask(RedactSecrets(failedOp), null); } catch { failedOp = "[REDACTED]"; }
+                try { error = string.IsNullOrEmpty(error) ? error : Mask(RedactSecrets(error), null); } catch { error = "[REDACTED]"; }
                 var ev = new JObject
                 {
                     ["schema_version"] = SchemaVersion,
@@ -375,6 +547,7 @@ namespace Forge.SolidWorks
         public static string FailureCorpusPath => P("failures-corpus.jsonl");
 
         private static readonly object _lock = new object();
+        private static readonly object _appendGate = new object();
         private const long MaxLogBytes = 8L * 1024L * 1024L;
         private const int LogKeep = 3;
         private static void RotateIfNeeded(string path)
@@ -411,9 +584,9 @@ namespace Forge.SolidWorks
         {
             string line;
             try { line = ev.ToString(Formatting.None) + "\n"; } catch { return; }
-            string path = P(file);
-            try { Directory.CreateDirectory(Dir); } catch { return; }
-            try { lock (_lock) { RotateIfNeeded(path); File.AppendAllText(path, line); } } catch { }
+            string path;
+            try { path = P(file); Directory.CreateDirectory(Dir); } catch { return; }
+            lock (_appendGate) { try { RotateIfNeeded(path); File.AppendAllText(path, line); } catch { } }
         }
         public static string EventsPath => P("events.jsonl");
         public static string FailuresPath => P("failures.jsonl");

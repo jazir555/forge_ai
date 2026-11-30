@@ -1,0 +1,130 @@
+# Convergence Wave Log
+
+Tracks fix-verifier convergence waves toward a clean verifier run.
+Prior wave history lives only in `docs/KILO-PARITY.md` § `Implemented this cycle`
+(all items listed there verified in current source at time of writing).
+
+## Wave entry schema
+
+Each wave entry records:
+
+| Field | Meaning |
+|---|---|
+| wave number | Sequential wave id (`wave-1`, `wave-2`, …) |
+| date | UTC date of the wave (`YYYY-MM-DD`) |
+| scope | Subsystems touched this wave (e.g. writers/reflection/queue-maps/telemetry) |
+| findings count by severity | `critical / major / minor` counts from the verifier + manual review |
+| fixes applied | Concrete fixes landed (symbol/file names, not line numbers) |
+| verifier verdict | `ALL-CLEAR` or `OPEN` + residual finding list |
+| regressions introduced | New failures caused by this wave's fixes (count + description) |
+| open-carryover count | Unresolved items carried to the next wave (count + list) |
+
+## Recurrence table (known recurring themes)
+
+Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
+
+| Theme | Description | Status at wave-1 | Last seen | Hits |
+|---|---|---|---|---|
+| persist-result ignored at call sites | Writer call sites drop/ignore persist results | `allowTool` / `toolPolicySet` / `renameHistory` / `denyTool` fixed this wave | wave-1 | 1 |
+| atomic-write fallback gaps | `McpBuild` / `KeyStore` / `ForgeConfig` / `ForgeData` missing atomic-write fallback | Fixed across waves | wave-1 | 1 |
+| queue-map leaks on delete/evict/reset | Queue maps leak entries on delete / evict / reset paths | Fixed this wave | wave-1 | 1 |
+| telemetry TOCTOU / race windows | Telemetry time-of-check-time-of-use and race windows | Fixed across waves | wave-1 | 1 |
+| reflection dispatch staleness | Reflection dispatch tables go stale after catalog changes | Fixed this wave | wave-1 | 1 |
+| docs-vs-code label drift | Doc labels drift from code symbols (known instance: telemetry label) | Fixed — panel label/footnote match docs, verified wave-1 | wave-1 | 1 |
+| fix-agent overclaim on scan caps | Fix agent claimed capped scan; blind validation proved in-memory scans uncapped | Fixed — 200-session guards added to both in-memory scans | wave-2 | 1 |
+
+## Waves
+
+### wave-1 — 2026-11-30
+
+- **Scope:** writers / reflection / queue-maps / telemetry.
+- **Findings by severity:** critical 0 / major 3 / minor 0 — 3 residual
+  persist-result call sites caught by the verifier after agents claimed done.
+- **Fixes applied:** manual fix of the 3 residual persist-result call sites
+  (`allowTool` / `toolPolicySet` / `renameHistory` / `denyTool` family);
+  queue-map delete/evict/reset leak fixes; reflection dispatch staleness fix;
+  telemetry TOCTOU/race fixes; atomic-write fallback gaps
+  (`McpBuild` / `KeyStore` / `ForgeConfig` / `ForgeData`) closed across waves.
+- **Verifier verdict:** ALL-CLEAR after manual fix.
+- **Regressions introduced:** 0.
+- **Open carryover (2):**
+  1. Ledger source refs still UNPINNED.
+  2. No committed harness fixtures.
+
+### wave-2 — 2026-11-30
+
+- **Scope:** process infrastructure — parity ledger, blind validation,
+  regression gate, convergence tracking; plus blind-validation finding fix.
+- **Findings by severity:** critical 0 / major 0 / minor 1 — blind validator
+  caught a fix-agent overclaim (`QueueSidForItem` in-memory scans uncapped
+  while the fix claimed capped scans).
+- **Fixes applied:** 200-session scan guards on both in-memory scans
+  (`scanGuard1` / `scanGuard2`); `WAVE-LOG.md` label-drift row corrected to
+  fixed; ledger `docs/PARITY-LEDGER.json` created (80 rows, all `claimed`,
+  all source refs `UNPINNED`, zero executable evidence); `tools/regression-gate.ps1`
+  created (9 gates: 6 builds + panel syntax + hash sweep + tsc).
+- **Verifier verdict:** ALL-CLEAR — ledger JSON independently re-parsed and
+  field-checked (80 rows, unique ids); regression gate re-run independently:
+  9/9 PASS after the scan-guard fix.
+- **Regressions introduced:** 0.
+- **Open carryover (3):**
+  1. Ledger source refs still UNPINNED (no Kilo repo vendored).
+  2. No committed harness fixtures — behavioural equivalence still unproven.
+  3. Zero ledger rows `behaviourally-verified`; per-row evidence not yet linked.
+
+### wave-3 — 2026-11-30
+
+- **Scope:** blind re-validation (writers + reflection/telemetry), ledger
+  evidence linking, harness fixtures; assumed all prior claims incomplete.
+- **Findings by severity:** critical 0 / major 0 / minor 1 — blind validator
+  proved `SweepTmpOrphans` (`ForgePanel.cs`) unbounded while sibling sweeps
+  (`McpBuild`, `KeyStore`) are capped; everything else re-proven PASS from
+  source (all writers via helper, all call sites honor persist bools,
+  4/4 `GetMethod` sites pinned, scan guards present, telemetry gates hold).
+- **Fixes applied:** 200-scan/100-delete caps in `SweepTmpOrphans`;
+  evidence strings on all 80 ledger rows (79 gate-grounded + dated,
+  1 explicit no-coverage); `solidworks/Harness/tests/` fixtures (5 request
+  JSONs + EXPECTEDRESULTS + README, schema-checked against `Harness.cs`
+  parsing lines, declared unrunned).
+- **Verifier verdict:** ALL-CLEAR — ledger re-parsed (80 rows, all `claimed`,
+  0 pinned, 0 `behaviourally-verified`); fixture JSONs re-parsed (5/5);
+  `GetMethod` re-grepped (4 hits, all pinned); regression gate re-run: 9/9.
+- **Regressions introduced:** 0.
+- **Open carryover (3):**
+  1. Ledger source refs still UNPINNED (no Kilo repo vendored).
+  2. Fixtures unrunned — no SolidWorks execution yet; zero rows
+     `behaviourally-verified`.
+  3. `delta-scheduled-goals-cron` row has no executable coverage at all.
+
+### wave-4 — 2026-11-30
+
+- **Scope:** Kilo upstream clone + source-ref pinning; first live SolidWorks
+  harness runs; ledger promotion on recorded evidence.
+- **Findings by severity:** critical 0 / major 0 / minor 2 —
+  (a) first SW instance never loaded Forge (stale pre-registration process
+  conflicted; clean restart loads the add-in — mechanism itself proven);
+  (b) run-08 compound refusal rationale misstates the top-face shorter side
+  as 8 mm on a 100×60 top (fail-closed direction is correct, measurement or
+  message is suspect — fix queued, not yet dispatched).
+- **Fixes applied:** cloned `Kilo-Org/kilocode` to
+  `C:\Users\mmeadow\Documents\kilo-upstream` @ `286c1cc`
+  (full SHA `286c1cc5963b8c36c1888c6145d5b07bfbb04375`); all 69 pinnable
+  ledger rows verified file+anchor against the clone and merged
+  (`kilo@286c1cc:<path#anchor>`, 0 UNPINNED remain, 11 honest
+  NO-COUNTERPART); archived 5 result JSONs to
+  `solidworks/Harness/tests/runs/`; request-03 marked RUNNED/PASS;
+  appended 4 Forge-only CAD rows as `behaviourally-verified`.
+- **Verifier verdict:** ALL-CLEAR on process — pin map re-verified 69/69
+  file+anchor, 0 bad; ledger re-parsed (84 rows: 80 claimed, 4 verified);
+  no source edits since the last 9/9 gate, so no rebuild needed. CAD
+  behavior itself is proven by the runs, not by compilation.
+- **Recorded behavioral evidence (SolidWorks 2026 SP5.2, live harness):**
+  plate 50×50×10 verified 25000 mm³ exact; sphere d=20 verified 4188.79 mm³
+  (= 4/3·π·10³); compound plate+boss fully verified (secondary +71 mm³);
+  recipe fixture-03 all five flags true with exact 100×50×10 bbox.
+- **Regressions introduced:** 0.
+- **Open carryover (3):**
+  1. Fixtures 01/02/04/05 still unrunned (need an existing model file;
+     03 runned PASS).
+  2. Run-08 refusal size rationale needs a fix wave (suspect 8 mm claim).
+  3. `delta-scheduled-goals-cron` row still has no executable coverage.

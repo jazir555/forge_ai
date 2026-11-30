@@ -495,6 +495,9 @@ namespace Forge.SolidWorks
             public string SessionId;
             public bool HttpReady;
             public bool HttpFailed;
+            public bool HandshakeBusy;
+            public ManualResetEventSlim HandshakeGate;
+            public long HandshakeSeq;
             public readonly StringBuilder StderrTail = new StringBuilder();
         }
 
@@ -1550,48 +1553,91 @@ namespace Forge.SolidWorks
             cfg.Name = name;
             if (!cfg.Enabled)
                 throw new McpException("MCP server '" + name + "' is disabled — turn it on in Settings → MCP server, then retry.");
-            int initTimeout;
-            bool acquired = false;
-            try
+            int initTimeout = timeoutMs > 0 ? timeoutMs : cfg.EffectiveStartTimeoutMs;
+            var init = new JObject
             {
-                if (ct.CanBeCanceled) await StartGate.WaitAsync(ct).ConfigureAwait(false);
-                else await StartGate.WaitAsync().ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) { throw; } // stop during download: never enter the handshake
-            acquired = true;
-            try
+                ["protocolVersion"] = "2024-11-05",
+                ["capabilities"] = new JObject
+                {
+                    ["tools"] = new JObject { ["listChanged"] = true },
+                    ["resources"] = new JObject { ["subscribe"] = false, ["listChanged"] = true },
+                    ["prompts"] = new JObject { ["listChanged"] = true },
+                    ["roots"] = new JObject { ["listChanged"] = true }
+                },
+                ["clientInfo"] = new JObject { ["name"] = "Forge", ["version"] = "1.0" }
+            };
+            if (cfg.IsHttp)
             {
-                int want = timeoutMs > 0 ? timeoutMs : cfg.EffectiveStartTimeoutMs;
-                initTimeout = want;
-                var init = new JObject
+                string url = ExpandAndCheckUrl(name, cfg.Url ?? "");
+                var headers = cfg.Headers;
+                while (true)
                 {
-                    ["protocolVersion"] = "2024-11-05",
-                    ["capabilities"] = new JObject
+                    bool alreadyReady = false;
+                    bool isOwner = false;
+                    ManualResetEventSlim waitEv = null;
+                    long waitSeq = 0;
+                    long ownSeq = 0;
+                    try
                     {
-                        ["tools"] = new JObject { ["listChanged"] = true },
-                        ["resources"] = new JObject { ["subscribe"] = false, ["listChanged"] = true },
-                        ["prompts"] = new JObject { ["listChanged"] = true },
-                        ["roots"] = new JObject { ["listChanged"] = true }
-                    },
-                    ["clientInfo"] = new JObject { ["name"] = "Forge", ["version"] = "1.0" }
-                };
-                if (cfg.IsHttp)
-                {
-                    bool alreadyReady;
-                    lock (Gate)
+                        if (ct.CanBeCanceled) await StartGate.WaitAsync(ct).ConfigureAwait(false);
+                        else await StartGate.WaitAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    try
                     {
-                        var conn = GetConnLocked(name);
-                        alreadyReady = conn.HttpReady && !conn.HttpFailed;
-                        if (!alreadyReady)
+                        lock (Gate)
                         {
-                            conn.IsHttp = true;
-                            conn.Url = ExpandAndCheckUrl(name, cfg.Url ?? "");
-                            conn.Headers = cfg.Headers;
-                            EnsureHttpClientLocked(conn);
+                            var conn = GetConnLocked(name);
+                            alreadyReady = conn.IsHttp && conn.HttpReady && !conn.HttpFailed && string.Equals(conn.Url, url, StringComparison.Ordinal);
+                            if (!alreadyReady)
+                            {
+                                if (conn.HandshakeBusy)
+                                {
+                                    waitEv = conn.HandshakeGate;
+                                    waitSeq = conn.HandshakeSeq;
+                                }
+                                else
+                                {
+                                    conn.HandshakeBusy = true;
+                                    conn.HandshakeSeq++;
+                                    ownSeq = conn.HandshakeSeq;
+                                    conn.HandshakeGate = new ManualResetEventSlim(false);
+                                    isOwner = true;
+                                    conn.IsHttp = true;
+                                    conn.Url = url;
+                                    conn.Headers = headers;
+                                    EnsureHttpClientLocked(conn);
+                                }
+                            }
                         }
                     }
+                    finally { try { StartGate.Release(); } catch { } }
                     if (alreadyReady) { RegisterWatch(name); return; }
-                    // Handshake outside the process lock but inside the start gate (IO).
+                    if (!isOwner)
+                    {
+                        try
+                        {
+                            if (waitEv != null)
+                            {
+                                try { waitEv.Wait(initTimeout, ct); } catch (OperationCanceledException) { throw; } catch { }
+                            }
+                            else
+                            {
+                                await Task.Delay(50, ct).ConfigureAwait(false);
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { }
+                        bool nowReady = false;
+                        bool stillBusy = false;
+                        long curSeq = 0;
+                        lock (Gate) { var c = GetConnLocked(name); nowReady = c.IsHttp && c.HttpReady && !c.HttpFailed && string.Equals(c.Url, url, StringComparison.Ordinal); stillBusy = c.HandshakeBusy; curSeq = c.HandshakeSeq; }
+                        if (nowReady) { RegisterWatch(name); return; }
+                        if (curSeq != waitSeq) continue;
+                        if (stillBusy) throw new McpException("MCP server '" + name + "' handshake failed: concurrent initialization timed out — check the MCP server URL and retry.");
+                        continue;
+                    }
+                    ManualResetEventSlim ownEv = null;
                     try
                     {
                         JObject res = await RpcOnServerAsync(name, "initialize", init, initTimeout, ct).ConfigureAwait(false);
@@ -1599,7 +1645,10 @@ namespace Forge.SolidWorks
                         StoreInstructions(name, res);
                         await NotifyOnServerAsync(name, "notifications/initialized", new JObject()).ConfigureAwait(false);
                         bool notifyFailed;
-                        lock (Gate) { var c = GetConnLocked(name); notifyFailed = c.HttpFailed; if (!notifyFailed) c.HttpReady = true; }
+                        bool staleOwner;
+                        lock (Gate) { var c = GetConnLocked(name); notifyFailed = c.HttpFailed; staleOwner = c.HandshakeSeq != ownSeq || !c.HandshakeBusy; if (!notifyFailed && !staleOwner) c.HttpReady = true; }
+                        if (staleOwner)
+                            throw new McpException("MCP server '" + name + "' handshake failed: server stopped during initialization — retry.");
                         if (notifyFailed)
                             throw new McpException("MCP server '" + name + "' failed to confirm initialization — check the URL/headers and the server logs, then retry.");
                         RegisterWatch(name);
@@ -1611,24 +1660,88 @@ namespace Forge.SolidWorks
                         if (ex is McpException) throw;
                         throw new McpException("MCP server '" + name + "' handshake failed: " + ex.Message + " — check the MCP server URL and retry.");
                     }
-                }
-                else if (cfg.IsSse)
-                {
-                    bool alreadyReady;
-                    lock (Gate)
+                    finally
                     {
-                        var conn = GetConnLocked(name);
-                        alreadyReady = (conn.IsSse && conn.HttpReady && !conn.HttpFailed && !string.IsNullOrEmpty(conn.SsePostUrl));
-                        if (!alreadyReady)
+                        lock (Gate) { try { var c = GetConnLocked(name); if (c.HandshakeSeq == ownSeq) { c.HandshakeBusy = false; ownEv = c.HandshakeGate; c.HandshakeGate = null; } } catch { ownEv = null; } }
+                        try { if (ownEv != null) ownEv.Set(); } catch { }
+                        try { if (ownEv != null) ownEv.Dispose(); } catch { }
+                    }
+                    return;
+                }
+            }
+            else if (cfg.IsSse)
+            {
+                string url = ExpandAndCheckUrl(name, cfg.Url ?? "");
+                var headers = cfg.Headers;
+                while (true)
+                {
+                    bool alreadyReady = false;
+                    bool isOwner = false;
+                    ManualResetEventSlim waitEv = null;
+                    long waitSeq = 0;
+                    long ownSeq = 0;
+                    try
+                    {
+                        if (ct.CanBeCanceled) await StartGate.WaitAsync(ct).ConfigureAwait(false);
+                        else await StartGate.WaitAsync().ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    try
+                    {
+                        lock (Gate)
                         {
-                            conn.IsHttp = false;
-                            conn.IsSse = true;
-                            conn.Url = ExpandAndCheckUrl(name, cfg.Url ?? "");
-                            conn.Headers = cfg.Headers;
-                            EnsureHttpClientLocked(conn);
+                            var conn = GetConnLocked(name);
+                            alreadyReady = (conn.IsSse && conn.HttpReady && !conn.HttpFailed && !string.IsNullOrEmpty(conn.SsePostUrl) && string.Equals(conn.Url, url, StringComparison.Ordinal));
+                            if (!alreadyReady)
+                            {
+                                if (conn.HandshakeBusy)
+                                {
+                                    waitEv = conn.HandshakeGate;
+                                    waitSeq = conn.HandshakeSeq;
+                                }
+                                else
+                                {
+                                    conn.HandshakeBusy = true;
+                                    conn.HandshakeSeq++;
+                                    ownSeq = conn.HandshakeSeq;
+                                    conn.HandshakeGate = new ManualResetEventSlim(false);
+                                    isOwner = true;
+                                    conn.IsHttp = false;
+                                    conn.IsSse = true;
+                                    conn.Url = url;
+                                    conn.Headers = headers;
+                                    EnsureHttpClientLocked(conn);
+                                }
+                            }
                         }
                     }
+                    finally { try { StartGate.Release(); } catch { } }
                     if (alreadyReady) { RegisterWatch(name); return; }
+                    if (!isOwner)
+                    {
+                        try
+                        {
+                            if (waitEv != null)
+                            {
+                                try { waitEv.Wait(initTimeout, ct); } catch (OperationCanceledException) { throw; } catch { }
+                            }
+                            else
+                            {
+                                await Task.Delay(50, ct).ConfigureAwait(false);
+                            }
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch { }
+                        bool nowReady = false;
+                        bool stillBusy = false;
+                        long curSeq = 0;
+                        lock (Gate) { var c = GetConnLocked(name); nowReady = (c.IsSse && c.HttpReady && !c.HttpFailed && !string.IsNullOrEmpty(c.SsePostUrl) && string.Equals(c.Url, url, StringComparison.Ordinal)); stillBusy = c.HandshakeBusy; curSeq = c.HandshakeSeq; }
+                        if (nowReady) { RegisterWatch(name); return; }
+                        if (curSeq != waitSeq) continue;
+                        if (stillBusy) throw new McpException("MCP server '" + name + "' handshake failed: concurrent initialization timed out — check the MCP server SSE URL and retry.");
+                        continue;
+                    }
+                    ManualResetEventSlim ownEv = null;
                     try
                     {
                         JObject res = await RpcOnServerAsync(name, "initialize", init, initTimeout, ct).ConfigureAwait(false);
@@ -1636,7 +1749,10 @@ namespace Forge.SolidWorks
                         StoreInstructions(name, res);
                         await NotifyOnServerAsync(name, "notifications/initialized", new JObject()).ConfigureAwait(false);
                         bool notifyFailed;
-                        lock (Gate) { var c = GetConnLocked(name); notifyFailed = c.HttpFailed; if (!notifyFailed) c.HttpReady = true; }
+                        bool staleOwner;
+                        lock (Gate) { var c = GetConnLocked(name); notifyFailed = c.HttpFailed; staleOwner = c.HandshakeSeq != ownSeq || !c.HandshakeBusy; if (!notifyFailed && !staleOwner) c.HttpReady = true; }
+                        if (staleOwner)
+                            throw new McpException("MCP server '" + name + "' handshake failed: server stopped during initialization — retry.");
                         if (notifyFailed)
                             throw new McpException("MCP server '" + name + "' failed to confirm initialization — check the SSE URL/headers and the server logs, then retry.");
                         RegisterWatch(name);
@@ -1648,36 +1764,52 @@ namespace Forge.SolidWorks
                         if (ex is McpException) throw;
                         throw new McpException("MCP server '" + name + "' handshake failed: " + ex.Message + " — check the MCP server SSE URL and retry.");
                     }
-                }
-                else
-                {
-                    bool alreadyRunning = false;
-                    lock (Gate)
+                    finally
                     {
-                        var conn = GetConnLocked(name);
-                        if (conn.Proc != null) { try { if (!conn.Proc.HasExited) alreadyRunning = true; } catch { } }
-                        if (!alreadyRunning) StartLocked(name, conn, cfg);
+                        lock (Gate) { try { var c = GetConnLocked(name); if (c.HandshakeSeq == ownSeq) { c.HandshakeBusy = false; ownEv = c.HandshakeGate; c.HandshakeGate = null; } } catch { ownEv = null; } }
+                        try { if (ownEv != null) ownEv.Set(); } catch { }
+                        try { if (ownEv != null) ownEv.Dispose(); } catch { }
                     }
-                    if (alreadyRunning) { RegisterWatch(name); return; }
-                    // Handshake outside the process lock but inside the start gate (IO).
-                    try
-                    {
-                        JObject res = await RpcOnServerAsync(name, "initialize", init, initTimeout, ct).ConfigureAwait(false);
-                        if (res == null) throw new McpException("MCP server '" + name + "' returned an empty initialize response — run `uvx solidworks-mcp --selftest` with SolidWorks open and retry.");
-                        StoreInstructions(name, res);
-                        await NotifyOnServerAsync(name, "notifications/initialized", new JObject()).ConfigureAwait(false);
-                        RegisterWatch(name);
-                    }
-                    catch (OperationCanceledException) { Stop(name); throw; } // stop wins: never rewrap cancel as a handshake error
-                    catch (Exception ex)
-                    {
-                        Stop(name);
-                        if (ex is McpException) throw;
-                        throw new McpException("MCP server '" + name + "' handshake failed: " + ex.Message + " — run `uvx solidworks-mcp --selftest` with SolidWorks open and retry.");
-                    }
+                    return;
                 }
             }
-            finally { if (acquired) { try { StartGate.Release(); } catch { } } }
+            else
+            {
+                McpConn spawnConn;
+                bool alreadyRunning = false;
+                try
+                {
+                    if (ct.CanBeCanceled) await StartGate.WaitAsync(ct).ConfigureAwait(false);
+                    else await StartGate.WaitAsync().ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) { throw; }
+                try
+                {
+                    lock (Gate)
+                    {
+                        spawnConn = GetConnLocked(name);
+                        if (spawnConn.Proc != null) { try { if (!spawnConn.Proc.HasExited) alreadyRunning = true; } catch { } }
+                    }
+                    if (!alreadyRunning) StartLocked(name, spawnConn, cfg);
+                }
+                finally { try { StartGate.Release(); } catch { } }
+                if (alreadyRunning) { RegisterWatch(name); return; }
+                try
+                {
+                    JObject res = await RpcOnServerAsync(name, "initialize", init, initTimeout, ct).ConfigureAwait(false);
+                    if (res == null) throw new McpException("MCP server '" + name + "' returned an empty initialize response — run `uvx solidworks-mcp --selftest` with SolidWorks open and retry.");
+                    StoreInstructions(name, res);
+                    await NotifyOnServerAsync(name, "notifications/initialized", new JObject()).ConfigureAwait(false);
+                    RegisterWatch(name);
+                }
+                catch (OperationCanceledException) { Stop(name); throw; }
+                catch (Exception ex)
+                {
+                    Stop(name);
+                    if (ex is McpException) throw;
+                    throw new McpException("MCP server '" + name + "' handshake failed: " + ex.Message + " — run `uvx solidworks-mcp --selftest` with SolidWorks open and retry.");
+                }
+            }
         }
 
         private static void RegisterWatch(string name)
@@ -1834,10 +1966,9 @@ namespace Forge.SolidWorks
         private static void StartLocked(string name, McpConn conn, McpServerConfig cfg)
         {
             StopLocked(conn);
-            var psi = new ProcessStartInfo
+            ProcessStartInfo psi = new ProcessStartInfo
             {
                 FileName = cfg.Command,
-                // Quote args containing spaces so installs under e.g. "C:\Program Files" launch.
                 Arguments = string.Join(" ", Array.ConvertAll(cfg.Args ?? new[] { "solidworks-mcp" }, a => a.Contains(" ") && !a.StartsWith("\"") ? "\"" + a + "\"" : a)),
                 UseShellExecute = false,
                 RedirectStandardInput = true,
@@ -1859,11 +1990,13 @@ namespace Forge.SolidWorks
             string expandedCwd = ExpandAndCheckCwd(name, cfg.Cwd ?? "");
             if (!string.IsNullOrWhiteSpace(expandedCwd) && Directory.Exists(expandedCwd))
                 psi.WorkingDirectory = expandedCwd;
+            Process proc;
+            StreamWriter stdin;
             try
             {
-                conn.Proc = Process.Start(psi);
-                if (conn.Proc == null) throw new McpException("Could not launch `" + cfg.Command + " " + string.Join(" ", cfg.Args ?? new string[0]) + "` — install uv (astral.sh/uv) and retry.");
-                conn.Stdin = new StreamWriter(conn.Proc.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
+                proc = Process.Start(psi);
+                if (proc == null) throw new McpException("Could not launch `" + cfg.Command + " " + string.Join(" ", cfg.Args ?? new string[0]) + "` — install uv (astral.sh/uv) and retry.");
+                stdin = new StreamWriter(proc.StandardInput.BaseStream, new UTF8Encoding(false)) { AutoFlush = true };
             }
             catch (McpException) { StopLocked(conn); throw; }
             catch (Exception ex)
@@ -1871,11 +2004,22 @@ namespace Forge.SolidWorks
                 StopLocked(conn);
                 throw new McpException("Could not launch `" + cfg.Command + "` (" + ex.GetType().Name + ": " + ex.Message + ") — install uv from astral.sh/uv, then `uvx solidworks-mcp --selftest` with SolidWorks open.");
             }
-
-            conn.ReaderThread = new Thread(ReaderLoop) { IsBackground = true, Name = "forge-mcp-reader" };
-            conn.ReaderThread.Start(new ReaderState { Name = name, Conn = conn, Proc = conn.Proc });
-            conn.DrainThread = new Thread(DrainLoop) { IsBackground = true, Name = "forge-mcp-stderr" };
-            conn.DrainThread.Start(new DrainState { Name = name, Conn = conn, Reader = conn.Proc.StandardError });
+            lock (Gate)
+            {
+                conn.Proc = proc;
+                conn.Stdin = stdin;
+            }
+            Thread readerThread = new Thread(ReaderLoop) { IsBackground = true, Name = "forge-mcp-reader" };
+            Thread drainThread = new Thread(DrainLoop) { IsBackground = true, Name = "forge-mcp-stderr" };
+            lock (Gate)
+            {
+                conn.ReaderThread = readerThread;
+                conn.DrainThread = drainThread;
+            }
+            try { readerThread.Start(new ReaderState { Name = name, Conn = conn, Proc = proc }); }
+            catch { try { StopLocked(conn); } catch { } throw; }
+            try { drainThread.Start(new DrainState { Name = name, Conn = conn, Reader = proc.StandardError }); }
+            catch { try { StopLocked(conn); } catch { } throw; }
         }
 
         private static void ReaderLoop(object state)
@@ -2007,22 +2151,33 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        /// <summary>Stop one server (name) or ALL servers (null/empty). Never throws.</summary>
         public static void Stop(string serverName = null)
         {
             try
             {
-                lock (Gate)
+                System.Collections.Generic.List<McpConn> targets = null;
+                bool gateTaken = false;
+                try { StartGate.Wait(); gateTaken = true; }
+                catch { gateTaken = false; }
+                try
                 {
-                    if (string.IsNullOrWhiteSpace(serverName))
+                    lock (Gate)
                     {
-                        foreach (var kv in Conns) { try { StopLocked(kv.Value); } catch { } }
-                        return;
+                        if (string.IsNullOrWhiteSpace(serverName))
+                        {
+                            targets = new System.Collections.Generic.List<McpConn>(Conns.Values);
+                        }
+                        else
+                        {
+                            McpConn c;
+                            if (Conns.TryGetValue(serverName.Trim(), out c) && c != null)
+                                targets = new System.Collections.Generic.List<McpConn> { c };
+                        }
                     }
-                    McpConn c;
-                    if (Conns.TryGetValue(serverName.Trim(), out c) && c != null)
-                    { try { StopLocked(c); } catch { } }
                 }
+                finally { if (gateTaken) { try { StartGate.Release(); } catch { } } }
+                if (targets == null) return;
+                foreach (var t in targets) { try { StopLocked(t); } catch { } }
             }
             catch { }
         }
@@ -2030,45 +2185,70 @@ namespace Forge.SolidWorks
         private static void StopLocked(McpConn conn)
         {
             if (conn == null) return;
-            try { if (conn.WatchTimer != null) conn.WatchTimer.Dispose(); } catch { }
-            conn.WatchTimer = null;
-            conn.WatchPaths = null;
-            try { conn.WatchStamps.Clear(); } catch { }
-            conn.WatchBusy = 0;
-            conn.CachedTools = null;
-            conn.CachedResources = null;
-            conn.CachedResourceTemplates = null;
-            conn.CachedPrompts = null;
-            conn.Instructions = "";
-            try { if (conn.SseCts != null) conn.SseCts.Cancel(); } catch { }
-            try { if (conn.SseCts != null) conn.SseCts.Dispose(); } catch { }
-            conn.SseCts = null;
-            conn.SseThread = null;
-            try { if (conn.SseResponse != null) conn.SseResponse.Dispose(); } catch { }
-            conn.SseResponse = null;
-            try { if (conn.SseClient != null) conn.SseClient.Dispose(); } catch { }
-            conn.SseClient = null;
-            conn.SsePostUrl = null;
-            conn.IsSse = false;
-            conn.HttpReady = false;
-            conn.HttpFailed = false;
-            conn.SessionId = null;
-            conn.IsHttp = false;
-            conn.Url = null;
-            conn.Headers = null;
-            var oldHttp = conn.Http;
-            conn.Http = null;
-            if (oldHttp != null)
+            System.Threading.Timer watchTimer = null;
+            System.Threading.CancellationTokenSource sseCts = null;
+            System.Net.Http.HttpResponseMessage sseResponse = null;
+            System.Net.Http.HttpClient sseClient = null;
+            System.Net.Http.HttpClient oldHttp = null;
+            bool disposeHttp = false;
+            System.IO.StreamWriter stdin = null;
+            System.Diagnostics.Process proc = null;
+            System.Threading.ManualResetEventSlim hsGate = null;
+            lock (Gate)
             {
-                bool inFlight;
-                lock (Gate)
+                watchTimer = conn.WatchTimer;
+                conn.WatchTimer = null;
+                conn.WatchPaths = null;
+                try { conn.WatchStamps.Clear(); } catch { }
+                conn.WatchBusy = 0;
+                conn.CachedTools = null;
+                conn.CachedResources = null;
+                conn.CachedResourceTemplates = null;
+                conn.CachedPrompts = null;
+                conn.Instructions = "";
+                sseCts = conn.SseCts;
+                conn.SseCts = null;
+                conn.SseThread = null;
+                sseResponse = conn.SseResponse;
+                conn.SseResponse = null;
+                sseClient = conn.SseClient;
+                conn.SseClient = null;
+                conn.SsePostUrl = null;
+                conn.IsSse = false;
+                conn.HttpReady = false;
+                conn.HttpFailed = false;
+                conn.SessionId = null;
+                conn.IsHttp = false;
+                conn.Url = null;
+                conn.Headers = null;
+                conn.HandshakeBusy = false;
+                hsGate = conn.HandshakeGate;
+                conn.HandshakeGate = null;
+                conn.HandshakeSeq++;
+                oldHttp = conn.Http;
+                conn.Http = null;
+                if (oldHttp != null)
                 {
                     int n;
-                    inFlight = HttpInFlight.TryGetValue(oldHttp, out n) && n > 0;
-                    if (inFlight) DetachedHttpClients.Add(oldHttp);
+                    bool inFlight = HttpInFlight.TryGetValue(oldHttp, out n) && n > 0;
+                    if (inFlight) { try { DetachedHttpClients.Add(oldHttp); } catch { } }
+                    else disposeHttp = true;
                 }
-                if (!inFlight) { try { oldHttp.Dispose(); } catch { } }
+                stdin = conn.Stdin;
+                conn.Stdin = null;
+                proc = conn.Proc;
+                conn.Proc = null;
+                conn.ReaderThread = null;
+                conn.DrainThread = null;
             }
+            try { if (watchTimer != null) watchTimer.Dispose(); } catch { }
+            try { if (sseCts != null) sseCts.Cancel(); } catch { }
+            try { if (sseCts != null) sseCts.Dispose(); } catch { }
+            try { if (sseResponse != null) sseResponse.Dispose(); } catch { }
+            try { if (sseClient != null) sseClient.Dispose(); } catch { }
+            try { if (hsGate != null) hsGate.Set(); } catch { }
+            try { if (hsGate != null) hsGate.Dispose(); } catch { }
+            if (oldHttp != null && disposeHttp) { try { oldHttp.Dispose(); } catch { } }
             while (!conn.Pending.IsEmpty)
             {
                 int[] keys;
@@ -2077,23 +2257,23 @@ namespace Forge.SolidWorks
                 if (keys == null || keys.Length == 0) break;
                 foreach (int key in keys)
                 {
-                    TaskCompletionSource<string> tcs;
+                    System.Threading.Tasks.TaskCompletionSource<string> tcs;
                     if (conn.Pending.TryRemove(key, out tcs))
                         try { tcs.TrySetException(new McpException("MCP server stopped.")); } catch { }
                 }
             }
-            try { if (conn.Stdin != null) conn.Stdin.Close(); } catch { }
-            conn.Stdin = null;
+            try { if (stdin != null) stdin.Close(); } catch { }
             try
             {
-                if (conn.Proc != null)
+                if (proc != null)
                 {
-                    if (!conn.Proc.HasExited) { try { conn.Proc.Kill(); } catch { } }
-                    try { conn.Proc.Dispose(); } catch { }
+                    bool exited = true;
+                    try { exited = proc.HasExited; } catch { exited = false; }
+                    if (!exited) { try { proc.Kill(); } catch { } }
+                    try { proc.Dispose(); } catch { }
                 }
             }
             catch { }
-            conn.Proc = null;
         }
 
         private static Task NotifyAsync(string method, JObject p)
@@ -2138,6 +2318,30 @@ namespace Forge.SolidWorks
                 || m.IndexOf("stopped", StringComparison.OrdinalIgnoreCase) >= 0
                 || m.IndexOf("unavailable", StringComparison.OrdinalIgnoreCase) >= 0
                 || m.IndexOf("write failed", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        public static bool IsTimeoutMessage(string message)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(message)) return false;
+                return message.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+            catch { return false; }
+        }
+
+        public static bool IsTimeout(Exception ex)
+        {
+            try
+            {
+                if (ex == null) return false;
+                if (ex is System.TimeoutException) return true;
+                string m = ex.Message ?? "";
+                if (m.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                try { if (ex.InnerException != null && IsTimeoutMessage(ex.InnerException.Message)) return true; } catch { }
+                return false;
+            }
+            catch { return false; }
         }
 
         private static string Trunc(string s, int max)
@@ -2833,6 +3037,31 @@ namespace Forge.SolidWorks
                         try { resp.Dispose(); } catch { }
                         try { client.Dispose(); } catch { }
                         throw new McpException("MCP server '" + name + "' was replaced during connect — retry the call.");
+                    }
+                    bool loser = false;
+                    string winnerUrl = null;
+                    try
+                    {
+                        bool alive = false;
+                        try { alive = conn.SseThread != null && conn.SseThread.IsAlive; } catch { alive = false; }
+                        bool hasResp = false;
+                        try { hasResp = conn.SseResponse != null; } catch { hasResp = false; }
+                        if (alive || hasResp)
+                        {
+                            loser = true;
+                            try { winnerUrl = conn.SsePostUrl; } catch { winnerUrl = null; }
+                        }
+                    }
+                    catch { loser = false; winnerUrl = null; }
+                    if (loser)
+                    {
+                        try { rs.Cts.Cancel(); } catch { }
+                        try { rs.Cts.Dispose(); } catch { }
+                        try { if (stream != null) stream.Dispose(); } catch { }
+                        try { resp.Dispose(); } catch { }
+                        try { client.Dispose(); } catch { }
+                        handedOff = true;
+                        return winnerUrl;
                     }
                     conn.SseCts = rs.Cts;
                     conn.SseResponse = resp;
@@ -3971,25 +4200,18 @@ namespace Forge.SolidWorks
 
         private static byte[] OAuthRandomBytes(int count)
         {
+            if (count <= 0) count = 32;
+            if (count > 256) count = 256;
+            byte[] buf = new byte[count];
             try
             {
-                if (count <= 0) count = 32;
-                if (count > 256) count = 256;
-                byte[] buf = new byte[count];
                 using (var rng = new System.Security.Cryptography.RNGCryptoServiceProvider())
                     rng.GetBytes(buf);
                 return buf;
             }
             catch
             {
-                byte[] fallback = new byte[count > 0 ? count : 32];
-                try
-                {
-                    var rnd = new Random();
-                    rnd.NextBytes(fallback);
-                }
-                catch { }
-                return fallback;
+                throw new McpException("OAuth sign-in could not generate secure randomness — retry the sign-in.");
             }
         }
 

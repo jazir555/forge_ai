@@ -43,8 +43,9 @@ namespace Forge.SolidWorks
                             string fn = null; try { fn = d.FullName; } catch { }
                             if (fn != null && seen.Add(fn))
                             {
+                                int dti = 0; try { dti = d.GetType(); } catch { }
                                 double v = 0; try { v = d.SystemValue; } catch { }
-                                dims.Add(new JObject { ["name"] = fn, ["valueMm"] = Math.Round(v * 1000.0, 6) });
+                                dims.Add(new JObject { ["name"] = fn, ["valueMm"] = Math.Round(dti == 3 ? v * 180.0 / Math.PI : v * 1000.0, 6) });
                             }
                         }
                         dd = f.GetNextDisplayDimension(dd) as DisplayDimension;

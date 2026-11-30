@@ -10,7 +10,7 @@ namespace Forge.SolidWorks
     public class DimInfo
     {
         public string Name;        // SolidWorks dimension full name, e.g. "D1@Sketch1"
-        public double ValueMm;     // current value in millimetres
+        public double ValueMm;     // mm, degrees when Type==angular — name kept for compatibility
         public string Feature;     // owning feature name (for display)
         public string Type;        // "diameter" | "linear" | "angular" | "chamfer" | "other"
         public bool Selected;      // the engineer pinned/selected this dim (or its feature) in SolidWorks
@@ -69,6 +69,10 @@ namespace Forge.SolidWorks
         // Read every display dimension in the active part by traversing the feature tree.
         public static List<DimInfo> ReadDimensions(IModelDoc2 model)
         {
+            if (model == null)
+                throw new Exception("Open a part to read its dimensions.");
+            if (!(model is PartDoc))
+                throw new Exception("Open a part (.SLDPRT) to read its dimensions.");
             var dims = new List<DimInfo>();
             var seen = new HashSet<string>();
 
@@ -82,12 +86,13 @@ namespace Forge.SolidWorks
                     if (dim != null && !seen.Contains(dim.FullName))
                     {
                         seen.Add(dim.FullName);
+                        string dtype = DimTypeName(dim);
                         dims.Add(new DimInfo
                         {
                             Name = dim.FullName,
-                            ValueMm = dim.SystemValue * 1000.0, // SystemValue is metres
+                            ValueMm = dtype == "angular" ? dim.SystemValue * 180.0 / Math.PI : dim.SystemValue * 1000.0,
                             Feature = feat.Name,
-                            Type = DimTypeName(dim)
+                            Type = dtype
                         });
                     }
                     dispDim = (DisplayDimension)feat.GetNextDisplayDimension(dispDim);
@@ -105,24 +110,31 @@ namespace Forge.SolidWorks
         public static EditResult ApplyEdit(ISldWorks swApp, IModelDoc2 model, List<EditChange> changes, bool force)
         {
             var r = new EditResult();
-            bool prevShowErrors = swApp.GetUserPreferenceToggle((int)swUserPreferenceToggle_e.swShowErrorsEveryRebuild);
+            if (swApp == null || model == null) { r.Error = "Open a part (.SLDPRT) to apply an edit."; return r; }
+            if (!(model is PartDoc)) { r.Error = "Open a part (.SLDPRT) to apply an edit."; return r; }
             var originals = new List<DimOrig>();
+            bool prevShowErrors = false;
             try
             {
+                prevShowErrors = swApp.GetUserPreferenceToggle((int)swUserPreferenceToggle_e.swShowErrorsEveryRebuild);
                 swApp.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swShowErrorsEveryRebuild, false);
                 foreach (var c in changes)
                 {
                     Dimension dim = (Dimension)model.Parameter(c.Name);
                     if (dim == null) { r.Error = "Dimension '" + c.Name + "' not found."; continue; }
 
-                    // Sanity guard: never feed SolidWorks a value that could hang/break a rebuild.
+                    bool isAng = false; try { isAng = dim.GetType() == 3; } catch { }
+                    string lu = (c.Unit ?? "").Trim().ToLowerInvariant();
+                    bool isDegU = lu == "deg" || lu == "degree" || lu == "degrees";
+                    if (isDegU && c.Value > 720.0) { r.Error = "Value out of a safe range (" + c.Value + " " + c.Unit + ") — not applied."; continue; }
+                    if (isAng && !isDegU) { r.Error = "Dimension '" + c.Name + "' is angular — unit '" + (c.Unit ?? "") + "' is not deg — not applied."; continue; }
                     double meters = ToMeters(c.Value, c.Unit);
-                    if (!(meters > 0) || meters > 100.0) // 100 m ceiling
+                    if (!(meters > 0) || meters > 100.0)
                     { r.Error = "Value out of a safe range (" + c.Value + " " + (c.Unit ?? "mm") + ") — not applied."; continue; }
 
                     originals.Add(new DimOrig { Dim = dim, Orig = dim.SystemValue });
                     dim.SystemValue = meters;
-                    r.Changed.Add(c.Label + " = " + c.Value + (c.Unit ?? "mm"));
+                    r.Changed.Add(c.Label + " = " + c.Value + (c.Unit ?? (isAng ? "deg" : "mm")));
                 }
                 // EditRebuild3 rebuilds ONLY the changed feature + its downstream — seconds on a heavy model.
                 model.EditRebuild3();
@@ -141,11 +153,12 @@ namespace Forge.SolidWorks
                             System.IO.Path.GetFileNameWithoutExtension(src) + "_edited.SLDPRT");
                         SafePaths.AssertInSandbox(outPath);
                         int e = 0, w = 0;
-                        model.Extension.SaveAs(outPath,
+                        bool ok = model.Extension.SaveAs(outPath,
                             (int)swSaveAsVersion_e.swSaveAsCurrentVersion,
                             (int)swSaveAsOptions_e.swSaveAsOptions_Silent | (int)swSaveAsOptions_e.swSaveAsOptions_Copy,
                             null, ref e, ref w);
-                        r.Path = outPath;
+                        if (ok && File.Exists(outPath)) r.Path = outPath;
+                        else r.Error = "SaveAs failed (err " + e + ") — edit applied to the open part but no copy was saved.";
                     }
                 }
                 else
@@ -168,6 +181,10 @@ namespace Forge.SolidWorks
         // what powers change-impact ("if I change X, what breaks") and dependency-aware editing.
         public static List<FeatureDep> ReadDependencies(IModelDoc2 model)
         {
+            if (model == null)
+                throw new Exception("Open a part to read its dependencies.");
+            if (!(model is PartDoc))
+                throw new Exception("Open a part (.SLDPRT) to read its dependencies.");
             var deps = new List<FeatureDep>();
             Feature feat = (Feature)model.FirstFeature();
             while (feat != null)
@@ -217,6 +234,9 @@ namespace Forge.SolidWorks
                 case "inches": return value * 0.0254;
                 case "cm": return value / 100.0;
                 case "m": return value;
+                case "deg":
+                case "degree":
+                case "degrees": return value * Math.PI / 180.0;
                 default: return value / 1000.0; // mm
             }
         }
@@ -225,10 +245,14 @@ namespace Forge.SolidWorks
         // Drawings are only generated when the engineer asked for them (drawings == true).
         public static VariantSummary Generate(ISldWorks swApp, IModelDoc2 model, List<DimChange> changes, int count, bool drawings, bool drawOriginal)
         {
+            if (swApp == null || model == null)
+                throw new Exception("Open a part (.SLDPRT) to generate variants.");
+            if (!(model is PartDoc))
+                throw new Exception("Open a part (.SLDPRT) to generate variants.");
             var summary = new VariantSummary
             {
                 DimensionName = string.Join(" + ", changes.ConvertAll(c => c.Label)),
-                Unit = "mm"
+                Unit = (changes == null || changes.Count == 0) ? "mm" : (changes.TrueForAll(c => c.Unit == changes[0].Unit) ? changes[0].Unit : "mixed")
             };
 
             string basePath = model.GetPathName();
@@ -242,6 +266,11 @@ namespace Forge.SolidWorks
                 Dimension d = (Dimension)model.Parameter(ch.Name);
                 if (d == null)
                     throw new Exception("Dimension '" + ch.Name + "' (" + ch.Label + ") not found in the active part.");
+                bool isA = false; try { isA = d.GetType() == 3; } catch { }
+                string lu2 = (ch.Unit ?? "").Trim().ToLowerInvariant();
+                bool isDg = lu2 == "deg" || lu2 == "degree" || lu2 == "degrees";
+                if (isA && !isDg)
+                    throw new Exception("Dimension '" + ch.Name + "' is angular — unit '" + (ch.Unit ?? "") + "' is not deg.");
                 targets.Add(new DimTarget { Change = ch, Dim = d, Original = d.SystemValue });
             }
 
@@ -340,16 +369,20 @@ namespace Forge.SolidWorks
             }
             finally
             {
-                // Restore every changed dimension so the base part is left untouched.
-                foreach (var t in targets) t.Dim.SystemValue = t.Original;
-                model.ForceRebuild3(false);
-
-                swApp.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swShowErrorsEveryRebuild, prevShowErrors);
-                if (quiet)
+                try
                 {
-                    swApp.DocumentVisible(true, (int)swDocumentTypes_e.swDocPART);
-                    swApp.DocumentVisible(true, (int)swDocumentTypes_e.swDocDRAWING);
-                    swApp.CommandInProgress = false;
+                    foreach (var t in targets) { try { t.Dim.SystemValue = t.Original; } catch { } }
+                    try { model.ForceRebuild3(false); } catch { }
+                    swApp.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swShowErrorsEveryRebuild, prevShowErrors);
+                }
+                finally
+                {
+                    if (quiet)
+                    {
+                        try { swApp.DocumentVisible(true, (int)swDocumentTypes_e.swDocPART); } catch { }
+                        try { swApp.DocumentVisible(true, (int)swDocumentTypes_e.swDocDRAWING); } catch { }
+                        try { swApp.CommandInProgress = false; } catch { }
+                    }
                 }
             }
 

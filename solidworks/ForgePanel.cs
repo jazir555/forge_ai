@@ -38,7 +38,7 @@ namespace Forge.SolidWorks
         private static extern bool DestroyIcon(IntPtr hIcon);
         private string _bifrostSince;  // poll cursor (newest event seen)
         private readonly System.Collections.Generic.HashSet<string> _bifrostSeen = new System.Collections.Generic.HashSet<string>();
-        private int _bifrostBusy;
+        private static int _bifrostBusy;
         private string _lastBoardChange; // most recent cross-tool board change (for impact follow-ups)
         private System.Collections.Generic.List<EditChange> _pendingIncoming; // a teammate's change awaiting "apply"
         // Session memory of the last change_impact run so a follow-up ("show me the pattern", "highlight it") resolves
@@ -150,7 +150,7 @@ namespace Forge.SolidWorks
         }
 
         private Timer _harness;
-        private int _harnessBusy;
+        private static int _harnessBusy;
         private int _filesSeq;
         private static bool _noticesShown;   // crash-recovery + update notice, once per session
         private static bool _firstrunShown;  // onboarding overlay, once per process (panel also gates on localStorage)
@@ -207,8 +207,54 @@ namespace Forge.SolidWorks
             public readonly List<QueuedFollowUp> items = new List<QueuedFollowUp>();
         }
         private static readonly object QueueLock = new object();
+        private static readonly object QueuePersistLock = new object();
+        private static readonly Dictionary<string, long> QueueWriteVersion = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, SidQueue> Queues = new Dictionary<string, SidQueue>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> QueueSidById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, bool> QueueDirty = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> QueuePersistNotified = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static bool _tmpOrphansSwept;
+        private static readonly object TmpSweepLock = new object();
+        private static void SweepTmpOrphans()
+        {
+            lock (TmpSweepLock)
+            {
+                if (_tmpOrphansSwept) return;
+                _tmpOrphansSwept = true;
+            }
+            try
+            {
+                string appForge = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge");
+                string[] dirs = new string[] { Path.Combine(appForge, "agent"), appForge, Path.Combine(appForge, "keys") };
+                DateTime cutoff = DateTime.UtcNow - TimeSpan.FromHours(24);
+                int scanned = 0, deleted = 0;
+                foreach (string d in dirs)
+                {
+                    string[] files = null;
+                    try
+                    {
+                        if (!Directory.Exists(d)) continue;
+                        files = Directory.GetFiles(d, "*.tmp");
+                    }
+                    catch { continue; }
+                    if (files == null) continue;
+                    foreach (string f in files)
+                    {
+                        if (scanned >= 200 || deleted >= 100) break;
+                        scanned++;
+                        try
+                        {
+                            DateTime w = File.GetLastWriteTimeUtc(f);
+                            if (w > cutoff) continue;
+                            try { File.Delete(f); deleted++; } catch { }
+                        }
+                        catch { }
+                    }
+                    if (scanned >= 200 || deleted >= 100) break;
+                }
+            }
+            catch { }
+        }
         private static readonly Dictionary<string, bool> Dispatching = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, string> LastIntentBySid = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<string, bool> InterruptedBySid = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
@@ -322,6 +368,29 @@ namespace Forge.SolidWorks
             try
             {
                 if (!HarnessOptIn()) return;
+                try
+                {
+                    string hdir = Path.Combine(Path.GetTempPath(), "forge-harness");
+                    if (Directory.Exists(hdir))
+                    {
+                        foreach (var f in Directory.GetFiles(hdir, "request.running.*.json"))
+                        {
+                            try
+                            {
+                                if (!IsHarnessPathLocal(f)) continue;
+                                DateTime w = File.GetLastWriteTimeUtc(f);
+                                try { DateTime c = File.GetCreationTimeUtc(f); if (c < w) w = c; } catch { }
+                                if ((DateTime.UtcNow - w) > TimeSpan.FromMinutes(30))
+                                {
+                                    try { WriteHarnessErrorLocal(f, "harness timeout"); } catch { }
+                                    try { File.Delete(f); } catch { }
+                                }
+                            }
+                            catch { }
+                        }
+                    }
+                }
+                catch { }
                 System.Threading.SynchronizationContext sc = System.Threading.SynchronizationContext.Current;
                 string claimed = await Task.Run(() =>
                 {
@@ -373,22 +442,43 @@ namespace Forge.SolidWorks
                 {
                     if (sc != null)
                     {
-                        var tcs = new System.Threading.Tasks.TaskCompletionSource<object>();
-                        sc.Post(async _ =>
+                        var tcs = new System.Threading.Tasks.TaskCompletionSource<object>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+                        try
                         {
-                            try
+                            sc.Post(async _ =>
                             {
-                                SyncMcpProjectScope();
-                                var app = SwAddin.SwApp;
-                                if (app != null) await Harness.RunFromRequest(app, claimed).ConfigureAwait(false);
-                                try { tcs.TrySetResult(null); } catch { }
-                            }
-                            catch (Exception ex)
-                            {
-                                try { tcs.TrySetException(ex); } catch { }
-                            }
-                        }, null);
-                        await tcs.Task.ConfigureAwait(false);
+                                try
+                                {
+                                    SyncMcpProjectScope();
+                                    var app = SwAddin.SwApp;
+                                    if (app != null) await Harness.RunFromRequest(app, claimed).ConfigureAwait(false);
+                                    try { tcs.TrySetResult(null); } catch { }
+                                }
+                                catch (Exception ex)
+                                {
+                                    try { tcs.TrySetException(ex); } catch { }
+                                }
+                            }, null);
+                        }
+                        catch
+                        {
+                            try { WriteHarnessErrorLocal(claimed, "harness post failed"); } catch { }
+                            try { Send(new { type = "error", message = "Harness post failed — the SolidWorks context was torn down; try again." }); } catch { }
+                            return;
+                        }
+                        var done = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromMinutes(10))).ConfigureAwait(false);
+                        if (!object.ReferenceEquals(done, (System.Threading.Tasks.Task)tcs.Task))
+                        {
+                            try { WriteHarnessErrorLocal(claimed, "harness timeout"); } catch { }
+                            try { Send(new { type = "error", message = "Harness timed out after 10 minutes — try again." }); } catch { }
+                            return;
+                        }
+                        try { await tcs.Task.ConfigureAwait(false); }
+                        catch
+                        {
+                            try { WriteHarnessErrorLocal(claimed, "harness error"); } catch { }
+                            throw;
+                        }
                     }
                     else
                     {
@@ -434,8 +524,7 @@ namespace Forge.SolidWorks
             catch { McpBridge.ProjectKey = ""; }
             try
             {
-                var m = typeof(McpBridge).GetMethod("ConfigureRoots", BindingFlags.Public | BindingFlags.Static);
-                if (m != null) m.Invoke(null, new object[] { asm });
+                McpBridge.ConfigureRoots(asm);
             }
             catch { }
             try
@@ -444,8 +533,7 @@ namespace Forge.SolidWorks
                 try { cur = McpBridge.ProjectKey; } catch { cur = null; }
                 if (!string.Equals(prevKey, cur, StringComparison.Ordinal))
                 {
-                    var n = typeof(McpBridge).GetMethod("NotifyRootsChanged", BindingFlags.Public | BindingFlags.Static);
-                    if (n != null) n.Invoke(null, null);
+                    McpBridge.NotifyRootsChanged();
                 }
             }
             catch { }
@@ -481,6 +569,7 @@ namespace Forge.SolidWorks
                 if (!Telemetry.Enabled) return;
                 string project = null;
                 Dictionary<string, double> mine = new Dictionary<string, double>();
+                Dictionary<string, string> mineTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> seenCopy = null;
                 string sinceCopy = null;
                 try
@@ -492,7 +581,7 @@ namespace Forge.SolidWorks
                     try
                     {
                         var current = VariantGenerator.ReadDimensions(model);
-                        if (current != null) foreach (var d in current) { if (d != null && !string.IsNullOrWhiteSpace(d.Name) && !mine.ContainsKey(d.Name)) mine[d.Name] = d.ValueMm; }
+                        if (current != null) foreach (var d in current) { if (d != null && !string.IsNullOrWhiteSpace(d.Name) && !mine.ContainsKey(d.Name)) { mine[d.Name] = d.ValueMm; try { mineTypes[d.Name] = d.Type; } catch { } } }
                     }
                     catch { }
                     try { seenCopy = new HashSet<string>(_bifrostSeen); } catch { seenCopy = new HashSet<string>(); }
@@ -501,6 +590,7 @@ namespace Forge.SolidWorks
                 catch { return; }
                 string bgProject = project;
                 var bgMine = mine;
+                var bgMineTypes = mineTypes;
                 var bgSeen = seenCopy;
                 string bgSince = sinceCopy;
                 var bgNewIds = new List<string>();
@@ -544,8 +634,12 @@ namespace Forge.SolidWorks
                                         double cur;
                                         if (bgMine.TryGetValue(ds.Name, out cur) && Math.Abs(cur - ds.ValueMm) > 0.01)
                                         {
-                                            changes.Add(new EditChange { Name = ds.Name, Label = ds.Name, Unit = "mm", Value = ds.ValueMm });
-                                            diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " -> " + Math.Round(ds.ValueMm, 2) + " mm");
+                                            string dtype = null;
+                                            try { bgMineTypes.TryGetValue(ds.Name, out dtype); } catch { dtype = null; }
+                                            bool angular = string.Equals((dtype ?? "").Trim(), "angular", StringComparison.OrdinalIgnoreCase);
+                                            string unit = angular ? "deg" : "mm";
+                                            changes.Add(new EditChange { Name = ds.Name, Label = ds.Name, Unit = unit, Value = ds.ValueMm });
+                                            diff.Add(ds.Name + ": " + Math.Round(cur, 2) + " -> " + Math.Round(ds.ValueMm, 2) + " " + unit);
                                         }
                                     }
                                 }
@@ -576,6 +670,16 @@ namespace Forge.SolidWorks
                 }).ConfigureAwait(true);
                 try
                 {
+                    string oldSince = null;
+                    HashSet<string> oldSeen = null;
+                    string[] oldOrder = null;
+                    try
+                    {
+                        oldSince = _bifrostSince;
+                        oldSeen = new HashSet<string>(_bifrostSeen);
+                        oldOrder = _bifrostOrder.ToArray();
+                    }
+                    catch { }
                     try
                     {
                         if (!string.IsNullOrWhiteSpace(bgLatestSince)) _bifrostSince = bgLatestSince;
@@ -587,12 +691,31 @@ namespace Forge.SolidWorks
                         while (_bifrostSeen.Count > 500 && _bifrostOrder.Count > 0) _bifrostSeen.Remove(_bifrostOrder.Dequeue());
                     }
                     catch { }
+                    bool bifrostSaved = false;
+                    try { bifrostSaved = SaveBifrostState(bgProject); } catch { bifrostSaved = false; }
+                    if (!bifrostSaved)
+                    {
+                        try
+                        {
+                            _bifrostSince = oldSince;
+                            if (oldSeen != null)
+                            {
+                                _bifrostSeen.Clear();
+                                foreach (var oid in oldSeen) _bifrostSeen.Add(oid);
+                            }
+                            if (oldOrder != null)
+                            {
+                                while (_bifrostOrder.Count > 0) _bifrostOrder.Dequeue();
+                                foreach (var oid in oldOrder) _bifrostOrder.Enqueue(oid);
+                            }
+                        }
+                        catch { }
+                    }
                     if (bgIncoming != null && bgIncoming.Count > 0) _pendingIncoming = bgIncoming;
                     if (bgHasBoard) _lastBoardChange = bgLastBoard;
-                    try { SaveBifrostState(bgProject); } catch { }
                 }
                 catch { }
-                foreach (var p in bgPayloads) Send(p);
+                foreach (var p in bgPayloads) { try { Send(p); } catch { } }
                 foreach (var t in bgToasts) { try { NotifyToast(t.Item1, t.Item2); } catch { } }
             }
             catch { }
@@ -678,21 +801,88 @@ namespace Forge.SolidWorks
                     string nsid = QueueSidForItem(nid);
                     if (nsid == null) { Send(new { type = "error", message = "Queued item not found — nothing to send." }); return; }
                     QueuedFollowUp item = null;
+                    int sendNowIndex = -1;
+                    bool sendNowPaused = false;
+                    string sendNowKey = SafeSidLocal(nsid);
+                    string sendNowPath = null;
+                    JObject sendNowPayload = null;
+                    long sendNowVer = 0;
+                    bool sendNowDirty = false;
                     lock (QueueLock)
                     {
                         SidQueue q;
-                        if (Queues.TryGetValue(nsid, out q))
+                        if (Queues.TryGetValue(sendNowKey, out q))
                         {
+                            sendNowPaused = q.paused;
                             for (int i = 0; i < q.items.Count; i++)
-                                if (string.Equals(q.items[i].id, nid, StringComparison.OrdinalIgnoreCase)) { item = q.items[i]; q.items.RemoveAt(i); break; }
+                                if (string.Equals(q.items[i].id, nid, StringComparison.OrdinalIgnoreCase)) { item = q.items[i]; sendNowIndex = i; q.items.RemoveAt(i); break; }
                         }
                         if (item != null)
                         {
                             try { QueueSidById.Remove(item.id); } catch { }
-                            try { AtomicWriteJson(QueueFilePath(nsid), BuildQueuePayloadLocked(nsid)); } catch { }
+                            if (q != null && q.items.Count == 0 && !q.paused)
+                            {
+                                try { Queues.Remove(sendNowKey); } catch { }
+                                try
+                                {
+                                    var dead = new System.Collections.Generic.List<string>();
+                                    foreach (var kv in QueueSidById) if (string.Equals(kv.Value, sendNowKey, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key);
+                                    foreach (var k in dead) QueueSidById.Remove(k);
+                                }
+                                catch { }
+                                try { QueueDirty.Remove(sendNowKey); } catch { }
+                                try { QueuePersistNotified.Remove(sendNowKey); } catch { }
+                                try
+                                {
+                                    long ev = 0;
+                                    QueueWriteVersion.TryGetValue(sendNowKey, out ev);
+                                    ev++;
+                                    QueueWriteVersion[sendNowKey] = ev;
+                                    sendNowVer = ev;
+                                }
+                                catch { }
+                                sendNowPath = QueueFilePath(sendNowKey);
+                                sendNowPayload = null;
+                                sendNowDirty = false;
+                            }
+                            else
+                            {
+                                sendNowVer = BumpQueueVersionLocked(sendNowKey);
+                                sendNowPayload = BuildQueuePayloadLocked(sendNowKey);
+                                sendNowPath = QueueFilePath(sendNowKey);
+                                sendNowDirty = sendNowPayload != null && sendNowPath != null;
+                            }
                         }
                     }
+                    if (sendNowDirty) PersistQueueSnapshot(sendNowKey, sendNowPath, sendNowPayload, sendNowVer);
+                    else if (item != null && sendNowPayload == null && sendNowPath != null) DeleteQueueFileVersioned(sendNowKey, sendNowPath, sendNowVer);
                     if (item == null) { Send(new { type = "error", message = "Queued item not found — nothing to send." }); return; }
+                    bool sendNowBusy = System.Threading.Volatile.Read(ref _activeRuns) > 0;
+                    if (sendNowBusy || sendNowPaused)
+                    {
+                        string rePath = null;
+                        JObject rePayload = null;
+                        long reVer = 0;
+                        bool reDirty = false;
+                        lock (QueueLock)
+                        {
+                            SidQueue rq;
+                            if (!Queues.TryGetValue(sendNowKey, out rq)) { rq = new SidQueue(); Queues[sendNowKey] = rq; }
+                            int at = sendNowIndex;
+                            if (at < 0 || at > rq.items.Count) at = rq.items.Count;
+                            rq.items.Insert(at, item);
+                            try { QueueSidById[item.id] = sendNowKey; } catch { }
+                            reVer = BumpQueueVersionLocked(sendNowKey);
+                            rePayload = BuildQueuePayloadLocked(sendNowKey);
+                            rePath = QueueFilePath(sendNowKey);
+                            reDirty = rePayload != null && rePath != null;
+                        }
+                        if (reDirty) PersistQueueSnapshot(sendNowKey, rePath, rePayload, reVer);
+                        SendQueued(nsid);
+                        if (sendNowBusy) Send(new { type = "error", code = "busy", message = "A run is already in progress — the item was kept in the queue and nothing was started.", sid = nsid, runId = _currentRunId });
+                        else Send(new { type = "error", code = "paused", message = "Queue is paused — resume the queue to send this item.", sid = nsid });
+                        return;
+                    }
                     SendQueued(nsid);
                     Newtonsoft.Json.Linq.JArray npaths = null;
                     try { if (!string.IsNullOrWhiteSpace(item.paths)) npaths = Newtonsoft.Json.Linq.JArray.Parse(item.paths); } catch { }
@@ -705,7 +895,21 @@ namespace Forge.SolidWorks
                     string psid = null;
                     try { psid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(psid)) psid = QueueActiveSid();
-                    lock (QueueLock) { QueueFor(psid).paused = paused; try { AtomicWriteJson(QueueFilePath(psid), BuildQueuePayloadLocked(psid)); } catch { } }
+                    QueueFor(psid);
+                    string pauseKey = SafeSidLocal(psid);
+                    string pausePath = null;
+                    JObject pausePayload = null;
+                    long pauseVer = 0;
+                    lock (QueueLock)
+                    {
+                        SidQueue pauseQ;
+                        if (!Queues.TryGetValue(pauseKey, out pauseQ)) { pauseQ = new SidQueue(); Queues[pauseKey] = pauseQ; }
+                        pauseQ.paused = paused;
+                        pauseVer = BumpQueueVersionLocked(pauseKey);
+                        pausePayload = BuildQueuePayloadLocked(pauseKey);
+                        pausePath = QueueFilePath(pauseKey);
+                    }
+                    PersistQueueSnapshot(pauseKey, pausePath, pausePayload, pauseVer);
                     SendQueueState(psid);
                     SendQueued(psid);
                 }
@@ -928,11 +1132,11 @@ namespace Forge.SolidWorks
                         string pdec = (pdecision ?? "").Trim().ToLowerInvariant();
                         if (pdec != "approve" && pdec != "reject" && pdec != "revise")
                         { Send(new { type = "status", message = "Unknown plan decision — use approve, reject, or revise." }); return; }
-                        bool ok = false;
-                        try { ok = ForgeResolvePlan(psid, (pid ?? "").Trim(), pdec, pnote); }
+                        string resolveErr = null;
+                        try { resolveErr = ForgeResolvePlan(psid, (pid ?? "").Trim(), pdec, pnote); }
                         catch (Exception ex) { Send(new { type = "status", message = "Couldn't record the plan decision (" + BoundDetail(ex.Message, 200) + ")." }); return; }
-                        if (ok) return;
-                        Send(new { type = "status", message = "No pending plan '" + ((pid ?? "").Trim()) + "' — it may already be decided or timed out." });
+                        if (resolveErr == null) return;
+                        Send(new { type = "status", message = resolveErr });
                     }
                     catch (Exception ex) { try { Send(new { type = "status", message = "Couldn't record the plan decision (" + BoundDetail(ex.Message, 200) + ")." }); } catch { } }
                 }
@@ -942,13 +1146,14 @@ namespace Forge.SolidWorks
                     try { csid = (string)msg.childSid; } catch { }
                     if (string.IsNullOrWhiteSpace(csid)) { try { csid = (string)msg.sid; } catch { } }
                     bool stopped = false;
-                    try { stopped = TryStopAgent(csid); } catch { stopped = false; }
+                    try { stopped = TryStopAgent(csid); }
+                    catch (Exception ex) { Send(new { type = "status", message = "Couldn't stop subagent (" + BoundDetail(ex.Message, 200) + ")." }); return; }
                     if (!stopped) Send(new { type = "status", message = "No running subagent '" + (((csid ?? "").Trim().Length > 0) ? (csid ?? "").Trim() : "(unknown)") + "' — it may have finished or already stopped. The parent run is untouched." });
                 }
                 else if (action == "continue")
                 {
                     if (System.Threading.Volatile.Read(ref _activeRuns) > 0)
-                    { Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then continue — history is untouched." }); return; }
+                    { string _busySid = null; try { _busySid = (string)msg.sid; } catch { } if (string.IsNullOrWhiteSpace(_busySid)) _busySid = QueueActiveSid(); Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then continue — history is untouched.", sid = _busySid, runId = _currentRunId }); return; }
                     string csid = null;
                     try { csid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(csid)) csid = QueueActiveSid();
@@ -969,6 +1174,8 @@ namespace Forge.SolidWorks
                 }
                 else if (action == "fork")
                 {
+                    if (System.Threading.Volatile.Read(ref _activeRuns) > 0)
+                    { string _busyFsid = null; try { _busyFsid = (string)msg.sid; } catch { } if (string.IsNullOrWhiteSpace(_busyFsid)) _busyFsid = QueueActiveSid(); Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then fork — history is untouched.", sid = _busyFsid, runId = _currentRunId }); return; }
                     string fsid = null; int fTurn = -1;
                     try { fsid = (string)msg.sid; } catch { }
                     try { var tv = msg.turnIndex; if (tv != null) fTurn = Convert.ToInt32((object)tv); } catch { }
@@ -1086,6 +1293,7 @@ namespace Forge.SolidWorks
                         bool on = true; int at = 0;
                         try { on = (bool)msg.on; } catch { }
                         try { var av = msg.at; if (av != null) at = Convert.ToInt32((object)av); } catch { }
+                        try { var tp = msg.thresholdPct; if (at <= 0 && tp != null) at = Convert.ToInt32((object)tp); } catch { }
                         if (at <= 0)
                         {
                             try { at = Convert.ToInt32((object)ReadForgeConfig()["compactThresholdPct"]); } catch { at = 0; }
@@ -1138,8 +1346,22 @@ namespace Forge.SolidWorks
                         try
                         {
                             File.WriteAllText(cfgTmp, cfg.ToString());
-                            if (File.Exists(cfgPath)) File.Replace(cfgTmp, cfgPath, null);
+                            if (File.Exists(cfgPath))
+                            {
+                                try { File.Replace(cfgTmp, cfgPath, null); }
+                                catch
+                                {
+                                    try { File.Copy(cfgTmp, cfgPath, true); }
+                                    catch
+                                    {
+                                        try { File.Delete(cfgTmp); } catch { }
+                                        throw;
+                                    }
+                                    try { File.Delete(cfgTmp); } catch { }
+                                }
+                            }
                             else File.Move(cfgTmp, cfgPath);
+                            try { if (File.Exists(cfgTmp)) File.Delete(cfgTmp); } catch { }
                         }
                         catch
                         {
@@ -1193,7 +1415,10 @@ namespace Forge.SolidWorks
                 }
                 else if (action == "approveReply")   // verdict on a paused approval card: approve / always / reject
                 {
-                    try { McpBuild.ResolveApproval((string)msg.id, (string)msg.decision); }
+                    string _asid = null, _arun = null;
+                    try { _asid = (string)msg.sid; } catch { }
+                    try { _arun = (string)msg.runId; } catch { }
+                    try { McpBuild.ResolveApproval((string)msg.id, (string)msg.decision, _asid, _arun, (string)msg.childSid); }
                     catch { }
                 }
                 else if (action == "allowTool")   // slash /allow + settings ✕ on denied list: always-allow (or remove)
@@ -1205,8 +1430,12 @@ namespace Forge.SolidWorks
                         try { remove = (bool)msg.remove; } catch { }
                         if (!string.IsNullOrWhiteSpace(t))
                         {
-                            if (remove) McpBuild.Unallow(t.Trim());
-                            else McpBuild.AddAlwaysAllow(t.Trim());
+                            bool persisted = remove ? McpBuild.Unallow(t.Trim()) : McpBuild.AddAlwaysAllow(t.Trim());
+                            if (!persisted)
+                            {
+                                Send(new { type = "error", code = "persist", message = "Couldn't save the tool rule to disk — it applies to this run only." });
+                                return;
+                            }
                             Send(new { type = "rules", allow = McpBuild.AlwaysList(), deny = McpBuild.DenyList() });
                             if (!remove) Send(new { type = "answer", answer = "Always allowing '" + t.Trim() + "' from here on." });
                         }
@@ -1220,10 +1449,14 @@ namespace Forge.SolidWorks
                         string t = (string)msg.tool;
                         bool denied = true;
                         try { denied = (bool)msg.denied; } catch { }
-                    if (!string.IsNullOrWhiteSpace(t) && McpBuild.SetDenied(t.Trim(), denied))
+                    if (!string.IsNullOrWhiteSpace(t))
                     {
-                        Send(new { type = "rules", allow = McpBuild.AlwaysList(), deny = McpBuild.DenyList() });
-                        Send(new { type = "answer", answer = denied ? "Denied '" + t.Trim() + "' — the agent will work around it." : "Un-denied '" + t.Trim() + "' — back to normal policy." });
+                        if (McpBuild.SetDenied(t.Trim(), denied))
+                        {
+                            Send(new { type = "rules", allow = McpBuild.AlwaysList(), deny = McpBuild.DenyList() });
+                            Send(new { type = "answer", answer = denied ? "Denied '" + t.Trim() + "' — the agent will work around it." : "Un-denied '" + t.Trim() + "' — back to normal policy." });
+                        }
+                        else Send(new { type = "error", code = "persist", message = "Couldn't save the deny rule to disk — it applies to this run only." });
                     }
                     }
                     catch { }
@@ -1242,9 +1475,11 @@ namespace Forge.SolidWorks
                         if (!string.IsNullOrWhiteSpace(t))
                         {
                             string m = (mode ?? "").Trim().ToLowerInvariant();
-                            if (m == "clear" || m == "" || m == "null" || m == "default") McpBuild.SetToolPolicy(t.Trim(), null);
-                            else if (m == "allow" || m == "ask" || m == "deny") McpBuild.SetToolPolicy(t.Trim(), m);
+                            bool policyOk;
+                            if (m == "clear" || m == "" || m == "null" || m == "default") policyOk = McpBuild.SetToolPolicy(t.Trim(), null);
+                            else if (m == "allow" || m == "ask" || m == "deny") policyOk = McpBuild.SetToolPolicy(t.Trim(), m);
                             else { Send(new { type = "error", message = "Unknown tool policy mode '" + mode + "' — use allow, ask, deny, or clear." }); return; }
+                            if (!policyOk) { Send(new { type = "error", code = "persist", message = "Couldn't save the tool policy to disk — it applies to this run only." }); return; }
                             Send(new { type = "rules", allow = McpBuild.AlwaysList(), deny = McpBuild.DenyList() });
                             try { await SendToolPolicyAsync(); } catch { }
                         }
@@ -1398,6 +1633,13 @@ namespace Forge.SolidWorks
                 }
                 else if (action == "stop")
                 {
+                    bool wasActive = false;
+                    string activeSid = null;
+                    string stopRunId = null;
+                    try { wasActive = System.Threading.Volatile.Read(ref _activeRuns) > 0 || !string.IsNullOrWhiteSpace(_activeRunSid); } catch { wasActive = false; }
+                    try { activeSid = !string.IsNullOrWhiteSpace(_activeRunSid) ? _activeRunSid : _lastRunSid; } catch { activeSid = null; }
+                    try { stopRunId = _currentRunId; } catch { stopRunId = null; }
+                    try { string mq = null; try { mq = (string)msg.sid; } catch { mq = null; } if (!string.IsNullOrWhiteSpace(mq)) activeSid = mq; } catch { }
                     CancelRunCts();
                     try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
                     try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
@@ -1407,7 +1649,34 @@ namespace Forge.SolidWorks
                         if (!string.IsNullOrWhiteSpace(stopSid)) { _lastRunSid = stopSid; lock (InterruptedBySid) { InterruptedBySid[stopSid] = true; } }
                     }
                     catch { }
+                    try
+                    {
+                        if (!string.IsNullOrWhiteSpace(activeSid))
+                        {
+                            QueueFor(activeSid);
+                            string stopKey = SafeSidLocal(activeSid);
+                            string stopPath = null;
+                            JObject stopPayload = null;
+                            long stopVer = 0;
+                            lock (QueueLock)
+                            {
+                                SidQueue stopQ;
+                                if (!Queues.TryGetValue(stopKey, out stopQ)) { stopQ = new SidQueue(); Queues[stopKey] = stopQ; }
+                                stopQ.paused = true;
+                                stopVer = BumpQueueVersionLocked(stopKey);
+                                stopPayload = BuildQueuePayloadLocked(stopKey);
+                                stopPath = QueueFilePath(stopKey);
+                            }
+                            PersistQueueSnapshot(stopKey, stopPath, stopPayload, stopVer);
+                        }
+                    }
+                    catch { }
                     _pendingIntent = null; _pendingConfirm = null; _attachedFile = null;
+                    _pendingIncoming = null; _lastBoardChange = null; _lastRelayedClarify = null;
+                    lock (_mentionedFiles) { try { _mentionedFiles.Clear(); } catch { } }
+                    _lastImpactTarget = null; _lastImpactPrimary = null; _lastImpactDependents = null;
+                    if (wasActive) { try { Send(new { type = "status", interrupted = true, runId = stopRunId, sid = activeSid }); } catch { } }
+                    Send(new { type = "attachCleared" });
                 }
                 else if (action == "revert")   // Kilo-style revert: drop the pending thread + truncate the agent chat so the resent prompt starts clean
                 {
@@ -1450,7 +1719,8 @@ namespace Forge.SolidWorks
                     // pill) credit the loaded chat instead of the one still executing. Refuse until it ends.
                     if (System.Threading.Volatile.Read(ref _activeRuns) > 0)
                     {
-                        Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then load a chat — history is untouched." });
+                        string _busyLsid = null; try { _busyLsid = (string)msg.sid; } catch { } if (string.IsNullOrWhiteSpace(_busyLsid)) _busyLsid = QueueActiveSid();
+                        Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then load a chat — history is untouched.", sid = _busyLsid, runId = _currentRunId });
                         return;
                     }
                     try
@@ -1477,15 +1747,20 @@ namespace Forge.SolidWorks
                     string dsid = null;
                     try { dsid = (string)msg.sid; } catch { }
                     if (string.IsNullOrWhiteSpace(dsid)) dsid = QueueActiveSid();
+                    if (System.Threading.Volatile.Read(ref _activeRuns) > 0) { Send(new { type = "error", code = "busy", message = "Finish or stop the current run first, then delete \u2014 history is untouched.", sid = dsid, runId = _currentRunId }); return; }
                     string dkey = "default";
                     try { dkey = McpBuild.SafeSid(dsid); } catch { dkey = (dsid ?? "").Trim(); if (string.IsNullOrWhiteSpace(dkey)) dkey = "default"; }
                     try { McpBuild.DeleteHistory(dkey); } catch { }
                     lock (LastIntentBySid) { try { LastIntentBySid.Remove(dkey); } catch { } }
                     lock (InterruptedBySid) { try { InterruptedBySid.Remove(dkey); } catch { } }
+                    string delPath = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", dkey + ".queue.json");
+                    long delVer = 0;
                     lock (QueueLock)
                     {
                         try { Queues.Remove(dkey); } catch { }
                         try { Dispatching.Remove(dkey); } catch { }
+                        try { QueueDirty.Remove(dkey); } catch { }
+                        try { QueuePersistNotified.Remove(dkey); } catch { }
                         try
                         {
                             var dead = new System.Collections.Generic.List<string>();
@@ -1495,18 +1770,35 @@ namespace Forge.SolidWorks
                         catch { }
                         try
                         {
-                            string qp = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", dkey + ".queue.json");
-                            if (File.Exists(qp)) File.Delete(qp);
+                            long dv = 0;
+                            QueueWriteVersion.TryGetValue(dkey, out dv);
+                            dv++;
+                            QueueWriteVersion[dkey] = dv;
+                            delVer = dv;
                         }
                         catch { }
                     }
+                    DeleteQueueFileVersioned(dkey, delPath, delVer);
                     try
                     {
                         if (string.Equals(_lastRunSid, dkey, StringComparison.OrdinalIgnoreCase)) _lastRunSid = null;
                         if (string.Equals(_activeRunSid, dkey, StringComparison.OrdinalIgnoreCase)) _activeRunSid = null;
                     }
                     catch { }
-                    try { ClearPerChatEphemeral(); } catch { }
+                    try
+                    {
+                        string curSid = null;
+                        try { curSid = QueueActiveSid(); } catch { curSid = null; }
+                        if (!string.IsNullOrWhiteSpace(curSid) && string.Equals(dkey, curSid, StringComparison.OrdinalIgnoreCase)) ClearPerChatEphemeral();
+                        else if (string.IsNullOrWhiteSpace(curSid))
+                        {
+                            string fbSid = null;
+                            try { fbSid = CurrentChatSid(); } catch { fbSid = null; }
+                            try { fbSid = SafeSidLocal(fbSid); } catch { }
+                            if (string.Equals(dkey, fbSid, StringComparison.OrdinalIgnoreCase)) ClearPerChatEphemeral();
+                        }
+                    }
+                    catch { }
                     Send(new { type = "historyDeleted", sid = dkey });
                 }
                 else if (action == "renameHistory")
@@ -1518,7 +1810,7 @@ namespace Forge.SolidWorks
                     string rkey = "default";
                     try { rkey = McpBuild.SafeSid(rsid2); } catch { rkey = (rsid2 ?? "").Trim(); if (string.IsNullOrWhiteSpace(rkey)) rkey = "default"; }
                     string rerr = null;
-                    try { McpBuild.RenameHistory(rkey, (rtitle ?? "").Trim()); } catch (Exception ex) { rerr = BoundDetail(ex.Message, 200); }
+                    try { if (!McpBuild.RenameHistory(rkey, (rtitle ?? "").Trim()) && rerr == null) rerr = "disk write failed"; } catch (Exception ex) { rerr = BoundDetail(ex.Message, 200); }
                     if (!string.IsNullOrWhiteSpace(rerr))
                     { Send(new { type = "error", message = "Couldn't rename chat (" + rerr + ") — try again." }); return; }
                     Send(new { type = "historyRenamed", sid = rkey, title = (rtitle ?? "").Trim() });
@@ -1750,13 +2042,54 @@ namespace Forge.SolidWorks
                     try { McpBuild.ClearHistory(CurrentChatSid()); } catch { }
                     try { McpBuild.CardSender = null; } catch { }
                     try { ClearPerChatEphemeral(); } catch { }
+                    try
+                    {
+                        string rkey = "default";
+                        try { rkey = SafeSidLocal(CurrentChatSid()); } catch { rkey = "default"; }
+                        if (string.IsNullOrWhiteSpace(rkey)) rkey = "default";
+                        string rPath = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", rkey + ".queue.json");
+                        long rVer = 0;
+                        lock (QueueLock)
+                        {
+                            try { Queues.Remove(rkey); } catch { }
+                            try { Dispatching.Remove(rkey); } catch { }
+                            try
+                            {
+                                var dead = new System.Collections.Generic.List<string>();
+                                foreach (var kv in QueueSidById) if (string.Equals(kv.Value, rkey, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key);
+                                foreach (var k in dead) QueueSidById.Remove(k);
+                            }
+                            catch { }
+                            try { QueueDirty.Remove(rkey); } catch { }
+                            try { QueuePersistNotified.Remove(rkey); } catch { }
+                            try
+                            {
+                                long rv = 0;
+                                QueueWriteVersion.TryGetValue(rkey, out rv);
+                                rv++;
+                                QueueWriteVersion[rkey] = rv;
+                                rVer = rv;
+                            }
+                            catch { }
+                        }
+                        DeleteQueueFileVersioned(rkey, rPath, rVer);
+                        try { SendQueued(rkey); } catch { }
+                    }
+                    catch { }
                     Send(new { type = "attachCleared" });
                 }
                 else if (action == "feedback")
                 {
                     int? s = null; string t = null;
-                    try { s = (int)msg.sentiment; } catch { }
+                    try { s = Convert.ToInt32((object)msg.sentiment); } catch { }
                     try { t = (string)msg.text; } catch { }
+                    try
+                    {
+                        System.Collections.Generic.List<string> fbNames = null;
+                        try { fbNames = IntentLayer.ComponentNames(SwAddin.SwApp?.ActiveDoc as IModelDoc2); } catch { fbNames = null; }
+                        try { t = ForgeData.Mask(t, fbNames); } catch { }
+                    }
+                    catch { }
                     Telemetry.Log("feedback", sentiment: s, feedback: t);
                     // New: thumbs on a run card -> rating (+1/-1) + one-tap reason, tagged to the exact run trace.
                     try
@@ -1766,7 +2099,14 @@ namespace Forge.SolidWorks
                         try { reason = (string)msg.reason; } catch { }
                         try { handler = (string)msg.handler; } catch { }
                         int rating = (s.HasValue && s.Value == 0) ? -1 : (s ?? 1);
-                        if (runId != null) ForgeData.LogFeedback(runId, handler, rating, reason, t);
+                        try
+                        {
+                            System.Collections.Generic.List<string> fbNames2 = null;
+                            try { fbNames2 = IntentLayer.ComponentNames(SwAddin.SwApp?.ActiveDoc as IModelDoc2); } catch { fbNames2 = null; }
+                            try { reason = ForgeData.Mask(reason, fbNames2); } catch { }
+                        }
+                        catch { }
+                        if (!string.IsNullOrWhiteSpace(runId)) ForgeData.LogFeedback(runId, handler, rating, reason, t);
                     }
                     catch { }
                 }
@@ -1877,7 +2217,9 @@ namespace Forge.SolidWorks
                     {
                         var ids = await FetchServableModels(preset.BaseUrl, (key ?? "").Trim(), fslug);
                         var rawMap = await FetchRawMapAsync(preset.BaseUrl, (key ?? "").Trim());
-                        Send(new { type = "models", models = ids, modelMeta = ModelMetaArray(ids, fslug, rawMap), selected = preset.Model });
+                        string fsel = preset.Model;
+                        try { var rcfg = ReadForgeConfig(); string rm = (string)rcfg["model"]; if (!string.IsNullOrWhiteSpace(rm)) fsel = rm.Trim(); } catch { }
+                        Send(new { type = "models", models = ids, modelMeta = ModelMetaArray(ids, fslug, rawMap), selected = fsel });
                     }
                     catch (Exception ex) { Send(new { type = "models", models = new string[0], modelMeta = new JArray(), error = MapModelsError(ex) }); }
                 }
@@ -1963,7 +2305,10 @@ namespace Forge.SolidWorks
                         if (string.IsNullOrWhiteSpace(key) && !rlocal && !ropencode) throw new Exception("No key saved for " + (rslug ?? p) + " — save one in Settings → API key (or set " + (Forge.Providers.ProviderFactory.EnvSlug(rslug) == null ? "FORGE_PROVIDER_KEY" : "FORGE_PROVIDER_KEY_" + Forge.Providers.ProviderFactory.EnvSlug(rslug)) + "), then Refresh.");
                         var ids = await FetchServableModels(baseUrl, (key ?? "").Trim(), rslug);
                         var rawMap = await FetchRawMapAsync(baseUrl, (key ?? "").Trim());
-                        Send(new { type = "models", models = ids, modelMeta = ModelMetaArray(ids, rslug, rawMap), selected = (string)cfg["model"] });
+                        string rsel = null;
+                        try { rsel = (string)cfg["model"]; } catch { rsel = null; }
+                        try { var rcfg2 = ReadForgeConfig(); string rm2 = (string)rcfg2["model"]; if (!string.IsNullOrWhiteSpace(rm2)) rsel = rm2; } catch { }
+                        Send(new { type = "models", models = ids, modelMeta = ModelMetaArray(ids, rslug, rawMap), selected = rsel });
                     }
                     catch (Exception ex) { Send(new { type = "models", models = new string[0], modelMeta = new JArray(), error = MapModelsError(ex) }); }
                 }
@@ -2122,7 +2467,11 @@ namespace Forge.SolidWorks
                 {
                     bool on = false;
                     try { on = (bool)msg.on; } catch { }
-                    Telemetry.Enabled = on;
+                    string shareErr = null;
+                    bool shareOk = false;
+                    try { shareOk = ForgeData.TrySetShareUsage(on, out shareErr); } catch { shareOk = false; }
+                    if (!shareOk) Send(new { type = "status", message = shareErr ?? "Couldn't save sharing preference — try again." });
+                    try { Send(new { type = "telemetryState", on = ForgeData.ShareUsage }); } catch { }
                 }
 
                 // Settings notifications toggle (OS toasts: approval + done + teammate). Host = source of
@@ -2932,11 +3281,26 @@ namespace Forge.SolidWorks
             // Atomic config write (temp + replace): a crash mid-save must never leave a
             // half-written config.json that ReadForgeConfig then reads as "no provider".
             string cfgTmp = cfgPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try { SweepTmpOrphans(); } catch { }
             try
             {
                 File.WriteAllText(cfgTmp, cfg.ToString());
-                if (File.Exists(cfgPath)) File.Replace(cfgTmp, cfgPath, null);
+                if (File.Exists(cfgPath))
+                {
+                    try { File.Replace(cfgTmp, cfgPath, null); }
+                    catch
+                    {
+                        try { File.Copy(cfgTmp, cfgPath, true); }
+                        catch
+                        {
+                            try { File.Delete(cfgTmp); } catch { }
+                            throw;
+                        }
+                        try { File.Delete(cfgTmp); } catch { }
+                    }
+                }
                 else File.Move(cfgTmp, cfgPath);
+                try { if (File.Exists(cfgTmp)) File.Delete(cfgTmp); } catch { }
             }
             catch
             {
@@ -2962,10 +3326,9 @@ namespace Forge.SolidWorks
         private static readonly string[] OpenCodeChatFamilies =
             { "glm", "kimi", "minimax", "deepseek", "qwen", "grok", "nemotron", "ling", "mimo", "big-pickle" };
 
-        // OpenCode Go (paid subscription) serves a different, chat-completions-only catalog:
-        // glm/kimi/deepseek/mimo/longcat/hy/space-bunny/minimax. Responses-only families
-        // (grok-*, gpt-*-luna, muse-spark-*), Messages-only families (qwen3.*-max/plus, jev,
-        // claude-*, gemini-*) and every other id are excluded. Hybrid names with a digit
+        // OpenCode Go (paid subscription) serves glm/kimi/deepseek/mimo/longcat/hy/space-bunny/minimax
+        // plus Responses-only families (grok-*, gpt-*-luna, muse-spark-*) and Messages-only families
+        // (qwen3.*-max/plus, jev, claude-*, gemini-*), admitted via WirePathFor. Hybrid names with a digit
         // suffix (hy3-preview, hy4, minimax-m3) still belong to their leading family.
         private static readonly string[] OpenCodeGoChatFamilies =
             { "glm", "kimi", "minimax", "deepseek", "mimo", "longcat", "hy", "space-bunny" };
@@ -2979,9 +3342,15 @@ namespace Forge.SolidWorks
 
         private static void WriteForgeConfig(JObject cfg)
         {
-            string dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge");
-            Directory.CreateDirectory(dir);
-            File.WriteAllText(Path.Combine(dir, "config.json"), cfg.ToString());
+            try { SweepTmpOrphans(); } catch { }
+            if (cfg == null) cfg = new JObject();
+            bool done = false;
+            try { WriteForgeConfigAtomic(cfg); done = true; }
+            catch { done = false; }
+            if (!done)
+            {
+                try { AtomicWriteJson(Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "config.json"), cfg); } catch { }
+            }
             try { ForgeConfig.Invalidate(); } catch { }
         }
 
@@ -3053,7 +3422,7 @@ namespace Forge.SolidWorks
         // corrupt config/file (returns empty, never throws to SW). DPAPI untouched.
         private static string NormCustomSlug(string slug)
         {
-            try { return (slug ?? "").Trim().ToLowerInvariant(); } catch { return ""; }
+            try { return SanitizeCustomSlug(slug) ?? ""; } catch { return ""; }
         }
 
         private static JArray GetCustomModels(string slug)
@@ -3092,11 +3461,26 @@ namespace Forge.SolidWorks
             Directory.CreateDirectory(dir);
             string cfgPath = Path.Combine(dir, "config.json");
             string cfgTmp = cfgPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try { SweepTmpOrphans(); } catch { }
             try
             {
                 File.WriteAllText(cfgTmp, cfg.ToString());
-                if (File.Exists(cfgPath)) File.Replace(cfgTmp, cfgPath, null);
+                if (File.Exists(cfgPath))
+                {
+                    try { File.Replace(cfgTmp, cfgPath, null); }
+                    catch
+                    {
+                        try { File.Copy(cfgTmp, cfgPath, true); }
+                        catch
+                        {
+                            try { File.Delete(cfgTmp); } catch { }
+                            throw;
+                        }
+                        try { File.Delete(cfgTmp); } catch { }
+                    }
+                }
                 else File.Move(cfgTmp, cfgPath);
+                try { if (File.Exists(cfgTmp)) File.Delete(cfgTmp); } catch { }
             }
             catch
             {
@@ -3264,8 +3648,7 @@ namespace Forge.SolidWorks
                 ReadAgentLimits(cfg, out d, out f, out t, out c);
                 try
                 {
-                    var m = typeof(McpBuild).GetMethod("ConfigureAgentLimits", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                    if (m != null) m.Invoke(null, new object[] { d, f, t, c });
+                    McpBuild.ConfigureAgentLimits(d, f, t, c);
                 }
                 catch { }
             }
@@ -3276,16 +3659,11 @@ namespace Forge.SolidWorks
         {
             try
             {
-                var m = typeof(McpBuild).GetMethod("AgentLimits", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (m != null)
+                JObject r = McpBuild.AgentLimits();
+                if (r != null)
                 {
-                    object r = m.Invoke(null, null);
-                    var jo = r as JObject;
-                    if (jo != null)
-                    {
-                        try { jo["type"] = "agentLimits"; } catch { }
-                        return jo;
-                    }
+                    try { r["type"] = "agentLimits"; } catch { }
+                    return r;
                 }
             }
             catch { }
@@ -3293,9 +3671,9 @@ namespace Forge.SolidWorks
             {
                 int d, f, t, c;
                 ReadAgentLimits(ReadForgeConfig(), out d, out f, out t, out c);
-                return new JObject { ["type"] = "agentLimits", ["maxDepth"] = d, ["maxFanout"] = f, ["maxChildTurns"] = t, ["maxResultCap"] = c, ["comSerialized"] = true };
+                return new JObject { ["type"] = "agentLimitsError", ["maxDepth"] = d, ["maxFanout"] = f, ["maxChildTurns"] = t, ["maxResultCap"] = c, ["comSerialized"] = true };
             }
-            catch { return new JObject { ["type"] = "agentLimits", ["maxDepth"] = 2, ["maxFanout"] = 4, ["maxChildTurns"] = 30, ["maxResultCap"] = 8192, ["comSerialized"] = true }; }
+            catch { return new JObject { ["type"] = "agentLimitsError", ["maxDepth"] = 2, ["maxFanout"] = 4, ["maxChildTurns"] = 30, ["maxResultCap"] = 8192, ["comSerialized"] = true }; }
         }
 
         private static bool TryAgentLimitField(object raw, out int value)
@@ -3326,16 +3704,8 @@ namespace Forge.SolidWorks
 
         private static bool TryStopAgent(string childSid)
         {
-            try
-            {
-                if (string.IsNullOrWhiteSpace(childSid)) return false;
-                var m = typeof(McpBuild).GetMethod("StopAgent", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
-                if (m == null) return false;
-                object r = m.Invoke(null, new object[] { childSid.Trim() });
-                if (r is bool) return (bool)r;
-                try { return Convert.ToBoolean(r); } catch { return false; }
-            }
-            catch { return false; }
+            if (string.IsNullOrWhiteSpace(childSid)) return false;
+            return McpBuild.StopAgent(childSid.Trim());
         }
 
         private static JArray AddCustomModel(string slug, string id, string label)
@@ -3344,6 +3714,13 @@ namespace Forge.SolidWorks
             string nid = (id ?? "").Trim();
             if (string.IsNullOrWhiteSpace(s)) throw new Exception("No provider configured yet.");
             if (string.IsNullOrWhiteSpace(nid)) throw new Exception("Empty model id.");
+            if (string.Equals(s, "opencode-go", StringComparison.OrdinalIgnoreCase))
+            {
+                string goBase = null;
+                try { var gp = ProviderPresetFor(s); if (gp != null) goBase = gp.BaseUrl; } catch { goBase = null; }
+                try { ProviderFactory.WirePathFor(goBase, nid); }
+                catch (ProviderException px) { throw new Exception(px.Message); }
+            }
             string nlab = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
             JObject cfg;
             try { cfg = ReadForgeConfig(); } catch { cfg = new JObject(); }
@@ -3718,7 +4095,8 @@ namespace Forge.SolidWorks
         // ("nvidia", not the "openai-compatible" client id). Custom endpoints report as-is.
         private static string PresetSlugFor(string provider, string baseUrl)
         {
-            string p = (provider ?? "").Trim().ToLowerInvariant();
+            string p = SanitizeCustomSlug(provider);
+            if (string.IsNullOrWhiteSpace(p)) p = (provider ?? "").Trim().ToLowerInvariant();
             string bu = (baseUrl ?? "").Trim().ToLowerInvariant();
             // User-defined customs win over every built-in heuristic below: an anthropic-kind
             // custom stores provider "anthropic", and a compatible custom may sit on a built-in
@@ -3730,13 +4108,13 @@ namespace Forge.SolidWorks
                 if (byUrl != null)
                 {
                     string cs = (string)byUrl["slug"];
-                    if (!string.IsNullOrWhiteSpace(cs)) return cs.Trim().ToLowerInvariant();
+                    if (!string.IsNullOrWhiteSpace(cs)) return SanitizeCustomSlug(cs) ?? cs.Trim().ToLowerInvariant();
                 }
                 var bySlug = FindCustomProvider(p);
                 if (bySlug != null)
                 {
                     string cs2 = (string)bySlug["slug"];
-                    if (!string.IsNullOrWhiteSpace(cs2)) return cs2.Trim().ToLowerInvariant();
+                    if (!string.IsNullOrWhiteSpace(cs2)) return SanitizeCustomSlug(cs2) ?? cs2.Trim().ToLowerInvariant();
                 }
             }
             catch { }
@@ -3770,7 +4148,8 @@ namespace Forge.SolidWorks
         // Order matters: a key saved for one provider must never authenticate another.
         private static string StoredProviderKeyForSlug(string slug, string provider)
         {
-            string s = (slug ?? "").Trim().ToLowerInvariant();
+            string s = SanitizeCustomSlug(slug);
+            if (string.IsNullOrWhiteSpace(s)) s = (slug ?? "").Trim().ToLowerInvariant();
             string pid = (provider ?? "").Trim();
             if (!string.IsNullOrWhiteSpace(s))
             {
@@ -3913,6 +4292,85 @@ namespace Forge.SolidWorks
             return new JObject { ["paused"] = q.paused, ["items"] = arr };
         }
 
+        private static long BumpQueueVersionLocked(string sid)
+        {
+            string key = SafeSidLocal(sid);
+            long v = 0;
+            QueueWriteVersion.TryGetValue(key, out v);
+            v++;
+            QueueWriteVersion[key] = v;
+            return v;
+        }
+
+        private bool PersistQueueSnapshot(string key, string path, JObject payload, long version)
+        {
+            if (path == null || payload == null) return false;
+            bool ok = false;
+            lock (QueuePersistLock)
+            {
+                lock (QueueLock)
+                {
+                    long cur = 0;
+                    QueueWriteVersion.TryGetValue(key, out cur);
+                    if (cur != version)
+                    {
+                        try { QueueDirty[key] = true; } catch { }
+                        return false;
+                    }
+                }
+                try { SweepTmpOrphans(); } catch { }
+                if (AtomicWriteJson(path, payload)) ok = true;
+                lock (QueueLock)
+                {
+                    if (ok)
+                    {
+                        try { QueueDirty.Remove(key); } catch { }
+                        try { QueuePersistNotified.Remove(key); } catch { }
+                    }
+                    else
+                    {
+                        try { QueueDirty[key] = true; } catch { }
+                    }
+                }
+            }
+            if (!ok)
+            {
+                bool sendNotice = false;
+                lock (QueueLock)
+                {
+                    if (!QueuePersistNotified.Contains(key))
+                    {
+                        try { QueuePersistNotified.Add(key); } catch { }
+                        sendNotice = true;
+                    }
+                }
+                if (sendNotice) Send(new { type = "error", code = "queuePersist", message = "Couldn't save the follow-up queue — your queued items are kept in memory and the next change will retry the save.", sid = key });
+            }
+            return ok;
+        }
+
+        private static void DeleteQueueFileVersioned(string key, string path, long version)
+        {
+            if (path == null) return;
+            lock (QueuePersistLock)
+            {
+                lock (QueueLock)
+                {
+                    if (Queues.ContainsKey(key)) return;
+                    try
+                    {
+                        if (File.Exists(path)) File.Delete(path);
+                    }
+                    finally
+                    {
+                        try { QueueDirty.Remove(key); } catch { }
+                        try { QueuePersistNotified.Remove(key); } catch { }
+                        try { QueueWriteVersion.Remove(key); } catch { }
+                    }
+                }
+            }
+        }
+
         // chatFilterSlug: null = no family filter; "opencode"/"opencode-go" apply their
         // respective chat-completions allow-lists. The Go list also admits digit-suffixed
         // family names (hy3-preview, hy4, minimax-m3) without loosening the public Zen list.
@@ -3938,7 +4396,7 @@ namespace Forge.SolidWorks
                         if (string.IsNullOrWhiteSpace(id)) continue;
                         string lc = id.ToLowerInvariant();
                         bool skip = false;
-                        foreach (var h in NonChatModelHints) { if (lc.Contains(h)) { skip = true; break; } }
+                        foreach (var h in NonChatModelHints) { if (System.Text.RegularExpressions.Regex.IsMatch(lc, "(?<![a-z0-9])" + h + "(?![a-z0-9])")) { skip = true; break; } }
                     if (!skip && families != null)
                     {
                         string name = lc;
@@ -4239,7 +4697,7 @@ namespace Forge.SolidWorks
             return data;
         }
 
-        private async Task Generate(string intent, string sid, Newtonsoft.Json.Linq.JArray postedPaths)
+        private async Task Generate(string intent, string sid, Newtonsoft.Json.Linq.JArray postedPaths, string presetRunId = null)
         {
             SyncMcpProjectScope();
             try { McpBuild.ProviderHeaders = ExpandedHeaderDictionary(CurrentProviderSlug()); } catch { McpBuild.ProviderHeaders = null; }
@@ -4256,7 +4714,8 @@ namespace Forge.SolidWorks
             // late "enhanced"/think delta can't clobber the composer after this run starts.
             try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
             _enhanceSeq++;
-            _currentRunId = Guid.NewGuid().ToString("N").Substring(0, 12);   // tags this run for thumbs feedback + correction capture
+            if (!string.IsNullOrWhiteSpace(presetRunId)) _currentRunId = presetRunId;
+            else _currentRunId = Guid.NewGuid().ToString("N").Substring(0, 12);   // tags this run for thumbs feedback + correction capture
             string myRun = _currentRunId; // a newer send supersedes this run: abandon silently when stale
 
             // @-mentioned files ride with the prompt (posted paths + @tokens in the text). The first
@@ -4290,8 +4749,22 @@ namespace Forge.SolidWorks
             string _lc = (intent ?? "").Trim().ToLowerInvariant();
             if (System.Text.RegularExpressions.Regex.IsMatch(_lc, @"\b(share data|usage data|privacy|telemetry|what do you collect|data sharing)\b"))
             {
-                if (System.Text.RegularExpressions.Regex.IsMatch(_lc, @"\b(off|stop|disable|don't|dont)\b")) Telemetry.Enabled = false;
-                else if (System.Text.RegularExpressions.Regex.IsMatch(_lc, @"\b(on|start|enable)\b")) Telemetry.Enabled = true;
+                if (System.Text.RegularExpressions.Regex.IsMatch(_lc, @"\b(off|stop|disable|don't|dont)\b"))
+                {
+                    string offErr = null;
+                    bool offOk = false;
+                    try { offOk = ForgeData.TrySetShareUsage(false, out offErr); } catch { offOk = false; }
+                    if (!offOk) { Send(new { type = "status", message = offErr ?? "Couldn't save sharing preference — try again." }); return; }
+                    try { Send(new { type = "telemetryState", on = ForgeData.ShareUsage }); } catch { }
+                }
+                else if (System.Text.RegularExpressions.Regex.IsMatch(_lc, @"\b(on|start|enable)\b"))
+                {
+                    string onErr = null;
+                    bool onOk = false;
+                    try { onOk = ForgeData.TrySetShareUsage(true, out onErr); } catch { onOk = false; }
+                    if (!onOk) { Send(new { type = "status", message = onErr ?? "Couldn't save sharing preference — try again." }); return; }
+                    try { Send(new { type = "telemetryState", on = ForgeData.ShareUsage }); } catch { }
+                }
                 Send(new { type = "answer", answer = ForgeData.PrivacySummary() }); return;
             }
 
@@ -4327,9 +4800,11 @@ namespace Forge.SolidWorks
                 OpCounter.Increment();
                 ForgeData.RunBegin("resize", ForgeData.Mask(intent, IntentLayer.ComponentNames(doc)), 0);
                 Func<string, string, string, string, Task> emitR = async (agent, gloss, state, result) =>
-                { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
+                { Send(new { type = "step", agent, gloss, state, result, runId = _currentRunId, sid = sid }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 ResizeResult rr = await Resizer.Run(SwAddin.SwApp, doc, intent, emitR);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: rr.Error == null && rr.Switched > 0, featuresCount: rr.Switched, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: rr.Error == null ? null : "resize", questionType: "edit", questionSummary: "bulk resize fasteners");
@@ -4371,7 +4846,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emit = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 MateResult mr = await AutoMate.Run(SwAddin.SwApp, doc, emit);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: mr.Error == null && mr.Mated > 0, featuresCount: mr.Mated,
                     durationMs: swM.ElapsedMilliseconds, swVersion: SwVer(), opsUsed: OpCounter.Count,
@@ -4396,7 +4873,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emitMir = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 MirrorResult mir = await Mirror.Run(SwAddin.SwApp, doc, intent, emitMir);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: mir.Error == null && (mir.Created || mir.AlreadyDone), swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: mir.Error == null ? null : "mirror", questionType: "edit", questionSummary: "mirror component");
@@ -4419,7 +4898,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emitX = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 ExplodeResult xr = await Exploder.Run(SwAddin.SwApp, doc, intent, emitX);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: xr.Error == null, featuresCount: xr.Moved, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: xr.Error == null ? null : "explode", questionType: "edit", questionSummary: "explode assembly");
@@ -4457,7 +4938,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emitSc = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 ScoutResult scr = await Scout.Run(SwAddin.SwApp, doc, emitSc);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("read_run", success: scr.Error == null, featuresCount: scr.Total, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: scr.Error == null ? null : "scan", questionType: "assess", questionSummary: "scan assembly");
@@ -4480,7 +4963,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emitI = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 IsolateResult ir = await Isolator.Run(SwAddin.SwApp, doc, intent, emitI);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: ir.Error == null, featuresCount: ir.Hidden, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: ir.Error == null ? null : "isolate", questionType: "edit", questionSummary: "isolate subsystem");
@@ -4503,7 +4988,9 @@ namespace Forge.SolidWorks
                 Func<string, string, string, string, Task> emitB = async (agent, gloss, state, result) =>
                 { Send(new { type = "step", agent, gloss, state, result }); await Task.Delay(60); };
 
+                runCt.ThrowIfCancellationRequested();
                 BatchResult br = await Batcher.Run(SwAddin.SwApp, doc, intent, emitB);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: br.Error == null, featuresCount: br.TotalSuppressed, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: br.Error == null ? null : "batch", questionType: "edit", questionSummary: "batch simplify parts");
@@ -4527,7 +5014,9 @@ namespace Forge.SolidWorks
 
                 if ((int)doc.GetType() == (int)swDocumentTypes_e.swDocASSEMBLY)
                 {
+                    runCt.ThrowIfCancellationRequested();
                     BatchResult br = await Batcher.Run(SwAddin.SwApp, doc, intent, emitS);
+                    runCt.ThrowIfCancellationRequested();
                     if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                     Telemetry.Log("edit_run", success: br.Error == null, featuresCount: br.TotalSuppressed, swVersion: SwVer(),
                         opsUsed: OpCounter.Count, errorCode: br.Error == null ? null : "batch", questionType: "edit", questionSummary: "batch simplify parts");
@@ -4537,7 +5026,9 @@ namespace Forge.SolidWorks
                     return;
                 }
 
+                runCt.ThrowIfCancellationRequested();
                 SimplifyResult sr = await Simplifier.Run(SwAddin.SwApp, doc, intent, emitS);
+                runCt.ThrowIfCancellationRequested();
                 if (myRun != _currentRunId) return; // superseded while awaiting: the new run owns the panel
                 Telemetry.Log("edit_run", success: sr.Error == null, featuresCount: sr.Suppressed, swVersion: SwVer(),
                     opsUsed: OpCounter.Count, errorCode: sr.Error == null ? null : "simplify", questionType: "edit", questionSummary: "simplify / print-prep");
@@ -4778,8 +5269,11 @@ namespace Forge.SolidWorks
                                 double rMm = cp[6] * 1000.0;
                                 double dMm = rMm * 2.0;
                                 foreach (var dim in dims)
+                                {
+                                    if (dim.Type == "angular") continue;
                                     if (Math.Abs(dim.ValueMm - dMm) < 0.6 || Math.Abs(dim.ValueMm - rMm) < 0.6)
                                         names.Add(dim.Name);
+                                }
                             }
                         }
                     }
@@ -5048,6 +5542,8 @@ namespace Forge.SolidWorks
                 _lastImpactTarget = null;
                 _lastImpactPrimary = null;
                 _lastImpactDependents = null;
+                _pendingIntent = null;
+                _lastRelayedClarify = null;
             }
             catch { }
         }
@@ -5070,13 +5566,27 @@ namespace Forge.SolidWorks
                 if (string.IsNullOrWhiteSpace(key)) key = "default";
                 lock (LastIntentBySid) { try { LastIntentBySid.Remove(key); } catch { } }
                 lock (InterruptedBySid) { try { InterruptedBySid.Remove(key); } catch { } }
+                string evictPath = null;
+                long evictVer = 0;
+                try { evictPath = QueueFilePath(key); } catch { evictPath = null; }
                 lock (QueueLock)
                 {
                     try { Queues.Remove(key); } catch { }
                     try { Dispatching.Remove(key); } catch { }
+                    try { QueueDirty.Remove(key); } catch { }
+                    try { QueuePersistNotified.Remove(key); } catch { }
                     try { var dead = new System.Collections.Generic.List<string>(); foreach (var kv in QueueSidById) if (string.Equals(kv.Value, key, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key); foreach (var k in dead) QueueSidById.Remove(k); } catch { }
-                    try { string qp = QueueFilePath(key); if (qp != null && File.Exists(qp)) File.Delete(qp); } catch { }
+                    try
+                    {
+                        long ev = 0;
+                        QueueWriteVersion.TryGetValue(key, out ev);
+                        ev++;
+                        QueueWriteVersion[key] = ev;
+                        evictVer = ev;
+                    }
+                    catch { }
                 }
+                DeleteQueueFileVersioned(key, evictPath, evictVer);
             }
             catch { }
         }
@@ -5122,13 +5632,13 @@ namespace Forge.SolidWorks
             catch { try { _bifrostLoadedFor = project; } catch { } }
         }
 
-        private void SaveBifrostState(string project)
+        private bool SaveBifrostState(string project)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(project)) return;
+                if (string.IsNullOrWhiteSpace(project)) return false;
                 string p = BifrostPath(project);
-                if (p == null) return;
+                if (p == null) return false;
                 JArray arr = new JArray();
                 try
                 {
@@ -5139,9 +5649,10 @@ namespace Forge.SolidWorks
                     }
                 }
                 catch { }
-                AtomicWriteJson(p, new JObject { ["since"] = _bifrostSince, ["seen"] = arr });
+                try { SweepTmpOrphans(); } catch { }
+                return AtomicWriteJson(p, new JObject { ["since"] = _bifrostSince, ["seen"] = arr });
             }
-            catch { }
+            catch { return false; }
         }
 
         private string QueueActiveSid()
@@ -5156,26 +5667,13 @@ namespace Forge.SolidWorks
             try { return McpBuild.SafeSid(sid); } catch { return "default"; }
         }
 
-        private static Type ForgeTodosType()
-        {
-            try { return typeof(McpBuild).Assembly.GetType("Forge.SolidWorks.ForgeTodos"); }
-            catch { return null; }
-        }
-
         private static JObject ForgeTodosPayload(string sid)
         {
             string key = SafeSidLocal(sid);
             try
             {
-                Type t = ForgeTodosType();
-                var m = t != null ? t.GetMethod("Payload", BindingFlags.Public | BindingFlags.Static) : null;
-                if (m != null)
-                {
-                    object r = m.Invoke(null, new object[] { sid });
-                    JObject jo = r as JObject;
-                    if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
-                    if (jo != null) return jo;
-                }
+                JObject jo = ForgeTodos.Payload(sid);
+                if (jo != null) return jo;
             }
             catch { }
             return new JObject { ["type"] = "todos", ["sid"] = key, ["todos"] = new JArray() };
@@ -5185,15 +5683,10 @@ namespace Forge.SolidWorks
         {
             try
             {
-                Type t = ForgeTodosType();
-                var m = t != null ? t.GetMethod("Toggle", BindingFlags.Public | BindingFlags.Static) : null;
-                if (m == null) return "Task list is unavailable — reload the panel and try again.";
-                object[] args = new object[] { sid, id, null };
-                try { m.Invoke(null, args); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
                 string err = null;
-                try { err = args[2] as string; } catch { err = null; }
-                return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+                ForgeTodos.Toggle(sid, id, out err);
+                if (string.IsNullOrWhiteSpace(err)) return null;
+                return err.Trim();
             }
             catch (Exception ex) { return "Couldn't update the task (" + BoundDetail(ex.Message, 200) + ")."; }
         }
@@ -5202,54 +5695,19 @@ namespace Forge.SolidWorks
         {
             try
             {
-                Type t = ForgeTodosType();
-                var m = t != null ? t.GetMethod("Replace", BindingFlags.Public | BindingFlags.Static) : null;
-                if (m == null) return "Task list is unavailable — reload the panel and try again.";
-                object[] args = new object[] { sid, todos, null };
-                try { m.Invoke(null, args); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
                 string err = null;
-                try { err = args[2] as string; } catch { err = null; }
-                return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
+                ForgeTodos.Replace(sid, todos, out err);
+                if (string.IsNullOrWhiteSpace(err)) return null;
+                return err.Trim();
             }
             catch (Exception ex) { return "Couldn't replace the task list (" + BoundDetail(ex.Message, 200) + ")."; }
-        }
-
-        private static Type ForgeSkillsType()
-        {
-            try { return typeof(McpBuild).Assembly.GetType("Forge.SolidWorks.ForgeSkills"); }
-            catch { return null; }
         }
 
         private static JObject ForgeSkillsPayload(string sid)
         {
             try
             {
-                Type t = ForgeSkillsType();
-                if (t == null) return null;
-                System.Reflection.MethodInfo withSid = null, noArg = null;
-                try
-                {
-                    foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                    {
-                        if (!string.Equals(m.Name, "Payload", StringComparison.OrdinalIgnoreCase)) continue;
-                        var ps = m.GetParameters();
-                        if (ps.Length == 1 && withSid == null) withSid = m;
-                        else if (ps.Length == 0 && noArg == null) noArg = m;
-                    }
-                }
-                catch { return null; }
-                object r = null;
-                try
-                {
-                    if (withSid != null) r = withSid.Invoke(null, new object[] { sid });
-                    else if (noArg != null) r = noArg.Invoke(null, null);
-                    else return null;
-                }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                JObject jo = r as JObject;
-                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
-                return jo;
+                return ForgeSkills.Payload(sid);
             }
             catch { return null; }
         }
@@ -5259,38 +5717,11 @@ namespace Forge.SolidWorks
             payload = null;
             try
             {
-                Type t = ForgeSkillsType();
-                if (t == null) return "Skills are unavailable — reload the panel and try again.";
-                System.Reflection.MethodInfo m = null;
-                try
-                {
-                    foreach (var c in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                    {
-                        if (!string.Equals(c.Name, "TrySave", StringComparison.OrdinalIgnoreCase)) continue;
-                        if (c.GetParameters().Length == 2) { m = c; break; }
-                    }
-                }
-                catch { m = null; }
-                if (m == null) return "Skills are unavailable — reload the panel and try again.";
-                object[] args = new object[] { skills, null };
-                object r;
-                try { r = m.Invoke(null, args); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                if (m.ReturnType == typeof(string))
-                {
-                    try { payload = args[1] as JObject; } catch { payload = null; }
-                    if (payload == null && args[1] != null) { try { payload = JObject.FromObject(args[1]); } catch { payload = null; } }
-                    string err = null;
-                    try { err = r as string; } catch { err = null; }
-                    return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
-                }
-                string emsg = null;
-                try { emsg = args[1] as string; } catch { emsg = null; }
-                if (!string.IsNullOrWhiteSpace(emsg)) return emsg.Trim();
-                JObject jo = r as JObject;
-                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
-                if (jo == null) return "Couldn't save skills — nothing saved.";
-                payload = jo;
+                string err = null;
+                JObject r = ForgeSkills.TrySave(skills, out err);
+                payload = r;
+                if (!string.IsNullOrWhiteSpace(err)) return err.Trim();
+                if (r == null) return "Couldn't save skills — nothing saved.";
                 return null;
             }
             catch (Exception ex) { payload = null; return "Couldn't save skills (" + BoundDetail(ex.Message, 200) + ") — try again."; }
@@ -5301,38 +5732,11 @@ namespace Forge.SolidWorks
             payload = null;
             try
             {
-                Type t = ForgeSkillsType();
-                if (t == null) return "Skills are unavailable — reload the panel and try again.";
-                System.Reflection.MethodInfo m = null;
-                try
-                {
-                    foreach (var c in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                    {
-                        if (!string.Equals(c.Name, "Load", StringComparison.OrdinalIgnoreCase)) continue;
-                        if (c.GetParameters().Length == 3) { m = c; break; }
-                    }
-                }
-                catch { m = null; }
-                if (m == null) return "Skills are unavailable — reload the panel and try again.";
-                object[] args = new object[] { sid, name, null };
-                object r;
-                try { r = m.Invoke(null, args); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                if (m.ReturnType == typeof(string))
-                {
-                    try { payload = args[2] as JObject; } catch { payload = null; }
-                    if (payload == null && args[2] != null) { try { payload = JObject.FromObject(args[2]); } catch { payload = null; } }
-                    string err = null;
-                    try { err = r as string; } catch { err = null; }
-                    return string.IsNullOrWhiteSpace(err) ? null : err.Trim();
-                }
-                string emsg = null;
-                try { emsg = args[2] as string; } catch { emsg = null; }
-                if (!string.IsNullOrWhiteSpace(emsg)) return emsg.Trim();
-                JObject jo = r as JObject;
-                if (jo == null && r != null) { try { jo = JObject.FromObject(r); } catch { jo = null; } }
-                if (jo == null) return "Couldn't load the skill '" + name + "' — nothing loaded.";
-                payload = jo;
+                string err = null;
+                JObject r = ForgeSkills.Load(sid, name, out err);
+                if (!string.IsNullOrWhiteSpace(err)) return err.Trim();
+                if (r == null) return "Couldn't load the skill '" + name + "' — nothing loaded.";
+                payload = r;
                 return null;
             }
             catch (Exception ex) { payload = null; return "Couldn't load the skill (" + BoundDetail(ex.Message, 200) + ")."; }
@@ -5343,17 +5747,7 @@ namespace Forge.SolidWorks
             payload = null;
             try
             {
-                var m = typeof(McpBridge).GetMethod("RootsPayload", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return false;
-                object r = null;
-                try { r = m.Invoke(null, null); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                if (r == null) return false;
-                JObject jo = r as JObject;
-                if (jo == null)
-                {
-                    try { jo = JObject.FromObject(r); } catch { jo = null; }
-                }
+                JObject jo = McpBridge.RootsPayload();
                 if (jo == null) return false;
                 payload = jo;
                 return true;
@@ -5378,18 +5772,8 @@ namespace Forge.SolidWorks
             tools = null;
             try
             {
-                var m = typeof(McpBuild).GetMethod("ToolCatalog", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return false;
-                object r = null;
-                try { r = m.Invoke(null, new object[] { query, limit }); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                if (r == null) { tools = new JArray(); return true; }
-                JArray arr = r as JArray;
-                if (arr == null)
-                {
-                    try { arr = JArray.FromObject(r); } catch { arr = null; }
-                }
-                if (arr == null) return false;
+                JArray arr = McpBuild.ToolCatalog(query, limit);
+                if (arr == null) arr = new JArray();
                 tools = arr;
                 return true;
             }
@@ -5401,36 +5785,23 @@ namespace Forge.SolidWorks
             tool = null;
             try
             {
-                var m = typeof(McpBuild).GetMethod("DescribeTool", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return false;
-                object r = null;
-                try { r = m.Invoke(null, new object[] { name }); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                if (r == null) { tool = null; return true; }
-                JObject jo = r as JObject;
-                if (jo == null)
-                {
-                    try { jo = JObject.FromObject(r); } catch { jo = null; }
-                }
-                if (jo == null) return false;
+                JObject jo = McpBuild.DescribeTool(name);
                 tool = jo;
                 return true;
             }
             catch { tool = null; return false; }
         }
 
-        private static bool ForgeResolvePlan(string sid, string planId, string decision, string note)
+        private static string ForgeResolvePlan(string sid, string planId, string decision, string note)
         {
             try
             {
-                var m = typeof(McpBuild).GetMethod("ResolvePlan", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return false;
-                object r = null;
-                try { r = m.Invoke(null, new object[] { sid, planId, decision, note }); }
-                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
-                try { return r is bool && (bool)r; } catch { return false; }
+                string r = McpBuild.ResolvePlan(sid, planId, decision, note);
+                if (r == null) return null;
+                if (r.Length == 0) return "Couldn't record the plan decision.";
+                return r;
             }
-            catch { return false; }
+            catch (Exception ex) { return "Couldn't record the plan decision (" + BoundDetail(ex.Message, 200) + ")."; }
         }
 
         private static string AgentSessionPath(string sid)
@@ -5438,8 +5809,10 @@ namespace Forge.SolidWorks
             return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", McpBuild.SafeSid(sid) + ".json");
         }
 
-        private static void AtomicWriteJson(string path, JToken token)
+        private static bool AtomicWriteJson(string path, JToken token)
         {
+            if (path == null || token == null) return false;
+            try { SweepTmpOrphans(); } catch { }
             try
             {
                 string dir = Path.GetDirectoryName(path);
@@ -5448,8 +5821,47 @@ namespace Forge.SolidWorks
                 try
                 {
                     File.WriteAllText(tmp, token.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(path)) File.Replace(tmp, path, null);
-                    else File.Move(tmp, path);
+                    if (File.Exists(path))
+                    {
+                        try { File.Replace(tmp, path, null); }
+                        catch
+                        {
+                            try { File.Copy(tmp, path, true); }
+                            catch
+                            {
+                                try { File.Delete(tmp); } catch { }
+                                throw;
+                            }
+                            try { File.Delete(tmp); } catch { }
+                        }
+                    }
+                    else
+                    {
+                        try { File.Move(tmp, path); }
+                        catch
+                        {
+                            try
+                            {
+                                if (File.Exists(path))
+                                {
+                                    try { File.Copy(tmp, path, true); }
+                                    catch
+                                    {
+                                        try { File.Delete(tmp); } catch { }
+                                        throw;
+                                    }
+                                    try { File.Delete(tmp); } catch { }
+                                }
+                                else throw;
+                            }
+                            catch
+                            {
+                                try { File.Delete(tmp); } catch { }
+                                throw;
+                            }
+                        }
+                    }
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
                 }
                 catch
                 {
@@ -5457,21 +5869,35 @@ namespace Forge.SolidWorks
                     throw;
                 }
             }
-            catch { }
+            catch { return false; }
+            return true;
         }
 
         private SidQueue QueueFor(string sid)
         {
             string key = SafeSidLocal(sid);
-            SidQueue q;
-            if (Queues.TryGetValue(key, out q)) return q;
-            q = new SidQueue();
+            lock (QueueLock)
+            {
+                SidQueue existing;
+                if (Queues.TryGetValue(key, out existing)) return existing;
+            }
+            string p = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", key + ".queue.json");
+            JObject o = null;
+            bool haveFile = false;
             try
             {
-                string p = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent", key + ".queue.json");
                 if (File.Exists(p))
                 {
-                    var o = JObject.Parse(File.ReadAllText(p));
+                    o = JObject.Parse(File.ReadAllText(p));
+                    haveFile = true;
+                }
+            }
+            catch { o = null; haveFile = false; }
+            SidQueue q = new SidQueue();
+            try
+            {
+                if (haveFile && o != null)
+                {
                     try { q.paused = (bool)o["paused"]; } catch { }
                     var arr = o["items"] as JArray;
                     if (arr != null) foreach (var t in arr)
@@ -5491,21 +5917,49 @@ namespace Forge.SolidWorks
                 }
             }
             catch { }
-            Queues[key] = q;
-            try { foreach (var qi in q.items) QueueSidById[qi.id] = key; } catch { }
-            return q;
-        }
-
-        private void PersistQueue(string sid)
-        {
-            try
+            string snapPath = null;
+            JObject snapPayload = null;
+            long snapVer = 0;
+            bool snapNeeded = false;
+            lock (QueueLock)
             {
-                lock (QueueLock)
+                SidQueue raced;
+                if (Queues.TryGetValue(key, out raced)) return raced;
+                Queues[key] = q;
+                try
                 {
-                    try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                    foreach (var qi in q.items)
+                    {
+                        try
+                        {
+                            string existing = null;
+                            if (!string.IsNullOrWhiteSpace(qi.id) && QueueSidById.TryGetValue(qi.id, out existing) && !string.Equals(existing, key, StringComparison.OrdinalIgnoreCase))
+                            {
+                                string nid = Guid.NewGuid().ToString("N").Substring(0, 12);
+                                int guard = 0;
+                                while ((QueueSidById.ContainsKey(nid) || string.Equals(nid, qi.id, StringComparison.OrdinalIgnoreCase)) && guard < 10)
+                                {
+                                    nid = Guid.NewGuid().ToString("N").Substring(0, 12);
+                                    guard++;
+                                }
+                                qi.id = nid;
+                                snapNeeded = true;
+                            }
+                            QueueSidById[qi.id] = key;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                if (snapNeeded)
+                {
+                    snapVer = BumpQueueVersionLocked(key);
+                    snapPayload = BuildQueuePayloadLocked(key);
+                    snapPath = QueueFilePath(key);
                 }
             }
-            catch { }
+            if (snapNeeded && snapPath != null && snapPayload != null) PersistQueueSnapshot(key, snapPath, snapPayload, snapVer);
+            return q;
         }
 
         private void QueueAdd(string sid, string intent, JArray paths)
@@ -5515,9 +5969,16 @@ namespace Forge.SolidWorks
             string newId = Guid.NewGuid().ToString("N").Substring(0, 12);
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             bool full = false;
+            QueueFor(sid);
+            string key = SafeSidLocal(sid);
+            string path = null;
+            JObject payload = null;
+            long ver = 0;
+            bool dirty = false;
             lock (QueueLock)
             {
-                SidQueue q = QueueFor(sid);
+                SidQueue q;
+                if (!Queues.TryGetValue(key, out q)) { q = new SidQueue(); Queues[key] = q; }
                 if (q.items.Count >= 50)
                 { full = true; }
                 else
@@ -5529,10 +5990,14 @@ namespace Forge.SolidWorks
                         paths = ps,
                         createdAt = now
                     });
-                    try { QueueSidById[newId] = SafeSidLocal(sid); } catch { }
-                    try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                    try { QueueSidById[newId] = key; } catch { }
+                    ver = BumpQueueVersionLocked(key);
+                    payload = BuildQueuePayloadLocked(key);
+                    path = QueueFilePath(key);
+                    dirty = payload != null && path != null;
                 }
             }
+            if (dirty) PersistQueueSnapshot(key, path, payload, ver);
             if (full) { Send(new { type = "error", message = "Follow-up queue is full (50) — remove an item before adding another." }); return; }
             SendQueued(sid);
         }
@@ -5540,6 +6005,10 @@ namespace Forge.SolidWorks
         private string QueueSidForItem(string id)
         {
             if (string.IsNullOrWhiteSpace(id)) return null;
+            var pendingPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var pendingPayloads = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+            var pendingVers = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+            string found = null;
             lock (QueueLock)
             {
                 string hit;
@@ -5549,40 +6018,133 @@ namespace Forge.SolidWorks
                     if (Queues.TryGetValue(hit, out hq))
                     {
                         foreach (var it in hq.items)
-                            if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) return hit;
+                            if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) found = hit;
                     }
-                    try { QueueSidById.Remove(id); } catch { }
+                    if (found == null)
+                    {
+                        try { QueueSidById.Remove(id); } catch { }
+                    }
                 }
-                foreach (var kv in Queues)
+                if (found == null)
                 {
-                    foreach (var it in kv.Value.items)
-                        if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase))
-                        {
-                            try { QueueSidById[id] = kv.Key; } catch { }
-                            return kv.Key;
-                        }
+                    int scanGuard1 = 0;
+                    foreach (var kv in Queues)
+                    {
+                        if (found != null) break;
+                        if (++scanGuard1 > 200) break;
+                        foreach (var it in kv.Value.items)
+                            if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase))
+                            {
+                                try
+                                {
+                                    string cur = null;
+                                    bool hasCur = false;
+                                    try { hasCur = QueueSidById.TryGetValue(id, out cur); } catch { hasCur = false; }
+                                    if (hasCur && !string.IsNullOrWhiteSpace(cur) && !string.Equals(cur, kv.Key, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        bool oldHolds = false;
+                                        try
+                                        {
+                                            SidQueue oq = null;
+                                            if (Queues.TryGetValue(cur, out oq) && oq != null)
+                                                foreach (var oit in oq.items)
+                                                    if (string.Equals(oit.id, id, StringComparison.OrdinalIgnoreCase)) { oldHolds = true; break; }
+                                        }
+                                        catch { }
+                                        if (oldHolds)
+                                        {
+                                            string nid = Guid.NewGuid().ToString("N").Substring(0, 12);
+                                            int guard = 0;
+                                            try { while (QueueSidById.ContainsKey(nid) && guard < 10) { nid = Guid.NewGuid().ToString("N").Substring(0, 12); guard++; } } catch { }
+                                            it.id = nid;
+                                            try { QueueSidById[nid] = kv.Key; } catch { }
+                                            long fv = BumpQueueVersionLocked(kv.Key);
+                                            JObject fp = BuildQueuePayloadLocked(kv.Key);
+                                            string fpath = QueueFilePath(kv.Key);
+                                            pendingPaths[kv.Key] = fpath;
+                                            pendingPayloads[kv.Key] = fp;
+                                            pendingVers[kv.Key] = fv;
+                                            continue;
+                                        }
+                                    }
+                                }
+                                catch { }
+                                try { QueueSidById[id] = kv.Key; } catch { }
+                                found = kv.Key;
+                                break;
+                            }
+                    }
                 }
             }
             try
             {
-                string dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent");
-                var probeKeys = new List<string>();
+                foreach (var k in new List<string>(pendingPaths.Keys))
+                {
+                    string pp = pendingPaths[k];
+                    JObject pl = pendingPayloads.ContainsKey(k) ? pendingPayloads[k] : null;
+                    long vv = pendingVers.ContainsKey(k) ? pendingVers[k] : 0;
+                    PersistQueueSnapshot(k, pp, pl, vv);
+                }
+            }
+            catch { }
+            if (found != null) return found;
+            string dir = null;
+            var probeKeys = new List<string>();
+            try
+            {
+                dir = Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "agent");
                 try
                 {
-                    if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir, "*.queue.json"))
+                    string exactKey = null;
+                    try { exactKey = SafeSidLocal(id); } catch { exactKey = null; }
+                    if (!string.IsNullOrWhiteSpace(exactKey))
                     {
-                        try
+                        string ef = null;
+                        try { ef = QueueFilePath(exactKey); } catch { ef = null; }
+                        bool needExact = false;
+                        lock (QueueLock) { try { needExact = !Queues.ContainsKey(exactKey); } catch { needExact = false; } }
+                        if (needExact && ef != null)
                         {
-                            string fn = Path.GetFileName(f);
-                            if (string.IsNullOrWhiteSpace(fn) || fn.Length <= 11) continue;
-                            if (!fn.EndsWith(".queue.json", StringComparison.OrdinalIgnoreCase)) continue;
-                            string k = fn.Substring(0, fn.Length - 11);
-                            if (!string.IsNullOrWhiteSpace(k)) probeKeys.Add(k);
+                            try { if (File.Exists(ef)) QueueFor(exactKey); } catch { }
                         }
-                        catch { }
+                        lock (QueueLock)
+                        {
+                            try
+                            {
+                                SidQueue eq = null;
+                                if (Queues.TryGetValue(exactKey, out eq) && eq != null)
+                                {
+                                    foreach (var it in eq.items)
+                                        if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) { found = exactKey; break; }
+                                    if (found != null) { try { QueueSidById[id] = found; } catch { } }
+                                }
+                            }
+                            catch { }
+                        }
                     }
                 }
                 catch { }
+                if (found == null)
+                {
+                    try
+                    {
+                        if (Directory.Exists(dir)) foreach (var f in Directory.GetFiles(dir, "*.queue.json"))
+                        {
+                            try
+                            {
+                                if (probeKeys.Count >= 50) break;
+                                string fn = Path.GetFileName(f);
+                                if (string.IsNullOrWhiteSpace(fn) || fn.Length <= 11) continue;
+                                if (!fn.EndsWith(".queue.json", StringComparison.OrdinalIgnoreCase)) continue;
+                                string k = fn.Substring(0, fn.Length - 11);
+                                if (!string.IsNullOrWhiteSpace(k)) probeKeys.Add(k);
+                            }
+                            catch { }
+                        }
+                    }
+                    catch { }
+                }
+                if (found != null) return found;
                 try
                 {
                     string active = null;
@@ -5591,30 +6153,94 @@ namespace Forge.SolidWorks
                     {
                         bool have = false;
                         foreach (var k in probeKeys) if (string.Equals(k, active, StringComparison.OrdinalIgnoreCase)) { have = true; break; }
-                        if (!have) probeKeys.Add(active);
+                        if (!have && probeKeys.Count < 50) probeKeys.Add(active);
                     }
                 }
                 catch { }
+                System.Collections.Generic.List<string> toLoad = new System.Collections.Generic.List<string>();
                 lock (QueueLock)
                 {
-                    foreach (var k in probeKeys)
+                    try
                     {
-                        try
+                        foreach (var k in probeKeys)
                         {
-                            if (!Queues.ContainsKey(k)) QueueFor(k);
+                            if (toLoad.Count >= 50) break;
+                            if (!Queues.ContainsKey(k)) toLoad.Add(k);
                         }
-                        catch { }
                     }
+                    catch { }
+                }
+                foreach (var k in toLoad)
+                {
+                    try { QueueFor(k); }
+                    catch { }
+                }
+                var pendingPaths2 = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var pendingPayloads2 = new Dictionary<string, JObject>(StringComparer.OrdinalIgnoreCase);
+                var pendingVers2 = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+                string found2 = null;
+                lock (QueueLock)
+                {
+                    int scanGuard2 = 0;
                     foreach (var kv in Queues)
                     {
+                        if (found2 != null) break;
+                        if (++scanGuard2 > 200) break;
                         foreach (var it in kv.Value.items)
                             if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase))
                             {
+                                try
+                                {
+                                    string cur2 = null;
+                                    bool hasCur2 = false;
+                                    try { hasCur2 = QueueSidById.TryGetValue(id, out cur2); } catch { hasCur2 = false; }
+                                    if (hasCur2 && !string.IsNullOrWhiteSpace(cur2) && !string.Equals(cur2, kv.Key, StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        bool oldHolds2 = false;
+                                        try
+                                        {
+                                            SidQueue oq2 = null;
+                                            if (Queues.TryGetValue(cur2, out oq2) && oq2 != null)
+                                                foreach (var oit in oq2.items)
+                                                    if (string.Equals(oit.id, id, StringComparison.OrdinalIgnoreCase)) { oldHolds2 = true; break; }
+                                        }
+                                        catch { }
+                                        if (oldHolds2)
+                                        {
+                                            string nid2 = Guid.NewGuid().ToString("N").Substring(0, 12);
+                                            int guard2 = 0;
+                                            try { while (QueueSidById.ContainsKey(nid2) && guard2 < 10) { nid2 = Guid.NewGuid().ToString("N").Substring(0, 12); guard2++; } } catch { }
+                                            it.id = nid2;
+                                            try { QueueSidById[nid2] = kv.Key; } catch { }
+                                            long fv2 = BumpQueueVersionLocked(kv.Key);
+                                            JObject fp2 = BuildQueuePayloadLocked(kv.Key);
+                                            string fpath2 = QueueFilePath(kv.Key);
+                                            pendingPaths2[kv.Key] = fpath2;
+                                            pendingPayloads2[kv.Key] = fp2;
+                                            pendingVers2[kv.Key] = fv2;
+                                            continue;
+                                        }
+                                    }
+                                }
+                                catch { }
                                 try { QueueSidById[id] = kv.Key; } catch { }
-                                return kv.Key;
+                                found2 = kv.Key;
+                                break;
                             }
                     }
                 }
+                try
+                {
+                    foreach (var k in new List<string>(pendingPaths2.Keys))
+                    {
+                        string pp2 = pendingPaths2[k];
+                        JObject pl2 = pendingPayloads2.ContainsKey(k) ? pendingPayloads2[k] : null;
+                        long vv2 = pendingVers2.ContainsKey(k) ? pendingVers2[k] : 0;
+                        PersistQueueSnapshot(k, pp2, pl2, vv2);
+                    }
+                }
+                catch { }
+                if (found2 != null) return found2;
             }
             catch { }
             return null;
@@ -5622,47 +6248,121 @@ namespace Forge.SolidWorks
 
         private void QueueEdit(string sid, string id, string intent)
         {
+            string key = SafeSidLocal(sid);
+            string path = null;
+            JObject payload = null;
+            long ver = 0;
             lock (QueueLock)
             {
-                SidQueue q = QueueFor(sid);
-                foreach (var it in q.items)
-                    if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) { it.intent = intent; break; }
-                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                SidQueue q;
+                if (!Queues.TryGetValue(key, out q))
+                {
+                    path = null;
+                }
+                else
+                {
+                    foreach (var it in q.items)
+                        if (string.Equals(it.id, id, StringComparison.OrdinalIgnoreCase)) { it.intent = intent; break; }
+                    ver = BumpQueueVersionLocked(key);
+                    payload = BuildQueuePayloadLocked(key);
+                    path = QueueFilePath(key);
+                }
             }
+            if (path != null) PersistQueueSnapshot(key, path, payload, ver);
             SendQueued(sid);
         }
 
         private void QueueRemove(string sid, string id)
         {
+            string key = SafeSidLocal(sid);
+            string path = null;
+            JObject payload = null;
+            long ver = 0;
+            string evPath = null;
+            long evVer = 0;
+            bool evicted = false;
             lock (QueueLock)
             {
-                SidQueue q = QueueFor(sid);
-                for (int i = 0; i < q.items.Count; i++)
-                    if (string.Equals(q.items[i].id, id, StringComparison.OrdinalIgnoreCase)) { q.items.RemoveAt(i); break; }
-                try { QueueSidById.Remove(id); } catch { }
-                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                SidQueue q;
+                if (!Queues.TryGetValue(key, out q))
+                {
+                    path = null;
+                }
+                else
+                {
+                    for (int i = 0; i < q.items.Count; i++)
+                        if (string.Equals(q.items[i].id, id, StringComparison.OrdinalIgnoreCase)) { q.items.RemoveAt(i); break; }
+                    try { QueueSidById.Remove(id); } catch { }
+                    if (q.items.Count == 0 && !q.paused)
+                    {
+                        try { Queues.Remove(key); } catch { }
+                        try
+                        {
+                            var dead = new System.Collections.Generic.List<string>();
+                            foreach (var kv in QueueSidById) if (string.Equals(kv.Value, key, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key);
+                            foreach (var k in dead) QueueSidById.Remove(k);
+                        }
+                        catch { }
+                        try { QueueDirty.Remove(key); } catch { }
+                        try { QueuePersistNotified.Remove(key); } catch { }
+                        try
+                        {
+                            long ev = 0;
+                            QueueWriteVersion.TryGetValue(key, out ev);
+                            ev++;
+                            QueueWriteVersion[key] = ev;
+                            evVer = ev;
+                        }
+                        catch { }
+                        evPath = QueueFilePath(key);
+                        evicted = true;
+                        path = null;
+                    }
+                    else
+                    {
+                        ver = BumpQueueVersionLocked(key);
+                        payload = BuildQueuePayloadLocked(key);
+                        path = QueueFilePath(key);
+                    }
+                }
             }
+            if (evicted) DeleteQueueFileVersioned(key, evPath, evVer);
+            else if (path != null) PersistQueueSnapshot(key, path, payload, ver);
             SendQueued(sid);
         }
 
         private void QueueMove(string sid, string id, int index)
         {
+            string key = SafeSidLocal(sid);
+            string path = null;
+            JObject payload = null;
+            long ver = 0;
             lock (QueueLock)
             {
-                SidQueue q = QueueFor(sid);
-                int from = -1;
-                for (int i = 0; i < q.items.Count; i++)
-                    if (string.Equals(q.items[i].id, id, StringComparison.OrdinalIgnoreCase)) { from = i; break; }
-                if (from >= 0)
+                SidQueue q;
+                if (!Queues.TryGetValue(key, out q))
                 {
-                    var item = q.items[from];
-                    q.items.RemoveAt(from);
-                    if (index > q.items.Count) index = q.items.Count;
-                    if (index < 0) index = 0;
-                    q.items.Insert(index, item);
+                    path = null;
                 }
-                try { AtomicWriteJson(QueueFilePath(sid), BuildQueuePayloadLocked(sid)); } catch { }
+                else
+                {
+                    int from = -1;
+                    for (int i = 0; i < q.items.Count; i++)
+                        if (string.Equals(q.items[i].id, id, StringComparison.OrdinalIgnoreCase)) { from = i; break; }
+                    if (from >= 0)
+                    {
+                        var item = q.items[from];
+                        q.items.RemoveAt(from);
+                        if (index > q.items.Count) index = q.items.Count;
+                        if (index < 0) index = 0;
+                        q.items.Insert(index, item);
+                    }
+                    ver = BumpQueueVersionLocked(key);
+                    payload = BuildQueuePayloadLocked(key);
+                    path = QueueFilePath(key);
+                }
             }
+            if (path != null) PersistQueueSnapshot(key, path, payload, ver);
             SendQueued(sid);
         }
 
@@ -5671,6 +6371,8 @@ namespace Forge.SolidWorks
             string key = SafeSidLocal(sid);
             var items = new JArray();
             bool paused = false;
+            bool dirty = false;
+            bool persistError = false;
             lock (QueueLock)
             {
                 SidQueue q;
@@ -5678,22 +6380,28 @@ namespace Forge.SolidWorks
                 {
                     paused = q.paused;
                     foreach (var it in q.items)
-                        items.Add(new JObject { ["id"] = it.id, ["intent"] = it.intent, ["createdAt"] = it.createdAt });
+                        items.Add(new JObject { ["id"] = it.id, ["intent"] = it.intent, ["paths"] = it.paths, ["createdAt"] = it.createdAt });
                 }
+                try { dirty = QueueDirty.ContainsKey(key); } catch { dirty = false; }
+                try { persistError = QueuePersistNotified.Contains(key); } catch { persistError = false; }
             }
-            Send(new { type = "queued", sid = key, items, paused });
+            Send(new { type = "queued", sid = key, items, paused, dirty, persistError });
         }
 
         private void SendQueueState(string sid)
         {
             string key = SafeSidLocal(sid);
             bool paused = false;
+            bool dirty = false;
+            bool persistError = false;
             lock (QueueLock)
             {
                 SidQueue q;
                 if (Queues.TryGetValue(key, out q)) paused = q.paused;
+                try { dirty = QueueDirty.ContainsKey(key); } catch { dirty = false; }
+                try { persistError = QueuePersistNotified.Contains(key); } catch { persistError = false; }
             }
-            Send(new { type = "queueState", sid = key, paused });
+            Send(new { type = "queueState", sid = key, paused, dirty, persistError });
         }
 
         private string LastIntent(string sid)
@@ -5727,19 +6435,18 @@ namespace Forge.SolidWorks
 
         private static void TryStripLastUserTurn(string sid)
         {
-            bool hasApi = false;
-            try { hasApi = typeof(McpBuild).GetMethod("StripLastUserTurn", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static) != null; } catch { }
-            if (hasApi) { try { McpBuild.StripLastUserTurn(sid); } catch { } return; }
+            try { McpBuild.StripLastUserTurn(sid); return; }
+            catch { }
             try
             {
                 McpBuild.EnsureSessionPublic(sid);
                 var t = typeof(McpBuild);
                 const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static;
                 var fSessions = t.GetField("Sessions", bf);
-                var mSave = t.GetMethod("SaveSession", bf);
-                if (fSessions == null || mSave == null) return;
+                var mSave = t.GetMethod("SaveSession", bf, null, new Type[] { typeof(string) }, null);
+                if (fSessions == null || mSave == null) throw new MissingMethodException("McpBuild.SaveSession(string) is unavailable.");
                 object sessions = fSessions.GetValue(null);
-                if (sessions == null) return;
+                if (sessions == null) throw new MissingMethodException("McpBuild.Sessions is unavailable.");
                 string key = null;
                 try { key = McpBuild.SafeSid(sid); } catch { key = "default"; }
                 if (string.IsNullOrEmpty(key)) key = "default";
@@ -5752,10 +6459,10 @@ namespace Forge.SolidWorks
                 if (sessionObj == null) return;
                 var fMsgs = sessionObj.GetType().GetField("Msgs", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 var fTurns = sessionObj.GetType().GetField("TurnStarts", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                if (fMsgs == null || fTurns == null) return;
+                if (fMsgs == null || fTurns == null) throw new MissingMethodException("Session Msgs/TurnStarts are unavailable.");
                 var msgs = fMsgs.GetValue(sessionObj) as System.Collections.IList;
                 var turns = fTurns.GetValue(sessionObj) as System.Collections.IList;
-                if (msgs == null || turns == null) return;
+                if (msgs == null || turns == null) throw new MissingMethodException("Session Msgs/TurnStarts are unavailable.");
                 lock (msgs)
                 {
                     int last = -1;
@@ -5771,7 +6478,8 @@ namespace Forge.SolidWorks
                         try { if (Convert.ToInt32(turns[i]) == last) { turns.RemoveAt(i); break; } } catch { }
                     }
                 }
-                try { mSave.Invoke(null, new object[] { sid }); } catch { }
+                try { mSave.Invoke(null, new object[] { sid }); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
             }
             catch { }
         }
@@ -5796,7 +6504,13 @@ namespace Forge.SolidWorks
             try { priorMcpBuildSid = GetMcpBuildSessionId(); } catch { }
             try { SetMcpBuildSessionId(sid); } catch { }
             System.Threading.Interlocked.Increment(ref _activeRuns);
-            try { await Generate(intent, sid, paths); }
+            string presetRunId = null;
+            if (dispatchOwner)
+            {
+                presetRunId = Guid.NewGuid().ToString("N").Substring(0, 12);
+                try { Send(new { type = "runStarted", runId = presetRunId, sid = sid }); } catch { }
+            }
+            try { await Generate(intent, sid, paths, presetRunId); }
             catch (OperationCanceledException) { }
             catch (Exception ex) { Send(new { type = "error", message = "Run failed (" + BoundDetail(ex.Message, 300) + ") — check the model for partial changes." }); }
             finally
@@ -5826,6 +6540,10 @@ namespace Forge.SolidWorks
             {
                 QueuedFollowUp next = null;
                 if (System.Threading.Volatile.Read(ref _activeRuns) > 0) return;
+                string dispatchPath = null;
+                JObject dispatchPayload = null;
+                long dispatchVer = 0;
+                bool dispatchDirty = false;
                 lock (QueueLock)
                 {
                     SidQueue q;
@@ -5837,8 +6555,41 @@ namespace Forge.SolidWorks
                     next = q.items[0];
                     q.items.RemoveAt(0);
                     try { QueueSidById.Remove(next.id); } catch { }
-                    try { AtomicWriteJson(QueueFilePath(key), BuildQueuePayloadLocked(key)); } catch { }
+                    if (q.items.Count == 0 && !q.paused)
+                    {
+                        try { Queues.Remove(key); } catch { }
+                        try
+                        {
+                            var dead = new System.Collections.Generic.List<string>();
+                            foreach (var kv in QueueSidById) if (string.Equals(kv.Value, key, StringComparison.OrdinalIgnoreCase)) dead.Add(kv.Key);
+                            foreach (var k in dead) QueueSidById.Remove(k);
+                        }
+                        catch { }
+                        try { QueueDirty.Remove(key); } catch { }
+                        try { QueuePersistNotified.Remove(key); } catch { }
+                        try
+                        {
+                            long ev = 0;
+                            QueueWriteVersion.TryGetValue(key, out ev);
+                            ev++;
+                            QueueWriteVersion[key] = ev;
+                            dispatchVer = ev;
+                        }
+                        catch { }
+                        dispatchPath = QueueFilePath(key);
+                        dispatchPayload = null;
+                        dispatchDirty = false;
+                    }
+                    else
+                    {
+                        dispatchVer = BumpQueueVersionLocked(key);
+                        dispatchPayload = BuildQueuePayloadLocked(key);
+                        dispatchPath = QueueFilePath(key);
+                        dispatchDirty = dispatchPayload != null && dispatchPath != null;
+                    }
                 }
+                if (dispatchDirty) PersistQueueSnapshot(key, dispatchPath, dispatchPayload, dispatchVer);
+                else if (dispatchPayload == null && dispatchPath != null && next != null) DeleteQueueFileVersioned(key, dispatchPath, dispatchVer);
                 SendQueued(key);
                 JArray paths = null;
                 try { if (!string.IsNullOrWhiteSpace(next.paths)) paths = JArray.Parse(next.paths); } catch { }
@@ -5881,38 +6632,57 @@ namespace Forge.SolidWorks
             AtomicWriteJson(dst, arr);
             try
             {
-                string forkBase = dst.Substring(0, dst.Length - ".json".Length);
-                try { string fc = forkBase + ".ctx.json"; if (File.Exists(fc)) File.Delete(fc); } catch { }
-                string[] sidecars = new string[] { ".todos.json", ".plan.json", ".skills.json", ".queue.json", ".cadctx.json", ".subagent.json" };
-                foreach (var ext in sidecars)
+                string nk = newSid;
+                try { nk = McpBuild.SafeSid(newSid); } catch { }
+                if (string.IsNullOrEmpty(nk)) nk = newSid;
+                lock (LastIntentBySid) { try { LastIntentBySid.Remove(nk); } catch { } }
+                var t = typeof(McpBuild);
+                const BindingFlags bf = BindingFlags.NonPublic | BindingFlags.Static;
+                var fLock = t.GetField("CtxLock", bf);
+                var fCur = t.GetField("CtxCur", bf);
+                var fOut = t.GetField("CtxOutSum", bf);
+                var fTurns = t.GetField("CtxTurns", bf);
+                var mSave = t.GetMethod("SaveCtx", bf, null, new Type[] { typeof(string) }, null);
+                if (fLock == null || fCur == null || fOut == null || fTurns == null || mSave == null) throw new MissingMethodException("McpBuild.SaveCtx(string) is unavailable.");
                 {
-                    try
+                    object ctxLock = fLock.GetValue(null);
+                    if (ctxLock != null)
                     {
-                        string sp = Path.Combine(dir, McpBuild.SafeSid(newSid) + ext);
-                        if (File.Exists(sp)) File.Delete(sp);
+                        lock (ctxLock)
+                        {
+                            try
+                            {
+                                var cur = fCur.GetValue(null) as System.Collections.IDictionary;
+                                var sum = fOut.GetValue(null) as System.Collections.IDictionary;
+                                var turns = fTurns.GetValue(null) as System.Collections.IDictionary;
+                                if (cur != null && sum != null && turns != null)
+                                {
+                                    object emptyTurns = null;
+                                    try
+                                    {
+                                        var elem = t.GetNestedType("CtxTurn", BindingFlags.NonPublic);
+                                        if (elem != null) emptyTurns = Activator.CreateInstance(typeof(List<>).MakeGenericType(elem));
+                                    }
+                                    catch { emptyTurns = null; }
+                                    if (emptyTurns != null)
+                                    {
+                                        turns[nk] = emptyTurns;
+                                        cur[nk] = 0L;
+                                        sum[nk] = 0L;
+                                    }
+                                    else
+                                    {
+                                        try { cur.Remove(nk); } catch { }
+                                        try { sum.Remove(nk); } catch { }
+                                        try { turns.Remove(nk); } catch { }
+                                    }
+                                }
+                            }
+                            catch { }
+                        }
                     }
-                    catch { }
-                }
-            }
-            catch { }
-            try
-            {
-                string lastUser = null;
-                for (int i = arr.Count - 1; i >= 0; i--)
-                {
-                    var o = arr[i] as JObject;
-                    if (o == null) continue;
-                    bool isUser = false;
-                    try { isUser = string.Equals((string)o["role"], "user", StringComparison.OrdinalIgnoreCase); } catch { continue; }
-                    if (!isUser) continue;
-                    try { lastUser = (string)o["content"] ?? ""; } catch { lastUser = null; }
-                    break;
-                }
-                if (!string.IsNullOrWhiteSpace(lastUser))
-                {
-                    string nk = newSid;
-                    try { nk = McpBuild.SafeSid(newSid); } catch { }
-                    lock (LastIntentBySid) { LastIntentBySid[nk] = lastUser; }
+                    try { mSave.Invoke(null, new object[] { newSid }); }
+                    catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
                 }
             }
             catch { }
@@ -6347,6 +7117,15 @@ namespace Forge.SolidWorks
                 try { temperature = ProviderFactory.SupportsTemperature(id); } catch { }
             }
             if (pricing == null) pricingUnknown = true;
+            bool effortSupported = false;
+            try
+            {
+                string ebu = null;
+                try { var ep = ProviderPresetFor(slug); if (ep != null) ebu = ep.BaseUrl; } catch { ebu = null; }
+                if (string.IsNullOrWhiteSpace(ebu)) { try { var ec = ReadForgeConfig(); ebu = (string)ec["baseUrl"]; } catch { ebu = null; } }
+                effortSupported = ProviderFactory.SupportsReasoningEffortFor(slug, ebu, id);
+            }
+            catch { effortSupported = false; }
             var caps = new JArray();
             if (reasoning) caps.Add("reasoning");
             caps.Add("tools");
@@ -6366,7 +7145,8 @@ namespace Forge.SolidWorks
                 ["maxOutput"] = maxOut,
                 ["capabilities"] = caps,
                 ["reasoning"] = reasoning,
-                ["temperatureSupported"] = temperature
+                ["temperatureSupported"] = temperature,
+                ["reasoningEffortSupported"] = effortSupported
             };
         }
 
@@ -6460,28 +7240,21 @@ namespace Forge.SolidWorks
                     string slug = null, cur = null;
                     try { slug = (string)jo["slug"]; } catch { }
                     try { cur = (string)jo["model"]; } catch { }
-                    if (!string.IsNullOrWhiteSpace(cur) && seen.Add(cur)) metas.Add(ModelMeta(cur, slug));
-                    foreach (var known in KnownSlugs)
-                    {
-                        var preset = ProviderPresetFor(known);
-                        if (preset == null || string.IsNullOrWhiteSpace(preset.Model)) continue;
-                        if (seen.Add(preset.Model)) metas.Add(ModelMeta(preset.Model, known));
-                    }
-                    var customs = GetCustomModels(slug);
-                    foreach (var c in customs)
-                    {
-                        string cid = c is JObject ? (string)((JObject)c)["id"] : null;
-                        if (string.IsNullOrWhiteSpace(cid) || !seen.Add(cid)) continue;
-                        metas.Add(ModelMeta(cid, slug));
-                    }
-                    jo["modelMeta"] = metas;
+                    try { jo.Remove("modelMeta"); } catch { }
                     try { jo["reasoningEffortCapability"] = ProviderFactory.ReasoningEffortCapabilityTable(); } catch { }
                     try
                     {
                         var cfg = ReadForgeConfig();
                         jo["workStyle"] = (string)cfg["workStyle"] ?? "high-autonomy";
                         jo["reasoningEffort"] = (string)cfg["reasoningEffort"] ?? "medium";
-                        try { jo["reasoningEffortSupported"] = ProviderFactory.SupportsReasoningEffort(slug); } catch { }
+                        try
+                        {
+                            string pbu = null;
+                            try { pbu = (string)jo["baseUrl"]; } catch { pbu = null; }
+                            if (string.IsNullOrWhiteSpace(pbu)) { try { pbu = (string)cfg["baseUrl"]; } catch { pbu = null; } }
+                            jo["reasoningEffortSupported"] = ProviderFactory.SupportsReasoningEffort(slug) || ProviderFactory.SupportsReasoningEffort(cur) || ProviderFactory.AcceptsReasoningEffort(pbu, cur);
+                        }
+                        catch { }
                         try { jo["compactThresholdPct"] = Convert.ToInt32((object)cfg["compactThresholdPct"]); } catch { jo["compactThresholdPct"] = McpBuild.CompactAt; }
                         jo["compactReservedTokens"] = CompactReservedTokens;
                         jo["compactTailTurns"] = CompactTailTurns;
@@ -6545,9 +7318,9 @@ namespace Forge.SolidWorks
                 var fTurns = t.GetField("CtxTurns", bf);
                 var fSessions = t.GetField("Sessions", bf);
                 var fCurSid = t.GetField("CurrentSid", bf);
-                var mSave = t.GetMethod("SaveCtx", bf);
+                var mSave = t.GetMethod("SaveCtx", bf, null, new Type[] { typeof(string) }, null);
                 if (fLock == null || fCur == null || fOut == null || fTurns == null
-                    || fSessions == null || fCurSid == null || mSave == null) return;
+                    || fSessions == null || fCurSid == null || mSave == null) throw new MissingMethodException("McpBuild.SaveCtx(string) is unavailable.");
                 object sessions = fSessions.GetValue(null);
                 object ctxLock = fLock.GetValue(null);
                 if (sessions == null || ctxLock == null) return;
@@ -6579,7 +7352,8 @@ namespace Forge.SolidWorks
                     }
                     catch { return; }
                 }
-                try { mSave.Invoke(null, new object[] { sid }); } catch { } // re-persist the zeroed sidecar (locks internally)
+                try { mSave.Invoke(null, new object[] { sid }); }
+                catch (System.Reflection.TargetInvocationException tie) { throw tie.InnerException ?? tie; }
             }
             catch { }
         }

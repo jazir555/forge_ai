@@ -74,14 +74,26 @@ namespace Forge.SolidWorks
 
             Component2 exact = null;
             var candidates = new List<Component2>();
+            string fullQuery = StripConfig(query);
             foreach (var o in comps ?? new object[0])
             {
                 var c = o as Component2; if (c == null) continue;
                 string nm = null; try { nm = c.Name2; } catch { }
                 if (string.IsNullOrEmpty(nm)) continue;
-                string norm = Normalize(nm);
-                if (norm == normQuery) { if (exact == null) exact = c; candidates.Add(c); }
-                else if (norm.Contains(normQuery) || normQuery.Contains(norm)) candidates.Add(c);
+                if (string.Equals(StripConfig(nm), fullQuery, StringComparison.OrdinalIgnoreCase))
+                { if (exact == null) exact = c; candidates.Add(c); }
+            }
+            if (candidates.Count == 0)
+            {
+                foreach (var o in comps ?? new object[0])
+                {
+                    var c = o as Component2; if (c == null) continue;
+                    string nm = null; try { nm = c.Name2; } catch { }
+                    if (string.IsNullOrEmpty(nm)) continue;
+                    string norm = Normalize(nm);
+                    if (norm == normQuery) { if (exact == null) exact = c; candidates.Add(c); }
+                    else if (norm.Contains(normQuery) || TokensOverlap(norm, normQuery)) candidates.Add(c);
+                }
             }
             res.MatchCount = candidates.Count;
 
@@ -136,11 +148,27 @@ namespace Forge.SolidWorks
         {
             if (string.IsNullOrEmpty(raw)) return "";
             string s = raw;
-            int at = s.IndexOf('@'); if (at >= 0) s = s.Substring(0, at);
+            int at = s.LastIndexOf('@'); if (at >= 0) s = s.Substring(0, at);
             s = Regex.Replace(s, @"-\d+$", "");
             s = s.Replace('_', ' ').Replace('-', ' ');
             s = Regex.Replace(s, @"\s+", " ").Trim().ToLowerInvariant();
             return s;
+        }
+
+        private static string StripConfig(string raw)
+        {
+            if (string.IsNullOrEmpty(raw)) return "";
+            string s = raw.Trim();
+            int at = s.LastIndexOf('@'); if (at >= 0) s = s.Substring(0, at);
+            return s.Trim();
+        }
+
+        private static bool TokensOverlap(string a, string b)
+        {
+            var set = new HashSet<string>(a.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            foreach (var t in b.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                if (t.Length >= 2 && set.Contains(t)) return true;
+            return false;
         }
     }
 }

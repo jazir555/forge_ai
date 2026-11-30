@@ -1,0 +1,6 @@
+{
+  "assemblyPath": "__FORGE_TEMP__/forge-harness/models/bolt-assembly.SLDASM",
+  "handlerIntent": "mate all the bolts",
+  "statsOnly": true,
+  "resultPath": "__FORGE_TEMP__/forge-harness/req-05/result.json"
+}

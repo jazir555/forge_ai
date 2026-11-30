@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -22,7 +23,7 @@ namespace Forge.SolidWorks
         public static bool Enabled
         {
             get { return ForgeData.ShareUsage; }
-            set { ForgeData.ShareUsage = value; }
+            set { string err; try { ForgeData.TrySetShareUsage(value, out err); } catch { } }
         }
 
         private static readonly HttpClient Http = MakeClient();
@@ -63,6 +64,18 @@ namespace Forge.SolidWorks
             return s;
         }
 
+        private static string ScrubWithNames(string s, IEnumerable<string> names, int max)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            try
+            {
+                string m = s;
+                try { if (names != null) m = ForgeData.Mask(m, names); } catch { m = s; }
+                return Scrub(m, max);
+            }
+            catch { try { return Scrub(s, max); } catch { return null; } }
+        }
+
         public static void Log(
             string eventType,
             bool? success = null,
@@ -81,7 +94,8 @@ namespace Forge.SolidWorks
             double? estCostUsd = null,
             int? opsUsed = null,
             string questionType = null,
-            string questionSummary = null)
+            string questionSummary = null,
+            IEnumerable<string> componentNames = null)
         {
             try
             {
@@ -97,7 +111,7 @@ namespace Forge.SolidWorks
                     sw_version = swVersion,
                     error_code = errorCode,
                     sentiment,
-                    feedback = Scrub(feedback, 300),
+                    feedback = ScrubWithNames(feedback, componentNames, 300),
                     tokens_in = tokensIn,
                     tokens_out = tokensOut,
                     model_name = modelName,
@@ -106,7 +120,7 @@ namespace Forge.SolidWorks
                     est_cost_usd = estCostUsd,
                     ops_used = opsUsed,
                     question_type = questionType,
-                    question_summary = Scrub(questionSummary, 120)
+                    question_summary = ScrubWithNames(questionSummary, componentNames, 120)
                 };
                 string json = JsonConvert.SerializeObject(payload);
 
@@ -115,6 +129,7 @@ namespace Forge.SolidWorks
                 {
                     try
                     {
+                        if (!Enabled) return;
                         using (var req = new HttpRequestMessage(HttpMethod.Post, Url))
                         {
                             ApplyAuth(req);

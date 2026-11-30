@@ -27,7 +27,7 @@ namespace Forge.SolidWorks
         public string Description;
     }
 
-    public class DimSnap { public string Name; public double ValueMm; }
+    public class DimSnap { public string Name; public double ValueMm; public string Unit; public string Type; }
 
     // A change on the project channel: a cross-tool board change (Dims == null) OR a teammate's
     // model snapshot for "CAD git" propagation (Dims != null).
@@ -116,13 +116,24 @@ namespace Forge.SolidWorks
         // classifies into an action (generate_variants / change_impact / clarify).
         public static async Task<ActResult> Act(string intent, List<DimInfo> dims, List<FeatureDep> deps, List<string> selectedFeatures, string boardChange, CancellationToken ct = default(CancellationToken))
         {
+            string safeIntent;
+            try { safeIntent = ForgeData.RedactSecrets(intent); }
+            catch { safeIntent = "[REDACTED]"; }
+            string safeBoard;
+            try { safeBoard = ForgeData.RedactSecrets(boardChange); }
+            catch { safeBoard = "[REDACTED]"; }
+            List<string> safeSelected = null;
+            try { safeSelected = selectedFeatures == null ? null : selectedFeatures.ConvertAll(s => ForgeData.RedactSecrets(s)); }
+            catch { safeSelected = null; }
+            var safeDims = dims.ConvertAll(d => new { name = ForgeData.RedactSecrets(d.Name), valueMm = Math.Round(d.ValueMm, 4), feature = ForgeData.RedactSecrets(d.Feature), type = ForgeData.RedactSecrets(d.Type), selected = d.Selected });
+            var safeDeps = deps.ConvertAll(f => new { feature = ForgeData.RedactSecrets(f.Name), type = ForgeData.RedactSecrets(f.Type), affects = f.Affects == null ? null : f.Affects.ConvertAll(a => ForgeData.RedactSecrets(a)) });
             var body = new
             {
-                intent,
-                dimensions = dims.ConvertAll(d => new { name = d.Name, valueMm = Math.Round(d.ValueMm, 4), feature = d.Feature, type = d.Type, selected = d.Selected }),
-                dependencies = deps.ConvertAll(f => new { feature = f.Name, type = f.Type, affects = f.Affects }),
-                selectedFeatures,
-                boardChange
+                intent = safeIntent,
+                dimensions = safeDims,
+                dependencies = safeDeps,
+                selectedFeatures = safeSelected,
+                boardChange = safeBoard
             };
 
             var content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
@@ -196,7 +207,7 @@ namespace Forge.SolidWorks
                     {
                         Name = Str(cj, "dimensionName"),
                         Label = Str(cj, "label") ?? Str(cj, "dimensionName"),
-                        Unit = Str(cj, "unit") ?? "mm",
+                        Unit = Str(cj, "unit") ?? (Str(cj, "type") == "angular" ? "deg" : "mm"),
                         Value = Num(cj, "value") ?? 0
                     });
                 }
@@ -263,7 +274,7 @@ namespace Forge.SolidWorks
                             {
                                 var dj = d as JObject;
                                 if (dj == null) continue;
-                                bev.Dims.Add(new DimSnap { Name = Str(dj, "name"), ValueMm = Num(dj, "valueMm") ?? 0 });
+                                bev.Dims.Add(new DimSnap { Name = Str(dj, "name"), ValueMm = Num(dj, "valueMm") ?? 0, Unit = Str(dj, "unit") ?? (Str(dj, "type") == "angular" ? "deg" : "mm"), Type = Str(dj, "type") });
                             }
                         }
                     }
@@ -276,12 +287,13 @@ namespace Forge.SolidWorks
         // CAD git: share the current part's dimensions to the project channel so teammates can pull.
         public static async Task PushModel(string project, string by, List<DimInfo> dims, CancellationToken ct = default(CancellationToken))
         {
+            try { if (!Telemetry.Enabled) return; } catch { return; }
             var body = new
             {
                 project,
                 source = "solidworks",
                 summary = (string.IsNullOrEmpty(by) ? "A teammate" : by) + " shared their version of " + project,
-                payload = new { by, dims = dims.ConvertAll(d => new { name = d.Name, valueMm = Math.Round(d.ValueMm, 4) }) }
+                payload = new { by, dims = dims.ConvertAll(d => new { name = d.Name, valueMm = Math.Round(d.ValueMm, 4), type = d.Type, unit = (d.Type == "angular" ? "deg" : "mm") }) }
             };
             var content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
             var pushReq = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/bifrost/push");
@@ -328,7 +340,7 @@ namespace Forge.SolidWorks
                 {
                     Name = Str(cj, "dimensionName"),
                     Label = Str(cj, "label") ?? Str(cj, "dimensionName"),
-                    Unit = Str(cj, "unit") ?? "mm",
+                    Unit = Str(cj, "unit") ?? (Str(cj, "type") == "angular" ? "deg" : "mm"),
                     Values = vals.ToArray()
                 });
             }

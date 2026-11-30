@@ -119,11 +119,19 @@ namespace Forge.SolidWorks
         {
             try
             {
-                JArray g = ReadScopeArray(GlobalDir);
-                JArray p = ReadScopeArray(ProjectDir(projectKey));
+                bool tg = false;
+                bool tp = false;
+                JArray g = ReadScopeArray(GlobalDir, out tg);
+                JArray p = ReadScopeArray(ProjectDir(projectKey), out tp);
                 string projectName = "";
                 try { projectName = CurrentProjectName(); } catch { projectName = ""; }
-                return new JObject { ["type"] = "rules", ["global"] = g, ["project"] = p, ["projectKey"] = SafeProjectDirKey(projectKey), ["projectName"] = (projectName ?? "") };
+                JObject payload = new JObject { ["type"] = "rules", ["global"] = g, ["project"] = p, ["projectKey"] = SafeProjectDirKey(projectKey), ["projectName"] = (projectName ?? "") };
+                if (tg || tp)
+                {
+                    payload["truncated"] = true;
+                    payload["status"] = "Some rules were truncated to caps on read; save again to persist the truncated form.";
+                }
+                return payload;
             }
             catch
             {
@@ -234,7 +242,8 @@ namespace Forge.SolidWorks
                         return "Rule '" + name + "' body is too long (" + body.Length + " chars, cap is 4096) — shorten it, then save again.";
                     pendings.Add(new PendingRule { Name = name, Body = body });
                 }
-                Dictionary<string, string> existing = ReadScopeMap(dir);
+                bool dummyTrunc = false;
+                Dictionary<string, string> existing = ReadScopeMap(dir, out dummyTrunc);
                 Dictionary<string, string> finalSet = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (KeyValuePair<string, string> kv in existing)
                 {
@@ -263,6 +272,7 @@ namespace Forge.SolidWorks
                     return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
                 }
                 Dictionary<string, RuleSnapshot> snapshots = new Dictionary<string, RuleSnapshot>(StringComparer.OrdinalIgnoreCase);
+                string snapshotError = null;
                 try
                 {
                     HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -273,10 +283,10 @@ namespace Forge.SolidWorks
                         string found = FindRuleFile(dir, name);
                         if (found != null)
                         {
-                            string body = null;
-                            bool ok = false;
-                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
-                            snapshots[name] = new RuleSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                            string body;
+                            try { body = File.ReadAllText(found); }
+                            catch (Exception ex) { snapshotError = "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again."; break; }
+                            snapshots[name] = new RuleSnapshot { Name = name, Path = found, Body = body, Existed = true };
                         }
                         else
                         {
@@ -284,7 +294,12 @@ namespace Forge.SolidWorks
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) { snapshotError = "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again."; }
+                if (snapshotError != null)
+                {
+                    payload = BuildPayloadFor(projectKey);
+                    return snapshotError;
+                }
                 try
                 {
                     foreach (string d in deletes) DeleteRuleFile(dir, d);
@@ -309,8 +324,10 @@ namespace Forge.SolidWorks
         {
             try
             {
-                Dictionary<string, string> g = ReadScopeMap(GlobalDir);
-                Dictionary<string, string> p = ReadScopeMap(ProjectDir(CurrentProjectKey()));
+                bool dummyA = false;
+                bool dummyB = false;
+                Dictionary<string, string> g = ReadScopeMap(GlobalDir, out dummyA);
+                Dictionary<string, string> p = ReadScopeMap(ProjectDir(CurrentProjectKey()), out dummyB);
                 if (g.Count == 0 && p.Count == 0) return "";
                 StringBuilder sb = new StringBuilder();
                 sb.Append("## Project rules (always loaded)");
@@ -341,12 +358,15 @@ namespace Forge.SolidWorks
             return false;
         }
 
-        private static JArray ReadScopeArray(string dir)
+        private static JArray ReadScopeArray(string dir, out bool truncated)
         {
+            truncated = false;
             JArray arr = new JArray();
             try
             {
-                Dictionary<string, string> map = ReadScopeMap(dir);
+                bool tm = false;
+                Dictionary<string, string> map = ReadScopeMap(dir, out tm);
+                if (tm) truncated = true;
                 List<string> names = new List<string>(map.Keys);
                 names.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (string n in names) arr.Add(new JObject { ["name"] = n, ["body"] = map[n] ?? "" });
@@ -355,8 +375,9 @@ namespace Forge.SolidWorks
             return arr;
         }
 
-        private static Dictionary<string, string> ReadScopeMap(string dir)
+        private static Dictionary<string, string> ReadScopeMap(string dir, out bool truncated)
         {
+            truncated = false;
             Dictionary<string, string> map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -373,7 +394,7 @@ namespace Forge.SolidWorks
                         if (string.IsNullOrEmpty(norm) || !NameRe.IsMatch(norm)) continue;
                         if (map.ContainsKey(norm)) continue;
                         string text = File.ReadAllText(f) ?? "";
-                        if (text.Length > MaxBodyChars) text = text.Substring(0, MaxBodyChars);
+                        if (text.Length > MaxBodyChars) { text = text.Substring(0, MaxBodyChars); truncated = true; }
                         map[norm] = text;
                     }
                     catch { }
@@ -514,15 +535,66 @@ namespace Forge.SolidWorks
             catch { throw; }
         }
 
+        private static readonly object SweepLock = new object();
+        private static readonly HashSet<string> SweptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static void SweepStaleTmpOnce(string dest)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dest)) return;
+                string dir = null;
+                string baseName = null;
+                try { dir = Path.GetDirectoryName(dest); } catch { return; }
+                try { baseName = Path.GetFileName(dest); } catch { return; }
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(baseName)) return;
+                string key = null;
+                try { key = Path.GetFullPath(dest); } catch { key = dest; }
+                lock (SweepLock)
+                {
+                    try { if (!SweptKeys.Add(key)) return; } catch { return; }
+                }
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, baseName + ".*"); } catch { return; }
+                if (files == null) return;
+                int limit = files.Length < 64 ? files.Length : 64;
+                int removed = 0;
+                for (int i = 0; i < limit && removed < 32; i++)
+                {
+                    try
+                    {
+                        string f = files[i];
+                        if (string.IsNullOrEmpty(f)) continue;
+                        if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                        DateTime w = File.GetLastWriteTimeUtc(f);
+                        if (DateTime.UtcNow - w < TimeSpan.FromHours(24)) continue;
+                        File.Delete(f);
+                        removed++;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static void WriteRuleFileAtomic(string dir, string name, string body)
         {
             string dest = Path.Combine(dir, name + ".md");
+            SweepStaleTmpOnce(dest);
             string tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(tmp, body ?? "");
-                if (File.Exists(dest)) File.Replace(tmp, dest, null);
-                else File.Move(tmp, dest);
+                try
+                {
+                    if (File.Exists(dest)) File.Replace(tmp, dest, null);
+                    else File.Move(tmp, dest);
+                }
+                catch
+                {
+                    File.Copy(tmp, dest, true);
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             catch
             {

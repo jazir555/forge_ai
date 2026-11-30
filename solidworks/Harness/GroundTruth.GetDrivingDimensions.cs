@@ -61,8 +61,9 @@ namespace Forge.SolidWorks
                             e["drivenState"] = ds;                       // RAW: 1 = driving, 2 = driven, on this build
                             bool ro = false; try { ro = d.ReadOnly; } catch { }
                             e["readOnly"] = ro;
+                            int dt0 = 0; try { dt0 = d.GetType(); } catch { }
                             double v = double.NaN;
-                            try { var sv = d.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv != null && sv.Length > 0) v = sv[0] * 1000.0; } catch { }
+                            try { var sv = d.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv != null && sv.Length > 0) v = dt0 == 3 ? sv[0] * 180.0 / Math.PI : sv[0] * 1000.0; } catch { }
                             e["valueMm"] = double.IsNaN(v) ? (JToken)null : v;
 
                             // CHECK 1: resolve the same dimension BY NAME, through a different accessor.
@@ -73,7 +74,8 @@ namespace Forge.SolidWorks
                                 if (p != null)
                                 {
                                     resolved = true;
-                                    try { var sv2 = p.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv2 != null && sv2.Length > 0) byName = sv2[0] * 1000.0; } catch { }
+                                    int dt1 = 0; try { dt1 = p.GetType(); } catch { }
+                                    try { var sv2 = p.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv2 != null && sv2.Length > 0) byName = dt1 == 3 ? sv2[0] * 180.0 / Math.PI : sv2[0] * 1000.0; } catch { }
                                 }
                             }
                             catch { }

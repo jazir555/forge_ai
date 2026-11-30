@@ -15,6 +15,7 @@ namespace Forge.SolidWorks
         public double ValueMm;
         public bool Driving;             // false = a driven / reference dimension: it REPORTS, it does not control
         public bool ReadOnly;
+        public bool IsAngular;
         public bool UserNamed;           // a real name, not SolidWorks' auto D1 / RD2 / DIA3
         public string EquationLhs;       // the equation that controls this dimension, if any
     }
@@ -117,9 +118,8 @@ namespace Forge.SolidWorks
                         if (!seen.Add(row.FullName)) goto next;   // the same dimension can surface under more than one feature
 
                         row.ValueMm = double.NaN;
-                        try { var sv = d.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv != null && sv.Length > 0) row.ValueMm = sv[0] * 1000.0; }
-                        catch { }
-                        if (double.IsNaN(row.ValueMm)) { try { row.ValueMm = d.Value; } catch { } }
+                        try { row.IsAngular = d.GetType() == 3; } catch { }
+                        try { int dt = d.GetType(); double raw = double.NaN; try { var sv = d.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv != null && sv.Length > 0) raw = sv[0]; } catch { } if (double.IsNaN(raw)) { try { raw = d.SystemValue; } catch { } } row.ValueMm = dt == 3 ? raw * 180.0 / System.Math.PI : raw * 1000.0; } catch { }
 
                         int ds = 0; try { ds = d.DrivenState; } catch { }
                         row.Driving = ds != (int)swDimensionDrivenState_e.swDimensionDriven;
@@ -159,7 +159,7 @@ namespace Forge.SolidWorks
             }
 
             var named = new List<string>();
-            foreach (var r in res.Rows) if (r.Driving && r.UserNamed) named.Add(r.FullName + " = " + Math.Round(r.ValueMm, 3) + "mm");
+            foreach (var r in res.Rows) if (r.Driving && r.UserNamed) named.Add(r.FullName + " = " + Math.Round(r.ValueMm, 3) + (r.IsAngular ? "deg" : "mm"));
 
             res.Info = res.Total + " dimensions: " + res.DrivingCount + " driving, " + res.DrivenCount + " driven (reference only). ";
             if (res.UserNamedDrivingCount > 0)

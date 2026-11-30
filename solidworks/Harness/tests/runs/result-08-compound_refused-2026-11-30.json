@@ -1,0 +1,28 @@
+{
+  "startedUtc": "2026-11-30T22:10:36.9184377Z",
+  "createIntent": "create a 100x60x8 plate and add a 20mm boss on top",
+  "handler": "create_plate",
+  "created": true,
+  "verified": true,
+  "rebuildClean": true,
+  "volumeMm3": 47999.999999999993,
+  "info": "Created a 100×60×8 mm plate — 48,000 mm³, rebuild clean. Forge didn't save.",
+  "error": null,
+  "compound": true,
+  "primaryIntent": "create a 100x60x8 plate",
+  "secondaryIntent": "add a 20mm boss on top",
+  "secondary": {
+    "shape": "boss",
+    "position": "top",
+    "created": false,
+    "verified": false,
+    "error": "A 20mm boss is as wide as the top face's shorter side (8mm) — it wouldn't sit on it. Pick a smaller size, say 3.2mm."
+  },
+  "createLog": [
+    "Builder | run | creating 100×60×8 mm plate",
+    "Sentinel | done | plate 100×60×8 mm, 48,000 mm³, rebuild clean",
+    "Gauge | run | finding the top face of the primary part"
+  ],
+  "ok": true,
+  "finishedUtc": "2026-11-30T22:10:38.5603328Z"
+}

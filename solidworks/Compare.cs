@@ -243,12 +243,12 @@ namespace Forge.SolidWorks
             return s;
         }
 
-        // Human delta — mm for linear/diameter, degrees for angular (VariantGenerator stores angular ValueMm as rad×1000).
+        // Human delta — mm for linear/diameter, degrees for angular (VariantGenerator stores angular ValueMm in degrees).
         private static string Friendly(DimDelta d)
         {
             if (d.Type == "angular")
             {
-                double oldDeg = d.OldMm / 1000.0 * 180.0 / Math.PI, newDeg = d.NewMm / 1000.0 * 180.0 / Math.PI, dd = newDeg - oldDeg;
+                double oldDeg = d.OldMm, newDeg = d.NewMm, dd = newDeg - oldDeg;
                 // ASCII " -> " (not the → glyph, which the panel encoding eats — that turned "12->16" into "1216").
                 return ShortFeature(d.Feature) + " " + F(oldDeg) + " deg -> " + F(newDeg) + " deg (" + (dd >= 0 ? "+" : "") + F(dd) + " deg)";
             }

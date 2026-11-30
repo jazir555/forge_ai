@@ -60,6 +60,10 @@
       <Link>panel.html</Link>
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
+    <None Include="..\solidworks\prompts\intent-system.txt">
+      <Link>prompts\intent-system.txt</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
   </ItemGroup>
 
   <!-- net48 add-in hosted in Inventor.exe doesn't probe runtimes\ — copy the native loader next to

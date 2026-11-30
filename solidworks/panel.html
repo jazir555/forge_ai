@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" href="data:,">
 <title>Forge</title>
 <style>
   :root {
@@ -827,7 +828,7 @@
           <span class="skeywrap"><button id="cmdsaveone" title="Save this command">Save</button><button id="cmdcancel" title="Close without saving">Cancel</button></span>
         </div>
       </div>
-      <div class="ssub" id="cmdsub">custom /commands run from here or Ctrl+K — built-ins are fixed by the host.</div>
+      <div class="ssub" id="cmdsub">custom /commands run from here or Ctrl/Cmd+K — built-ins are fixed by the host.</div>
       <div class="ssep"></div>
       <div class="srow"><label>Rules</label>
         <span class="mseg" id="ruleseg"><button type="button" data-scope="global" class="on">Global</button><button type="button" data-scope="project">Project</button></span>
@@ -990,10 +991,10 @@
       </div>
       <div class="ssub">approval + done + teammate toasts</div>
       <div class="ssep"></div>
-      <div class="srow"><label>Usage analytics (functional intent/Bifrost/provider calls still apply)</label>
+      <div class="srow"><label>Usage analytics (hosted intent + provider calls still apply; Bifrost/share paused while off)</label>
         <span class="toggle"><input type="checkbox" id="telmtgl" /><span class="tk"></span></span>
       </div>
-      <div class="sfoot">usage data = anonymous masked events only · off = nothing leaves this machine</div>
+      <div class="sfoot">usage data = anonymous masked events only · off = Bifrost/share paused; hosted intent parsing and provider calls still send the prompt and model context</div>
     </div>
     <div class="history" id="history" style="display:none" role="dialog" aria-modal="true" aria-label="Chat history">
       <div id="htreeview" style="display:flex;gap:4px;" role="tablist" aria-label="History view">
@@ -1082,7 +1083,7 @@
       </div>
     </div>
     <div class="mchips" id="mchips" style="display:none"></div>
-    <div class="hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> closes popups / stops run · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>/</kbd> commands</div>
+    <div class="hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> closes popups / stops run / dismisses approval · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>/</kbd> commands</div>
     <div class="fb" id="fb">
       <span>Useful so far?</span>
       <button class="fbbtn" id="fbup" title="Yes">👍</button>
@@ -1117,7 +1118,7 @@
   const intent = $("intent");
   const escHtml = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"];
-  const INFORMATIONAL_TYPES = new Set(["models", "model", "provider", "mcpConfig", "mcpToolsChanged", "toolPolicy", "toolsCatalog", "toolDescribe", "rules", "usage", "usageGo", "notifyConfig", "variants", "files", "status", "queued", "queueState", "workStyle", "reasoningEffort", "compactConfig", "mcpLog", "mcpPing", "mcpAuthStatus", "mcpRoots", "attached", "attachCleared", "enhanced", "historyLoaded", "diff", "timeline", "shared", "forked", "continued", "initContext", "firstrun", "telemetryState", "compacted", "bifrost", "agents", "agentStatus", "agentLimits", "agentTrace", "commands", "todos", "plan", "skills", "skill"]);
+  const INFORMATIONAL_TYPES = new Set(["models", "model", "provider", "mcpConfig", "mcpToolsChanged", "toolPolicy", "toolsCatalog", "toolDescribe", "rules", "usage", "usageGo", "notifyConfig", "variants", "files", "status", "queued", "queueState", "workStyle", "reasoningEffort", "compactConfig", "mcpLog", "mcpPing", "mcpAuthStatus", "mcpRoots", "attached", "attachCleared", "enhanced", "historyLoaded", "historyDeleted", "historyRenamed", "diff", "timeline", "shared", "forked", "continued", "initContext", "firstrun", "telemetryState", "compacted", "bifrost", "agents", "agentStatus", "agentLimits", "agentTrace", "commands", "todos", "plan", "skills", "skill"]);
   let SKILLS_ITEMS = [], SKILLS_LOADED = [], SKILLS_SID = null;
   let skillDeleted = {}, skillEditIdx = -1;
   let TODOS_SID = null, TODOS_ITEMS = [];
@@ -1263,6 +1264,55 @@
     } catch (e) {}
   }
   let queue = [], queuePaused = false, queueSid = null;
+  let queuePersistWarnedSid = null;
+  let queueDirty = false, queuePersistError = "";
+  let skillPersistNoteShown = "";
+  function normQueuePaths(v) {
+    try {
+      if (Array.isArray(v)) return v.map(x => String(x)).filter(s => s);
+      if (typeof v === "string") {
+        const t = v.trim();
+        if (!t) return [];
+        try {
+          const j = JSON.parse(t);
+          if (Array.isArray(j)) return j.map(x => String(x)).filter(s => s);
+        } catch (eJ) {}
+        return t.split(",").map(s => s.trim()).filter(s => s);
+      }
+    } catch (eN) {}
+    return [];
+  }
+  let currentRunId = null, currentSid = null;
+  let stopTimer = null;
+  function isStaleRun(m) {
+    try {
+      if (m && m.runId && currentRunId && String(m.runId) !== String(currentRunId)) return true;
+      if (m && m.sid && sessionId && String(m.sid) !== String(sessionId)) return true;
+    } catch (e) {}
+    return false;
+  }
+  function clearStopTimer() { try { if (stopTimer) { clearTimeout(stopTimer); stopTimer = null; } } catch (e) {} }
+  function armStopTimer() {
+    try { if (stopTimer) clearTimeout(stopTimer); } catch (e) {}
+    stopTimer = setTimeout(() => {
+      try {
+        if (working && turn) { markInterrupted(); finish('<div class="card"><div class="sub">Stopped — nothing new was applied.</div></div>'); }
+      } catch (e2) {}
+      stopTimer = null;
+    }, 8000);
+  }
+  function expireStoppingApprovals() {
+    try {
+      const scope = (turn && turn.result && turn.result.isConnected) ? turn.result : ((turn && turn.el && turn.el.isConnected) ? turn.el : null);
+      if (!scope) return;
+      scope.querySelectorAll(".appr:not(.done)").forEach(box => {
+        box.classList.add("done");
+        box.querySelectorAll("button").forEach(x => { x.disabled = true; });
+        const hd = box.querySelector(".ahead");
+        if (hd && hd.firstChild) hd.firstChild.textContent = "Expired — run stopping…";
+      });
+    } catch (e) {}
+  }
   let workStyle = null, reasoningEffort = null, reasoningEffortSupported = false, reasoningEffortCapability = null;
   let modelMetaMap = {}, freeOnly = false;
   let runInterrupted = false, continuation = false;
@@ -2067,8 +2117,8 @@
 
   // Clear the panel for a fresh recording take: wipe the transcript + reset Forge's pending threads.
   function clearPanel() {
-    if (working || enhanceActive) { try { post({ action: "stop" }); } catch (e) {} }
-    stopWords(); clearThinkTick(thinkEl); clearThinkTimeout();
+    if (working || enhanceActive) { try { post({ action: "stop" }); } catch (e2) {} }
+    stopWords(); clearThinkTick(thinkEl); clearThinkTimeout(); clearStopTimer(); currentRunId = null; currentSid = null;
     working = false; turn = null; thinkEl = null; sessionId = null; lastPrompt = ""; try { clearTodosCard(); } catch (e) {} try { clearPlanCard(); } catch (e) {} try { clearSkillCard(); } catch (e) {}
     MCP_ROOTS = { roots: [], configured: false }; try { renderMcpRoots(); } catch (e) {}
     usage.agentMsgs = 0; usage.agentTokens = 0;
@@ -2578,7 +2628,7 @@
         || ($("findbar") && $("findbar").style.display !== "none");
       closePops();
       if (anyPop) { intent.focus(); return; } // closing a popover must not stop the run or touch approvals
-      if (working || enhanceActive) { if (working) markInterrupted(); e.stopPropagation(); post({ action: "stop" }); if (enhanceActive) ebReset(); intent.focus(); return; }
+      if (working || enhanceActive) { if (working) { markInterrupted(); expireStoppingApprovals(); } e.stopPropagation(); post({ action: "stop" }); armStopTimer(); if (enhanceActive) ebReset(); intent.focus(); return; }
       // Idle with a ConfirmGate showing: Esc means "Not yet".
       const nope = document.querySelector(".gate .nope, .appr:not(.done) .abtns button:last-child");
       if (nope) nope.click();
@@ -2586,8 +2636,9 @@
     }
   });
   themeTgl.addEventListener("change", () => setTheme(themeTgl.checked ? "dark" : "light"));
-  try { telmTgl.checked = safeGet("forge_telm") === "1"; } catch (e) {}
-  telmTgl.addEventListener("change", () => { safeSet("forge_telm", telmTgl.checked ? "1" : "0"); post({ action: "telemetry", on: telmTgl.checked }); });
+  let telmConfirmed = false;
+  try { telmConfirmed = safeGet("forge_telm") === "1"; telmTgl.checked = telmConfirmed; } catch (e) {}
+  telmTgl.addEventListener("change", () => { const want = telmTgl.checked; telmTgl.checked = telmConfirmed; try { post({ action: "telemetry", on: want }); } catch (e2) {} });
   try { if (notifyTgl) notifyTgl.checked = safeGet("forge_notify") !== "0"; } catch (e) {}
   applyTheme();
   const tmSel = $("thinkmode");
@@ -2614,7 +2665,7 @@
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menClose(); return; }
     }
     if (e.shiftKey && e.key === "Tab") {
-      if (!reasoningEffortSupported) return;
+      if (!effortSupportedNow()) return;
       e.preventDefault();
       const idx = EFFORTS.indexOf(reasoningEffort || "none");
       setEffort(EFFORTS[(idx + 1) % EFFORTS.length]);
@@ -2655,7 +2706,7 @@
   function queueRender() {
     const box = $("queuestrip"); if (!box) return;
     box.innerHTML = "";
-    if (!queue.length && !queuePaused) { box.style.display = "none"; return; }
+    if (!queue.length && !queuePaused && !queueDirty) { box.style.display = "none"; return; }
     box.style.display = "flex";
     const head = document.createElement("div"); head.className = "qhead";
     const lab = document.createElement("span");
@@ -2665,12 +2716,13 @@
     pause.title = queuePaused ? "Resume the queue" : "Pause the queue";
     pause.addEventListener("click", () => { post({ action: "queuePause", paused: !queuePaused }); queuePaused = !queuePaused; queueRender(); });
     head.append(lab, pause); box.appendChild(head);
+    if (queueDirty) { const dm = document.createElement("span"); dm.className = "qdirty"; dm.textContent = "△ not saved to disk"; dm.title = queuePersistError || "Queue change not saved to disk yet — kept in memory, next change retries the save"; dm.style.cssText = "font-size:11px;color:var(--soft);"; box.appendChild(dm); }
     queue.forEach((it, i) => {
-      const row = document.createElement("div"); row.className = "qrow" + (queuePaused ? " paused" : "");
+      const row = document.createElement("div"); row.className = "qrow" + (queuePaused ? " paused" : "") + (it.pending ? " pending" : "");
       const body = document.createElement("div"); body.className = "qbody";
       const txt = document.createElement("div"); txt.className = "qtext"; txt.textContent = it.intent || "";
       const acts = document.createElement("div"); acts.className = "qacts";
-      const mk = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; b.addEventListener("click", fn); acts.appendChild(b); };
+      const mk = (label, title, fn) => { const b = document.createElement("button"); b.textContent = label; b.title = title; if (it.pending) b.disabled = true; b.addEventListener("click", fn); acts.appendChild(b); };
       mk("✎", "Edit this queued message", () => {
         const ta = document.createElement("textarea"); ta.className = "qedit"; ta.rows = 2; ta.value = it.intent || "";
         const editActs = document.createElement("div"); editActs.className = "qacts";
@@ -2691,8 +2743,15 @@
   }
   function enqueueText(text, paths) {
     if (!hasBridge) { systemCard(needBridgeMsg("Queueing messages")); return; }
-    queue.push({ id: "q" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), intent: text, createdAt: Date.now() });
+    const qid = "q" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    queue.push({ id: qid, intent: text, createdAt: Date.now(), pending: true });
     queueRender();
+    setTimeout(() => {
+      try {
+        const ix = queue.findIndex(it => it && it.id === qid && it.pending);
+        if (ix >= 0) { queue.splice(ix, 1); queueRender(); }
+      } catch (eT) {}
+    }, 8000);
     post({ action: "queue", intent: text, sid: sessionId, paths: paths || [] });
   }
   function submitText() {
@@ -2730,8 +2789,9 @@
   }
   $("send").addEventListener("click", () => {
     if (working || enhanceActive) {
-      if (working) markInterrupted();
+      if (working) { markInterrupted(); expireStoppingApprovals(); }
       try { post({ action: "stop" }); } catch (e) {}
+      armStopTimer();
       if (enhanceActive) ebReset();
       intent.focus();
       return;
@@ -2902,12 +2962,12 @@
     ["regen", "re-run the last prompt · /regenerate"],
     ["regenerate", "re-run the last prompt · alias of /regen"],
     ["copy", "copy the last answer · /copy-session copies all"],
-    ["copy-session", "copy the whole chat · alias of /copy"],
+    ["copy-session", "copy the whole chat · scope variant of /copy (all turns)"],
     ["export", "save the transcript as markdown"],
     ["model", "switch model · /models"],
     ["models", "switch model · alias of /model"],
-    ["provider", "switch provider · /connect"],
-    ["connect", "open provider settings · alias of /provider"],
+    ["provider", "switch provider or open provider settings"],
+    ["connect", "alias of /provider (opens settings when no slug)"],
     ["mcps", "MCP servers: list, enable, disable, start, stop, timeout"],
     ["roots", "list workspace roots shared with MCP servers"],
     ["agents", "list subagent roles"],
@@ -2926,7 +2986,7 @@
     ["help", "list all commands"],
     ["allow", "always allow a tool"],
     ["deny", "block a tool · /undeny lifts it"],
-    ["undeny", "unblock a tool · alias of /deny"],
+    ["undeny", "unblock a tool · /deny blocks it"],
     ["auto-approve", "master switch · /autoapprove /approve-all"],
     ["autoapprove", "master switch · alias of /auto-approve"],
     ["approve-all", "master switch · alias of /auto-approve"],
@@ -3080,7 +3140,6 @@
   function expireApprovals() {
     try {
       transcript.querySelectorAll(".appr:not(.done)").forEach(box => {
-        try { if (box.closest && box.closest(".agentcard")) return; } catch (e2) {}
         box.classList.add("done");
         box.querySelectorAll("button").forEach(x => { x.disabled = true; });
         const hd = box.querySelector(".ahead");
@@ -3183,7 +3242,7 @@
     mt.textContent = meta;
     main.append(tt, mt);
     const del = document.createElement("button"); del.className = "hdel"; del.title = "Delete"; del.setAttribute("aria-label", "Delete chat: " + s.title); del.textContent = "✕";
-    del.addEventListener("click", (e) => { e.stopPropagation(); saveSessions(loadSessions().filter(x => x.id !== s.id)); try { histCache = null; refreshHistCache(); } catch (x) {} try { post({ action: "deleteHistory", sid: s.id }); } catch (eDH) {} if (s.id === sessionId) sessionId = null; renderHistoryList(); $("hsearch").focus(); });
+    del.addEventListener("click", (e) => { e.stopPropagation(); saveSessions(loadSessions().filter(x => x.id !== s.id)); try { histCache = null; refreshHistCache(); } catch (x) {} try { post({ action: "deleteHistory", sid: s.id }); } catch (eDH) {} if (s.id === sessionId) { currentRunId = null; currentSid = sessionId; clearStopTimer(); } renderHistoryList(); $("hsearch").focus(); });
     const ed = document.createElement("button"); ed.className = "hdel hrename"; ed.title = "Rename"; ed.setAttribute("aria-label", "Rename chat: " + s.title); ed.textContent = "✎";
     ed.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -3358,6 +3417,7 @@
       }
     } catch (e) {}
     sessionId = id;
+    currentSid = id; currentRunId = null; clearStopTimer();
     lastPrompt = (s.turns.length ? s.turns[s.turns.length - 1].q : "") || "";
     hideChip(); hIdx = -1; draftStash = null; preEnhance = null; $("enhanceUndo").style.display = "none";
     mentionPaths.length = 0; renderChips(); menClose();
@@ -3382,7 +3442,7 @@
     else {
       const notes = [];
       try {
-        if (s.model && chatModels.length && !chatModels.some(id => String(id).split("/").pop() === s.model) && !chatModels.includes(s.model)) notes.push(`It was saved with model <b>${escHtml(String(s.model))}</b>, which isn't in the current list — you're on <b>${escHtml(String(shortModel(curModel) || curSlug || "the current model"))}</b>. Sending still works.`);
+        if (s.model && chatModels.length && !chatModels.some(id => String(id).split("/").pop().toLowerCase() === String(s.model).split("/").pop().toLowerCase())) notes.push(`It was saved with model <b>${escHtml(String(s.model))}</b>, which isn't in the current list — you're on <b>${escHtml(String(shortModel(curModel) || curSlug || "the current model"))}</b>. Sending still works.`);
         if (s.prov && curSlug && s.prov !== curSlug) notes.push(`It was saved under provider <b>${escHtml(String(s.prov))}</b> — you're on <b>${escHtml(String(curSlug))}</b>. Sending runs on the current provider; switch back in Settings to resume where it left off.`);
         if (needsKey() && lastNoKeyPrompt !== curSlug) { lastNoKeyPrompt = curSlug; notes.push(`<b>${curSlug}</b> has no key saved — add one in Settings → API key before sending, or the run will fail. The restored text is kept.`); }
       } catch (e3) {}
@@ -3416,6 +3476,7 @@
     }
     lastPrompt = text;
     if (!sessionId) sessionId = "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+    currentSid = sessionId; currentRunId = null;
     histList.push(text); histSave(); hIdx = -1; draftStash = null;
     const e = $("empty"); if (e) e.remove();
 
@@ -3459,6 +3520,7 @@
     if (working) return;
     closeOthers(); clearFind();
     working = true; continuation = true; runInterrupted = false; setWorking(true);
+    currentSid = sessionId; currentRunId = null;
     if (thinkEl) { clearThinkTick(thinkEl); thinkEl = null; clearThinkTimeout(); }
     const t = document.createElement("div"); t.className = "turn";
     const u = document.createElement("div"); u.className = "bubble user cont";
@@ -3584,7 +3646,7 @@
       ["maxDepth", "maxFanout", "maxChildTurns", "maxResultCap"].forEach(k => {
         if (m[k] !== undefined && m[k] !== null) { const n = parseInt(m[k], 10); agentLimits[k] = Number.isFinite(n) && n > 0 ? n : 0; }
       });
-      if (m.comSerialized !== undefined) agentLimits.comSerialized = true;
+      if (m.comSerialized !== undefined) agentLimits.comSerialized = m.comSerialized !== false;
       const pairs = [["agentmaxdepth", "agentmaxdepthunl", "maxDepth"], ["agentmaxfanout", "agentmaxfanoutunl", "maxFanout"], ["agentmaxchildturns", "agentmaxchildturnsunl", "maxChildTurns"], ["agentmaxresultcap", "agentmaxresultcapunl", "maxResultCap"]];
       pairs.forEach(p => {
         const inp = $(p[0]), unl = $(p[1]);
@@ -3746,6 +3808,14 @@
   function renderAgentTrace(m) {
     try {
       if (!m) return;
+      if (isStaleRun(m)) return;
+      if (m.childSid) {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        if (m.parentSid && sessionId && String(m.parentSid) !== String(sessionId)) return;
+      } else {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        if (m.parentSid && sessionId && String(m.parentSid) !== String(sessionId)) return;
+      }
       const cid = String((m && (m.childSid || m.sid)) || "");
       if (!cid) return;
       let card = (agentNodes[cid] && agentNodes[cid].isConnected) ? agentNodes[cid] : null;
@@ -3786,6 +3856,14 @@
   }
   function renderAgentStatus(m) {
     try {
+      if (isStaleRun(m)) return;
+      if (m && m.childSid) {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        if (m.parentSid && sessionId && String(m.parentSid) !== String(sessionId)) return;
+      } else if (m && (m.sid || m.parentSid)) {
+        const aff = m.parentSid || m.sid;
+        if (aff && sessionId && String(aff) !== String(sessionId)) return;
+      }
       const cid = String((m && (m.childSid || m.sid)) || "");
       const role = String((m && m.role) || "subagent");
       const nm = String((m && m.name) || cid || "child");
@@ -3827,6 +3905,8 @@
   }
   function agentChildApproval(m) {
     try {
+      if (m && m.sid && sessionId && String(m.sid) !== String(sessionId)) { systemCard("Approval needed in another chat — switch back or Esc to stop it"); return true; }
+      if (m && m.parentSid && sessionId && String(m.parentSid) !== String(sessionId)) { systemCard("Approval needed in another chat — switch back or Esc to stop it"); return true; }
       const cid = String((m && m.childSid) || "");
       if (!cid) return false;
       let card = (agentNodes[cid] && agentNodes[cid].isConnected) ? agentNodes[cid] : null;
@@ -3836,6 +3916,21 @@
       if (!pane) return true;
       const empty = pane.querySelector(".aempty");
       if (empty) empty.remove();
+      if (!working || !turn) {
+        const exp = document.createElement("div");
+        exp.className = "appr done";
+        exp.dataset.apprId = m.id || "";
+        exp.dataset.tool = m.tool || "";
+        const ehd = document.createElement("div"); ehd.className = "ahead";
+        const epre = document.createElement("span"); epre.textContent = "△ Expired — run ended";
+        const etn = document.createElement("span"); etn.className = "atool"; etn.textContent = "Call tool " + (m.tool || "unknown tool");
+        ehd.append(epre, etn);
+        exp.appendChild(ehd);
+        pane.appendChild(exp);
+        try { agentSetCollapsed(card, true); } catch (eEC) {}
+        scroll();
+        return true;
+      }
       try { const tp = agentPane(card, "transcript"), ap = agentPane(card, "actions"); while (((tp ? tp.children.length : 0) + (ap ? ap.children.length : 0)) >= AGENT_TRACE_CAP) { const fuller = (ap && tp && ap.children.length > tp.children.length) ? ap : ((tp && ap && tp.children.length > ap.children.length) ? tp : pane); if (!fuller || !fuller.firstChild) break; try { fuller.firstChild.remove(); } catch (e) { break; } } } catch (e) { while (pane.children.length >= AGENT_TRACE_CAP) { try { pane.firstChild.remove(); } catch (e2) { break; } } }
       const box = document.createElement("div");
       box.className = "appr";
@@ -3854,11 +3949,23 @@
         const b = document.createElement("button"); b.textContent = label; if (cls) b.className = cls;
         b.addEventListener("click", () => {
           if (box.classList.contains("done")) return;
+          if (!working || !turn || !box.isConnected) {
+            box.classList.add("done");
+            btns.querySelectorAll("button").forEach(x => { x.disabled = true; });
+            try { hd.firstChild.textContent = "△ Expired — run ended"; } catch (e2) {}
+            return;
+          }
           box.classList.add("done");
           btns.querySelectorAll("button").forEach(x => { x.disabled = true; });
           try { hd.firstChild.textContent = "△ " + label + " — " + (m.tool || "tool"); } catch (e2) {}
           if (decision === "always" && m.tool) trackAllow(m.tool);
-          try { post({ action: "approveReply", id: m.id, decision: decision, childSid: cid }); } catch (e3) {}
+          try {
+            const payload = { action: "approveReply", id: m.id, decision: decision };
+            if (m.sid || sessionId) payload.sid = m.sid || sessionId;
+            if (m.runId) payload.runId = m.runId;
+            payload.childSid = String(cid || m.childSid || "");
+            post(payload);
+          } catch (e3) {}
         });
         return b;
       };
@@ -4346,8 +4453,9 @@
       pct = Math.max(0, Math.min(100, pct));
       const raw = String(mm.status == null ? "ok" : mm.status);
       const limited = /rate|limit|block|deny|exhaust/i.test(raw);
-      const label = limited ? "rate-limited" : "ok";
-      const col = limited ? "var(--red)" : "var(--mint)";
+      const ok = /^(ok|active)$/i.test(raw.trim());
+      const label = limited ? "rate-limited" : (ok ? "ok" : "unknown");
+      const col = limited ? "var(--red)" : (ok ? "var(--mint)" : "var(--amber)");
       return `<div class="urow"><span>${escHtml(k)} · <b style="color:${col}">${escHtml(label)}</b></span><b>${pct}% used</b></div>` +
         `<div class="ubar"><i style="width:${pct}%;${limited ? "background:var(--red);" : ""}"></i></div>` +
         `<div class="urow"><span>resets</span><span>${escHtml(fmtReset(mm.resetsAt))}</span></div>`;
@@ -4358,10 +4466,21 @@
   // finish the turn: stop the gerund, drop the thinking line, render the result card(s).
   // System answers outside a turn (key saved, telemetry toggled, notices) render as system cards.
   function finish(html) {
-    stopWords(); clearThinkTick(thinkEl); clearThinkTimeout(); expireApprovals();
+    stopWords(); clearThinkTick(thinkEl); clearThinkTimeout(); expireApprovals(); clearStopTimer(); currentRunId = null; currentSid = sessionId; clearStopTimer();
     const wasTurn = !!turn && !!lastPrompt;
     if (thinkEl) {
-      try { const hd = thinkEl.querySelector(".thead"); if (hd && /live/.test(hd.textContent)) hd.textContent = "Interrupted — partial thinking kept (click to expand)"; if (!thinkEl._manual) { thinkEl.classList.remove("collapsed"); try { if (hd) hd.setAttribute("aria-expanded", "true"); } catch (x) {} } } catch (e) {}
+      try {
+        const hd = thinkEl.querySelector(".thead");
+        if (hd && /live/.test(hd.textContent)) {
+          if (runInterrupted) {
+            hd.textContent = "Interrupted — partial thinking kept (click to expand)";
+            if (!thinkEl._manual) { thinkEl.classList.remove("collapsed"); try { if (hd) hd.setAttribute("aria-expanded", "true"); } catch (x) {} }
+          } else {
+            hd.textContent = "Thought (run ended — click to expand)";
+            thinkEl.classList.add("collapsed"); try { if (hd) hd.setAttribute("aria-expanded", "false"); } catch (x2) {}
+          }
+        }
+      } catch (e) {}
       if (thinkEl.contains(document.activeElement)) { try { intent.focus(); } catch (e) {} }
       thinkEl = null;
     }
@@ -4582,6 +4701,40 @@
         renderCtx();
       } catch (e) {}
     }
+    if (m && m.type === "runStarted") {
+      try {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        if (m.sid && !sessionId) sessionId = String(m.sid);
+        if (m.runId && currentRunId && String(m.runId) === String(currentRunId)) return;
+        if (working && turn) return;
+        if (m.sid) currentSid = String(m.sid);
+        if (m.runId) currentRunId = String(m.runId);
+        if (thinkEl) { try { clearThinkTick(thinkEl); } catch (eT) {} thinkEl = null; try { clearThinkTimeout(); } catch (eT2) {} }
+        closeOthers(); clearFind();
+        working = true; continuation = false; runInterrupted = false; setWorking(true);
+        if (!sessionId && m.sid) sessionId = String(m.sid);
+        if (m.intent) lastPrompt = String(m.intent);
+        const e0 = $("empty"); if (e0) e0.remove();
+        const t = document.createElement("div"); t.className = "turn";
+        const u = document.createElement("div"); u.className = "bubble user";
+        u.textContent = String((m && m.intent) || lastPrompt || "…");
+        t.append(u);
+        const f = document.createElement("div"); f.className = "forge";
+        const steps = document.createElement("div"); steps.className = "steps";
+        const thinking = document.createElement("div"); thinking.className = "thinking";
+        thinking.setAttribute("aria-live", "polite");
+        thinking.innerHTML = `<span class="tdot">●</span><span class="tword">${WORDS[0]}…</span>`;
+        const result = document.createElement("div"); result.className = "result";
+        f.append(steps, thinking, result); t.append(f); transcript.append(t);
+        turn = { el: t, steps, thinking, result, tword: thinking.querySelector(".tword") };
+        pinned = true; try { $("scrolldown").style.display = "none"; } catch (eS) {}
+        scroll(true); startWords();
+      } catch (e) {}
+      return;
+    }
+    if (m && m.type && ["step","thinkStart","think","thinkEnd","approve","answer","error","mated","variants","impact","clarify","edit","red_wave"].indexOf(String(m.type)) >= 0) {
+      if (isStaleRun(m)) return;
+    }
     if (m.type === "model") {
       if (m.title) {
         const n = (m.dimensions || []).length;
@@ -4671,6 +4824,14 @@
 
     else if (m.type === "approve") {
       if (m && m.childSid) { agentChildApproval(m); return; }
+      if (m && ((m.sid && sessionId && String(m.sid) !== String(sessionId)) || (m.parentSid && sessionId && String(m.parentSid) !== String(sessionId)))) {
+        if (!working || !turn) return;
+        const exp0 = document.createElement("div");
+        exp0.className = "appr done";
+        exp0.innerHTML = `<div class="ahead"><span>△ Permission expired — run ended</span></div>`;
+        transcript.appendChild(exp0); scroll();
+        return;
+      }
       if (!working || !turn) {
         const exp = document.createElement("div");
         exp.className = "appr done";
@@ -4711,7 +4872,13 @@
           btns.querySelectorAll("button").forEach(x => x.disabled = true);
           hd.firstChild.textContent = `△ ${label} — ${m.tool || "tool"}`;
           if (decision === "always" && m.tool) trackAllow(m.tool);
-          post({ action: "approveReply", id: m.id, decision });
+          try {
+            const payload = { action: "approveReply", id: m.id, decision: decision };
+            if (m.sid || sessionId) payload.sid = m.sid || sessionId;
+            if (m.runId) payload.runId = m.runId;
+            if (m.childSid) payload.childSid = m.childSid;
+            post(payload);
+          } catch (e3) {}
         });
         return b;
       };
@@ -4722,6 +4889,7 @@
       try { btns.querySelector("button").focus({ preventScroll: true }); } catch (e2) {}
     }
     else if (m.type === "rules") {
+      if (m.truncated) { try { systemCard(escHtml(m.status || "Truncated — showing partial rules.")); } catch (eT) {} }
       if (Array.isArray(m.global) || Array.isArray(m.project) || m.projectKey !== undefined) {
         if (Array.isArray(m.global)) {
           RULES_GLOBAL = m.global.map(normRule).filter(Boolean);
@@ -4742,6 +4910,8 @@
     }
     else if (m.type === "skills") {
       try {
+        if (m.truncated) systemCard(escHtml(m.status || "Truncated — showing partial skills."));
+        if (m.persistNote && skillPersistNoteShown !== String(m.persistNote)) { skillPersistNoteShown = String(m.persistNote); systemCard(escHtml(String(m.persistNote))); }
         if (m.sid && sessionId && m.sid !== sessionId) return;
         if (Array.isArray(m.skills)) {
           SKILLS_ITEMS = m.skills.map(normSkill).filter(Boolean);
@@ -4805,19 +4975,17 @@
     }
 
     else if (m.type === "models") {
-      try { if (Array.isArray(m.modelMeta)) m.modelMeta.forEach(meta => { if (meta && meta.id) modelMetaMap[String(meta.id).toLowerCase()] = meta; }); } catch (eme) {}
-      // Live ∪ fav/recent ∪ custom: custom ids are never probed via /models, so the
-      // live reply unions them (plus slug-local favs/recents) — an empty live list
-      // no longer hides customs. Dedupe is case-insensitive, customs pin first.
+      try { if (Array.isArray(m.modelMeta)) m.modelMeta.forEach(storeMeta); } catch (eme) {}
       try {
-        const live = (m.models || []).slice();
-        let extra = [];
-        try { extra = extra.concat(getFavs().filter(f => !f.p || !curSlug || f.p === curSlug).map(f => f.m)); } catch (ef) {}
-        try { extra = extra.concat(getRecents().filter(r => !r.p || !curSlug || r.p === curSlug).map(r => r.m)); } catch (er) {}
-        chatModels = unionCustomFirst(live.concat(extra));
+      const live = (m.models || []).slice();
+      let extra = [];
+      try { extra = extra.concat(getFavs().filter(f => (!f.p || f.p === curSlug) && isChatModel(f.m)).map(f => f.m)); } catch (ef) {}
+      try { extra = extra.concat(getRecents().filter(r => (!r.p || r.p === curSlug) && isChatModel(r.m)).map(r => r.m)); } catch (er) {}
+      chatModels = unionCustomFirst(live.concat(extra));
       } catch (eu) { chatModels = (m.models || []).slice(); }
       if (m.error === "nokey") lastHasKey = false;
       renderModelList($("msearch") ? $("msearch").value : "");
+      try { syncEffortUI(); renderPill(); } catch (esync) {}
       if (m.error === "nokey") {
         if ($("mcount")) $("mcount").textContent = "Needs a key — see Settings.";
         if ($("mcount")) $("mcount").title = "Paste a key in Settings → API key, hit Save, then Refresh.";
@@ -4878,7 +5046,7 @@
       if (!m.error) {
         const prevSlug = curSlug;
         curModel = m.model || null; curDynamic = !!m.dynamic; curSlug = m.slug || null;
-        try { if (Array.isArray(m.modelMeta)) m.modelMeta.forEach(meta => { if (meta && meta.id) modelMetaMap[String(meta.id).toLowerCase()] = meta; }); } catch (eme2) {}
+        try { if (Array.isArray(m.modelMeta)) m.modelMeta.forEach(storeMeta); } catch (eme2) {}
         try {
           reasoningEffortSupported = !!m.reasoningEffortSupported;
           reasoningEffortCapability = m.reasoningEffortCapability || null;
@@ -4920,7 +5088,28 @@
     }
 
     else if (m.type === "step") { if (!working || !turn) return; stepLine(m.agent, m.gloss, m.state, m.result); }
-    else if (m.type === "status") { if (working && turn) stepLine(null, m.message, "run"); else if (m.message) systemCard(escHtml(String(m.message))); }
+    else if (m.type === "status") {
+      if (m.interrupted === true) {
+        if (isStaleRun(m)) return;
+        if (!working || !turn) {
+          if (m.message) systemCard(escHtml(String(m.message)));
+          return;
+        }
+        markInterrupted();
+        stepLine(null, "Interrupted — stopping…", "run");
+        return;
+      }
+      const stMsg = String((m && m.message) || "");
+      const stCode = String((m && m.code) || "");
+      if (/sharing preference|sharing is off while/i.test(stMsg)) { try { if (typeof telmConfirmed === "boolean" && telmTgl) telmTgl.checked = telmConfirmed; } catch (eT) {} }
+      const stLow = stCode.toLowerCase();
+      const msgLow = stMsg.toLowerCase();
+      const codeOob = stCode && ["run", "narrate", "narration", "step", "think", "thinking"].indexOf(stLow) < 0;
+      const msgOob = /approv.*expir|expir.*approv|plan.?decision|agent.?stop|permission.*expir|expir.*permission/.test(msgLow) || /plan.?decision|agent.?stop/.test(stLow);
+      if (codeOob || msgOob) { if (stMsg) { if (/already expired/i.test(stMsg) && transcript.querySelector(".appr.done")) return; systemCard(escHtml(stMsg)); } }
+      else if (working && turn) stepLine(null, m.message, "run");
+      else if (m.message) systemCard(escHtml(String(m.message)));
+    }
 
     else if (m.type === "attached") { showChip(m.name); }
     else if (m.type === "attachCleared") { hideChip(); }
@@ -4937,8 +5126,42 @@
         systemCard("The previous run is still finishing — showing the saved chat from cache; command context will load when it ends.");
         return;
       }
-      if (enhanceActive) ebReset(); // only an in-flight enhance owns the button
+      if (m.code === "busy") {
+        systemCard(escHtml(m.message || "Busy — the previous run is still finishing."));
+        return;
+      }
+      if (m.code === "paused") {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        systemCard(escHtml(m.message || "Queue is paused — resume to send."));
+        return;
+      }
+      if (m.code === "queuePersist") {
+        if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+        const psid = m.sid != null ? String(m.sid) : "";
+        if (queuePersistWarnedSid !== psid) {
+          queuePersistWarnedSid = psid;
+          systemCard(escHtml(m.message || "Couldn't save the follow-up queue — your queued items are kept in memory and the next change will retry the save."));
+        }
+        return;
+      }
+      if (enhanceActive) ebReset();
       if (m.localCompact) compactFallback();
+      if (m.code === "needs_auth" || m.code === "needs-auth" || m.code === "needsAuth") {
+        const det = m.message ? `<div class="sub">${escHtml(String(m.message))}</div>` : "";
+        finish(`<div class="card fail"><div class="top"><span class="name">MCP sign-in required</span><span class="tag">auth</span></div><div class="sub">MCP server requires sign-in — open Settings → MCP servers → Sign in, then resend.</div>${det}</div>`);
+        return;
+      }
+      if (m.code === "auth" || m.code === "nokey" || m.code === "no_key" || m.code === "missing_key") {
+        try { renderPill(); } catch (eRP) {}
+        const det2 = m.message ? `<div class="sub">${escHtml(String(m.message))}</div>` : "";
+        finish(`<div class="card fail"><div class="top"><span class="name">Provider key needed</span><span class="tag">key</span></div><div class="sub">Add the key in Settings → provider/key, hit Save, then resend. Check the model pill above for the active provider.</div>${det2}</div>`);
+        return;
+      }
+      if (m.code === "timeout" || m.code === "timed_out" || m.code === "deadline") {
+        const det3 = m.message ? `<div class="sub">${escHtml(String(m.message))}</div>` : "";
+        finish(`<div class="card fail"><div class="top"><span class="name">Run timed out</span><span class="tag">timeout</span></div><div class="sub">The run timed out — nothing was applied. Wait a moment, then resend or ↻ Retry.</div>${det3}<div class="fb"><button class="fbbtn" data-error-retry="1" title="Re-run the last prompt">↻ Retry</button></div></div>`);
+        return;
+      }
       const msg = escHtml(m.message || "Something went wrong on that run (no reason was given)");
       finish(`<div class="card fail"><div class="top"><span class="name">Run failed</span><span class="tag">failed</span></div><div class="err">${msg}</div><div class="fb"><button class="fbbtn" data-error-retry="1" title="Re-run the last prompt">↻ Retry</button><span>or Esc stops a stuck run</span></div></div>`);
     }
@@ -5003,7 +5226,7 @@
 
     // FDL 4.4/4.5/4.7 — the batch-5 components (a type without a renderer is a bug)
     else if (m.type === "firstrun") { if (!onboardHasConfig) showOnboard(); } // host sends firstrun every launch: only fresh (no stored provider yet) may see onboarding
-    else if (m.type === "telemetryState") { if (telmTgl && typeof m.on === "boolean") { telmTgl.checked = m.on; try { safeSet("forge_telm", telmTgl.checked ? "1" : "0"); } catch (e) {} } }
+    else if (m.type === "telemetryState") { if (telmTgl && typeof m.on === "boolean") { telmConfirmed = m.on; telmTgl.checked = m.on; try { safeSet("forge_telm", m.on ? "1" : "0"); } catch (e) {} } }
 
     // cross-tool / teammate notifications arrive any time — append as a system card
     else if (m.type === "bifrost") {
@@ -5022,14 +5245,30 @@
     }
 
     else if (m.type === "queued") {
+      if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
       if (m.sid) queueSid = m.sid;
-      queue = Array.isArray(m.items) ? m.items.map(x => ({ id: x.id, intent: x.intent || "", createdAt: x.createdAt || 0 })) : [];
+      queuePersistWarnedSid = null;
+      const incoming = Array.isArray(m.items) ? m.items.map(x => ({ id: x.id, intent: x.intent || "", createdAt: x.createdAt || 0, paths: normQueuePaths(x.paths != null ? x.paths : m.paths) })) : [];
+      try {
+        const stillPending = queue.filter(it => it && it.pending);
+        stillPending.forEach(p => {
+          const hit = incoming.some(x => String(x.intent || "") === String(p.intent || ""));
+          if (!hit) incoming.push(p);
+        });
+      } catch (eQ) {}
+      queue = incoming;
       if (typeof m.paused === "boolean") queuePaused = m.paused;
+      if (typeof m.dirty === "boolean") queueDirty = m.dirty;
+      if (typeof m.persistError === "string") queuePersistError = m.persistError; else if (m.persistError != null) { try { queuePersistError = String(m.persistError); } catch (eP) {} } else if (typeof m.dirty === "boolean" && !m.dirty) queuePersistError = "";
       queueRender();
     }
     else if (m.type === "queueState") {
+      if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
       if (m.sid) queueSid = m.sid;
+      queuePersistWarnedSid = null;
       if (typeof m.paused === "boolean") queuePaused = m.paused;
+      if (typeof m.dirty === "boolean") queueDirty = m.dirty;
+      if (typeof m.persistError === "string") queuePersistError = m.persistError; else if (m.persistError != null) { try { queuePersistError = String(m.persistError); } catch (eP2) {} } else if (typeof m.dirty === "boolean" && !m.dirty) queuePersistError = "";
       queueRender();
     }
     else if (m.type === "continued") {
@@ -5044,6 +5283,7 @@
       const fkPar = m.sourceSid != null ? String(m.sourceSid) : "";
       const fkRaw = m.turnIndex;
       const fkTurn = (fkRaw === undefined || fkRaw === null || fkRaw === "") ? null : (Number.isFinite(Number(fkRaw)) ? Number(fkRaw) : fkRaw);
+      if (working && turn) { try { markInterrupted(); } catch (eFI) {} try { finish('<div class="card"><div class="sub">Forked — previous run interrupted.</div></div>'); } catch (eFI2) {} }
       if (fkSid) PENDING_FORK[fkSid] = { parentSid: fkPar, forkTurn: fkTurn };
       try {
         const fAll = loadSessions();
@@ -5051,8 +5291,32 @@
         if (fS && fkPar) { fS.parentSid = fkPar; fS.forkTurn = fkTurn; saveSessions(fAll); }
       } catch (eF) {}
       sessionId = m.sid || sessionId;
+      currentRunId = null; currentSid = sessionId; clearStopTimer();
       systemCard(`<div class="card"><div class="top"><span class="name">Forked into a new chat</span><span class="tag">branch</span></div><div class="sub">This turn starts a new session — send a prompt to continue on the branch.</div></div>`);
       renderHistoryList(); renderCtx();
+    }
+    else if (m.type === "historyDeleted") {
+      if (m.sid && sessionId && String(m.sid) !== String(sessionId)) {
+        try { saveSessions(loadSessions().filter(x => String(x.id) !== String(m.sid))); histCache = null; refreshHistCache(); renderHistoryList(); } catch (eHD0) {}
+        return;
+      }
+      if (m.sid && sessionId && String(m.sid) === String(sessionId)) { currentRunId = null; clearStopTimer(); sessionId = null; currentSid = null; }
+      else { currentRunId = null; currentSid = sessionId; clearStopTimer(); }
+      try { histCache = null; refreshHistCache(); } catch (eHD) {}
+      try { renderHistoryList(); } catch (eHD2) {}
+    }
+    else if (m.type === "historyRenamed") {
+      try {
+        const rnSid = m.sid != null ? String(m.sid) : "";
+        const rnTitle = String(m.title || "").trim().slice(0, 60);
+        if (rnSid && rnTitle) {
+          const rnAll = loadSessions();
+          const rnS = rnAll.find(x => x.id === rnSid);
+          if (rnS) { rnS.title = rnTitle; rnS.updatedAt = Date.now(); saveSessions(rnAll); }
+        }
+      } catch (eRN) {}
+      try { histCache = null; refreshHistCache(); } catch (eRN2) {}
+      try { renderHistoryList(); } catch (eRN3) {}
     }
     else if (m.type === "initContext") {
       const sum = String(m.summary || "");
@@ -5060,15 +5324,21 @@
       systemCard(`<div class="card${avail ? " ok" : ""}"><div class="top"><span class="name">CAD context captured</span><span class="tag">${avail ? "context" : "none"}</span></div><div class="sub">${escHtml(sum)}</div></div>`);
     }
     else if (m.type === "diff") {
+      if (isStaleRun(m)) return;
+      if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+      const src = (m.sid && sessionId) ? `<span class="tag">${escHtml(String(m.sid).slice(-6))}</span>` : "";
       const lines = Array.isArray(m.lines) ? m.lines : [];
       const body = lines.map(l => `<div class="dl ${escHtml(l.type || "same")}">${escHtml(l.type === "add" ? "+ " : l.type === "del" ? "- " : "  ")}${escHtml(l.text == null ? "" : l.text)}</div>`).join("");
-      systemCard(`<div class="card"><div class="top"><span class="name">Change diff</span><span class="tag">${lines.length} lines</span></div><div class="difflines">${body || '<div class="dl">No changes reported.</div>'}</div></div>`);
+      systemCard(`<div class="card"><div class="top"><span class="name">Change diff</span><span class="tag">${lines.length} lines</span>${src}</div><div class="difflines">${body || '<div class="dl">No changes reported.</div>'}</div></div>`);
     }
     else if (m.type === "timeline") {
+      if (isStaleRun(m)) return;
+      if (m.sid && sessionId && String(m.sid) !== String(sessionId)) return;
+      const tsrc = (m.sid && sessionId) ? `<span class="tag">${escHtml(String(m.sid).slice(-6))}</span>` : "";
       const evs = Array.isArray(m.events) ? m.events : [];
       const glyph = { turn: "◇", tool: "◆", error: "✕" };
       const body = evs.map(v => `<div class="te ${escHtml(v.kind || "")}"><span class="tk">${glyph[v.kind] || "·"}</span><span>${escHtml(v.label || v.kind || "")}</span><span class="tt">${ago(Number(v.at) || 0)}</span></div>`).join("");
-      systemCard(`<div class="card"><div class="top"><span class="name">Session timeline</span><span class="tag">${evs.length} events</span></div><div class="timeline">${body || '<div class="te">No events yet.</div>'}</div></div>`);
+      systemCard(`<div class="card"><div class="top"><span class="name">Session timeline</span><span class="tag">${evs.length} events</span>${tsrc}</div><div class="timeline">${body || '<div class="te">No events yet.</div>'}</div></div>`);
     }
     else if (m.type === "workStyle") { applyWorkStyle(m.style); }
     else if (m.type === "reasoningEffort") {
@@ -5158,6 +5428,7 @@
     else if (m.type === "agentStatus") { try { renderAgentStatus(m); } catch (e) {} }
     else if (m.type === "commands") {
       try {
+        if (m.truncated) systemCard(escHtml(m.status || "Truncated — showing partial commands."));
         BUILTIN_COMMANDS = Array.isArray(m.builtIn) ? m.builtIn.filter(b => b && b.name).map(b => ({ name: String(b.name), description: String(b.description || "") })) : [];
         CUSTOM_COMMANDS = {};
         (Array.isArray(m.custom) ? m.custom : []).forEach(c => { const n = normCustomCmd(c); if (n) CUSTOM_COMMANDS[n.name] = n; });
@@ -5167,6 +5438,7 @@
     }
     else if (m.type === "todos") {
       try {
+        if (m.truncated) systemCard(escHtml(m.status || "Truncated — showing partial tasks."));
         if (m.sid && sessionId && m.sid !== sessionId) return;
         if (m.sid !== undefined) TODOS_SID = m.sid || TODOS_SID || sessionId;
         else if (sessionId) TODOS_SID = TODOS_SID || sessionId;
@@ -5248,10 +5520,10 @@
       <button class="obghost obpill" id="obskip">Skip for now — I'll stay keyless</button>`;
     const page2 = `<span class="obdiamond">◆</span><h1>Your data stays yours</h1>
       <div class="obtrust">
-        <div><span class="glyph2">✓</span>we never get your model geometry</div>
-        <div><span class="glyph2">✓</span>no IP · no file names · no dimensions</div>
+        <div><span class="glyph2">✓</span>the hosted router receives your prompt, dimension names+values, feature/dependency names, positions/materials, and recent prompts to parse intent, even with analytics off</div>
+        <div><span class="glyph2">✓</span>no IP · no file names · no full model geometry file</div>
         <div><span class="glyph2">✓</span>your key is encrypted with Windows secure storage at rest; still sent to your selected provider on each request</div>
-        <div><span class="glyph2">✓</span>off is off for usage analytics only — the hosted router still sends the prompt + dimension values to getforge.build and provider calls send prompts to the chosen provider</div>
+        <div><span class="glyph2">✓</span>analytics off = anonymous usage analytics off only — hosted intent parsing and provider calls still send the prompt and model context</div>
       </div>
       <button class="obpill" id="obnext">Continue</button>`;
     const page3 = `<span class="obdiamond">◆</span><h1>Try it</h1>
@@ -5526,7 +5798,7 @@
     if (thinkEl && !thinkEl.isConnected) { clearThinkTick(thinkEl); thinkEl = null; }
     preEnhance = null; $("enhanceUndo").style.display = "none";
     mentionPaths.length = 0; renderChips(); menClose();
-    clearThinkTick(thinkEl); turn = null; thinkEl = null; working = false; setWorking(); stopWords(); clearThinkTimeout();
+    clearThinkTick(thinkEl); turn = null; thinkEl = null; working = false; setWorking(); stopWords(); clearThinkTimeout(); currentRunId = null; currentSid = sessionId; clearStopTimer();
     clearFind(); closeOthers(); try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (e) {} renderCtx();
     pinned = true; try { $("scrolldown").style.display = "none"; } catch (e) {}
     return { bubble, keep, savedTurns, keepCount, removed };
@@ -5712,9 +5984,65 @@
   // digit-suffixed ids (hy3-preview, hy4, minimax-m3) under their family label.
   const ZEN_GO_FAMILIES = ["glm", "kimi", "minimax", "deepseek", "mimo", "longcat", "hy", "space-bunny", "grok", "gpt", "muse-spark", "qwen", "claude", "gemini", "jev"];
   const metaFor = (id) => modelMetaMap[String(id || "").toLowerCase()] || null;
+  const hasPricedLeg = (mm) => {
+    try {
+      const p = mm && mm.pricing;
+      if (!p || typeof p !== "object") return false;
+      return p.input != null || p.output != null || p.prompt != null || p.completion != null;
+    } catch (e) { return false; }
+  };
+  const storeMeta = (meta) => {
+    try {
+      if (!meta || !meta.id) return;
+      const k = String(meta.id).toLowerCase();
+      const cur = modelMetaMap[k];
+      if (!cur || hasPricedLeg(meta) || !hasPricedLeg(cur)) modelMetaMap[k] = meta;
+    } catch (e) {}
+  };
+  const effortSupportedFor = (id) => {
+    try {
+      const meta = metaFor(id);
+      if (meta) {
+        const v = meta.reasoningEffortSupported ?? meta.supportsReasoningEffort ?? meta.effortSupported ?? meta.acceptsReasoningEffort;
+        if (v !== undefined && v !== null) {
+          if (typeof v === "string") {
+            const s = v.trim().toLowerCase();
+            if (s === "true" || s === "1" || s === "yes") return true;
+            if (s === "false" || s === "0" || s === "no" || s === "none" || s === "") return false;
+            return true;
+          }
+          return !!v;
+        }
+      }
+    } catch (e) {}
+    return !!reasoningEffortSupported;
+  };
+  const effortSupportedNow = () => { try { return effortSupportedFor(curModel); } catch (e) { return !!reasoningEffortSupported; } };
+  const NON_CHAT_HINTS = ["embed", "guard", "safety", "detect", "translate", "clip", "retriev", "rerank", "ocr"];
+  const isChatModel = (id) => {
+    try {
+      const lc = String(id || "").toLowerCase();
+      if (!lc) return false;
+      for (let hi = 0; hi < NON_CHAT_HINTS.length; hi++) { const h = NON_CHAT_HINTS[hi].replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); if (new RegExp("(?<![a-z0-9])" + h + "(?![a-z0-9])", "i").test(lc)) return false; }
+      if (curSlug === "opencode" || curSlug === "opencode-go") {
+        const go = curSlug === "opencode-go";
+        const fams = go ? ZEN_GO_FAMILIES : ZEN_FAMILIES;
+        let name = lc;
+        const si = name.lastIndexOf("/");
+        if (si >= 0) name = name.slice(si + 1);
+        for (let fi = 0; fi < fams.length; fi++) {
+          const f = fams[fi];
+          if (name === f || name.indexOf(f + "-") === 0) return true;
+          if (go && name.length > f.length && name.indexOf(f) === 0 && !/[a-z]/.test(name.charAt(f.length))) return true;
+        }
+        return false;
+      }
+      return true;
+    } catch (e) { return true; }
+  };
   function syncEffortUI() {
     const row = $("effrow");
-    if (row) row.style.display = reasoningEffortSupported ? "flex" : "none";
+    if (row) row.style.display = effortSupportedNow() ? "flex" : "none";
     const seg = $("effseg");
     if (seg) Array.prototype.forEach.call(seg.querySelectorAll("button"), b => b.classList.toggle("on", b.getAttribute("data-effort") === (reasoningEffort || "none")));
   }
@@ -5722,7 +6050,7 @@
     $("modelname").textContent = curModel ? shortName(curModel) : "model";
     const ep = $("effortpill");
     if (ep) {
-      const show = reasoningEffortSupported && !!reasoningEffort;
+      const show = effortSupportedNow() && !!reasoningEffort;
       ep.textContent = show ? "· " + reasoningEffort : "";
       ep.style.display = show ? "" : "none";
     }
@@ -5747,15 +6075,14 @@
     rows.push(["Capabilities", (meta.capabilities || []).join(", ") || "—"]);
     let price = "pricing unknown";
     const pr = meta.pricing;
-    if (!meta.pricingUnknown && pr != null) {
+    if (pr != null) {
       if (typeof pr === "object") {
         const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
         let p = num(pr.prompt ?? pr.input ?? null);
         let c = num(pr.completion ?? pr.output ?? null);
         let cr = num(pr.cacheRead ?? pr.cached ?? pr.promptCached ?? pr.inputCached ?? null);
         let cw = num(pr.cacheWrite ?? pr.outputCached ?? null);
-        const tiny = [p, c, cr, cw].some((v) => v !== null && v > 0 && v < 0.001);
-        const per1M = (v) => (tiny && v !== null ? v * 1e6 : v);
+        const per1M = (v) => (v !== null && v > 0 && v < 0.001 ? v * 1e6 : v);
         p = per1M(p); c = per1M(c); cr = per1M(cr); cw = per1M(cw);
         const money = (v) => "$" + (Math.abs(v) < 10 ? String(Number(v.toFixed(4))) : String(Number(v.toFixed(2))));
         if (p !== null || c !== null) {
@@ -5789,6 +6116,7 @@
     });
   }
   function closeModels(refocus) {
+    kbId = null;
     focusIfHidden($("modelpop"));
     $("modelpop").style.display = "none"; setExpanded("modelpick", false);
     try { restoreInvoker("modelpop"); } catch (x) {}
@@ -5798,18 +6126,37 @@
   function renderModelList(q) {
     const list = $("mlist"); list.innerHTML = "";
     const query = String(q || "").toLowerCase();
+    const vendorFor = (id) => {
+      const s = String(id || ""), i = s.indexOf("/");
+      if (i > 0) return s.slice(0, i);
+      if (curSlug === "opencode" || curSlug === "opencode-go") {
+        const name = s.toLowerCase(), go = curSlug === "opencode-go";
+        for (const f of (go ? ZEN_GO_FAMILIES : ZEN_FAMILIES)) {
+          if (name === f || name.indexOf(f + "-") === 0) return f;
+          if (go && name.length > f.length && name.indexOf(f) === 0 && !/[a-z]/.test(name.charAt(f.length))) return f;
+        }
+      }
+      const rec = getRecents().find(r => r.m === id);
+      if (rec && rec.p) return rec.p;
+      const fav = getFavs().find(f => f.m === id);
+      if (fav && fav.p) return fav.p;
+      if (curSlug) return labelFor(curSlug);
+      return "models";
+    };
     const match = (id) => {
       const meta = metaFor(id);
-      const textOk = !query || shortName(id).toLowerCase().includes(query) || String(id).toLowerCase().includes(query) || String(customLabelFor(id) || "").toLowerCase().includes(query) || String((meta && meta.label) || "").toLowerCase().includes(query);
+      const caps = ((meta && meta.capabilities) || []).join(" ").toLowerCase();
+      const badge = (meta && meta.free ? "free " : "") + (meta && meta.byok ? "byok" : "");
+      const textOk = !query || shortName(id).toLowerCase().includes(query) || String(id).toLowerCase().includes(query) || String(customLabelFor(id) || "").toLowerCase().includes(query) || String((meta && meta.label) || "").toLowerCase().includes(query) || (caps && caps.includes(query)) || vendorFor(id).toLowerCase().includes(query) || (badge && badge.includes(query));
       return textOk && (!freeOnly || !!(meta && meta.free));
     };
-    const MODEL_MAX = 200; // render perf: cap rows, note the rest
+    const MODEL_MAX = 200;
     const items = chatModels.filter(match);
-    // Empty live list + stored selection: keep the current pick visible so the pill and list agree.
-    const curMissing = curModel && !items.includes(curModel) && match(curModel);
-    // Same pattern for customs: a models reply that raced ahead of its provider reply
-    // must not hide registered ids — show stand-alone customs that match the filter.
-    const customMissing = customIds().filter(id => !items.includes(id) && match(id));
+    const presentSet = new Set(items.map(id => String(id).toLowerCase()));
+    const presentShort = new Set(items.map(id => String(id).split("/").pop().toLowerCase()));
+    const present = (id) => presentSet.has(String(id).toLowerCase()) || presentShort.has(String(id).split("/").pop().toLowerCase());
+    const curMissing = curModel && !present(curModel) && match(curModel);
+    const customMissing = customIds().filter(id => !present(id) && match(id));
     const customRows = items.filter(isCustom).concat(customMissing);
     const recents = getRecents().map(r => r.m).filter(id => items.includes(id));
     const favRows = items.filter(id => isFav(id) && !isCustom(id));
@@ -5824,27 +6171,6 @@
     // them — no duplicate rows with or without a search filter. Favs skip rest only
     // when unfiltered (their group hides under a query, same as before).
     const rest = items.filter(id => !isCustom(id) && (query || !isFav(id)));
-    // Kilo parity: group the live list by vendor when several vendors are present.
-    // Prefer the model id prefix ("vendor/name"); fall back to the stored provider slug.
-    const vendorFor = (id) => {
-      const s = String(id || ""), i = s.indexOf("/");
-      if (i > 0) return s.slice(0, i);
-      if (curSlug === "opencode" || curSlug === "opencode-go") {
-        const name = s.toLowerCase(), go = curSlug === "opencode-go";
-        for (const f of (go ? ZEN_GO_FAMILIES : ZEN_FAMILIES)) {
-          if (name === f || name.indexOf(f + "-") === 0) return f;
-          // Go-only leading-token match: a digit/other non-letter boundary still
-          // belongs to the family (hy3-preview, hy4, minimax-m3).
-          if (go && name.length > f.length && name.indexOf(f) === 0 && !/[a-z]/.test(name.charAt(f.length))) return f;
-        }
-      }
-      const rec = getRecents().find(r => r.m === id);
-      if (rec && rec.p) return rec.p;
-      const fav = getFavs().find(f => f.m === id);
-      if (fav && fav.p) return fav.p;
-      if (curSlug) return labelFor(curSlug);
-      return "models";
-    };
     const vendors = [...new Set(rest.map(vendorFor))];
     if (!query && vendors.length > 1) vendors.sort().forEach(v => groups.push({ label: v, rows: rest.filter(id => vendorFor(id) === v) }));
     else groups.push({ label: "Models", rows: rest });
@@ -5884,14 +6210,32 @@
         list.appendChild(row);
       });
     });
+    try {
+      if (kbId) {
+        const all = [...list.querySelectorAll(".mrow")];
+        const hit = all.find(r => String(r.getAttribute("data-id") || "").toLowerCase() === String(kbId).toLowerCase());
+        if (hit) { all.forEach(r => r.classList.remove("kb")); hit.classList.add("kb"); }
+        else kbId = null;
+      }
+    } catch (ek) {}
     if (!shown) {
       const em = document.createElement("div"); em.className = "mempty";
       if (chatModels.length) {
-        em.textContent = "No models match — clear the search to see all.";
-        em.style.cursor = "pointer"; em.title = "Clear the search";
-        em.tabIndex = 0; em.setAttribute("role", "button");
-        em.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); } });
-        em.addEventListener("click", () => { $("msearch").value = ""; renderModelList(""); $("msearch").focus(); });
+        const typed = String($("msearch").value || "").trim();
+        if (typed) {
+          em.textContent = `No match — press Enter to use "${typed}" as a custom model id.`;
+          em.style.cursor = "pointer"; em.title = "Use the typed text as a custom model id";
+          em.tabIndex = 0; em.setAttribute("role", "button");
+          const adopt = () => pickModel(typed);
+          em.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); adopt(); } });
+          em.addEventListener("click", adopt);
+        } else {
+          em.textContent = "No models match — clear the search to see all.";
+          em.style.cursor = "pointer"; em.title = "Clear the search";
+          em.tabIndex = 0; em.setAttribute("role", "button");
+          em.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.target.click(); } });
+          em.addEventListener("click", () => { $("msearch").value = ""; renderModelList(""); $("msearch").focus(); });
+        }
       } else {
         em.textContent = !hasBridge ? "Preview mode — model list needs SolidWorks." : needsKey() ? "Needs a key — see Settings." : curDynamic ? "No models loaded yet — hit Refresh." : "One fixed model on this provider — nothing to load.";
       }
@@ -5904,7 +6248,15 @@
     e.stopPropagation();
     $("modelpop").style.display === "none" ? openModels() : closeModels();
   });
-  let msearchTimer = null;
+  function pickModel(id) {
+    kbId = null;
+    pushRecent(id);
+    curModel = id; renderPill(); renderCtx();
+    if ($("setsub")) $("setsub").textContent = (lastBaseUrl ? lastBaseUrl + " · " : "") + id + (curSlug === "ollama" ? " · local, no key needed" : lastHasKey === true ? " · key saved ✓" : lastHasKey === false ? " · " + noKeyHint(curSlug) : "");
+    post({ action: "setModel", model: id });
+    closeModels();
+  }
+  let kbId = null, msearchTimer = null;
   $("msearch").addEventListener("input", () => { try { if (msearchTimer) clearTimeout(msearchTimer); } catch (x) {} msearchTimer = setTimeout(function () { renderModelList($("msearch").value); }, 150); });
   try {
     if (!$("mlist").dataset.delegated) {
@@ -5926,11 +6278,7 @@
             row.after(det);
             return;
           }
-          pushRecent(id);
-          curModel = id; renderPill(); renderCtx();
-          if ($("setsub")) $("setsub").textContent = (lastBaseUrl ? lastBaseUrl + " · " : "") + id + (lastHasKey === true ? " · key saved ✓" : lastHasKey === false ? " · " + noKeyHint(curSlug) : "");
-          post({ action: "setModel", model: id });
-          closeModels();
+          pickModel(id);
         } catch (x) {}
       });
     }
@@ -5939,12 +6287,20 @@
     try { if (msearchTimer) { clearTimeout(msearchTimer); msearchTimer = null; renderModelList($("msearch").value); } } catch (x) {}
     const rows = [...$("mlist").querySelectorAll(".mrow")];
     if (e.key === "Escape") { e.stopPropagation(); closeModels(); return; }
-    if (!rows.length) return;
+    if (!rows.length) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const t = String($("msearch").value || "").trim();
+        if (t) pickModel(t);
+      }
+      return;
+    }
     let i = rows.findIndex(r => r.classList.contains("kb"));
     const move = (n) => {
       i = Math.max(0, Math.min(rows.length - 1, n));
       rows.forEach(r => r.classList.remove("kb"));
       rows[i].classList.add("kb"); rows[i].scrollIntoView({ block: "nearest" });
+      try { kbId = rows[i].getAttribute("data-id"); } catch (ekb) {}
     };
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -5954,7 +6310,7 @@
     else if (e.key === "Enter") {
       e.preventDefault();
       const pick = (i >= 0 ? rows[i] : null) || rows.find(r => r.classList.contains("active")) || rows[0];
-      if (pick) { const id = pick.getAttribute("data-id"); pushRecent(id); curModel = id; renderPill(); renderCtx(); if ($("setsub")) $("setsub").textContent = (lastBaseUrl ? lastBaseUrl + " · " : "") + id + (curSlug === "ollama" ? " · local, no key needed" : lastHasKey === true ? " · key saved ✓" : lastHasKey === false ? " · " + noKeyHint(curSlug) : ""); post({ action: "setModel", model: id }); closeModels(); }
+      if (pick) { const pid = pick.getAttribute("data-id"); if (pid) pickModel(pid); }
     }
   });
   $("mrefresh").addEventListener("click", (e) => {
@@ -6195,22 +6551,22 @@
     { g: "Search", k: ["?"], d: "Show this shortcut list outside text fields" },
     { g: "Editing", k: ["Ctrl/Cmd+Z"], d: "Restore draft from before Enhance (only right after Enhance)" },
     { g: "Editing", k: ["Shift+Tab"], d: "Cycle reasoning effort on supported models" },
-    { g: "Commands", k: ["/"], d: "Slash commands: Enter or Tab accepts, Up and Down move, Esc closes" },
-    { g: "Commands", k: ["@"], d: "Mention a file: Enter or Tab accepts, Up and Down move, Esc closes" },
+    { g: "Commands", k: ["/"], d: "Slash commands: Enter or Tab accepts, Up and Down move, Esc closes, Home/End jump" },
+    { g: "Commands", k: ["@"], d: "Mention a file: Enter or Tab accepts, Up and Down move, Esc closes, Home/End jump" },
     { g: "Commands", k: ["Ctrl+V"], d: "Paste image/file to attach (text pastes normally)" },
     { g: "Commands", k: ["/shortcuts", "/keys"], d: "Show this shortcut list" },
     { g: "Turn actions", k: ["revert"], d: "Revert to here, edit and resend, per-turn click" },
     { g: "Turn actions", k: ["resend"], d: "Re-run this turn, per-turn click" },
     { g: "Turn actions", k: ["copy"], d: "Copy this answer, per-turn click" },
     { g: "Turn actions", k: ["fork"], d: "Fork a new chat from this turn, per-turn click" },
-    { g: "Turn actions", k: ["continue"], d: "Continue the interrupted turn, per-turn click" }
+    { g: "Turn actions", k: ["continue"], d: "Continue the interrupted turn, per-turn click (only on interrupted turns)" }
   ];
   function renderShortcuts() {
     const q = ($("shortcutsearch").value || "").toLowerCase().trim();
     const box = $("shortcutlist"); box.innerHTML = "";
     let lastG = "";
     SHORTCUTS.forEach(s => {
-      if (!reasoningEffortSupported && s.k.length === 1 && s.k[0] === "Shift+Tab") return;
+      if (!effortSupportedNow() && s.k.length === 1 && s.k[0] === "Shift+Tab") return;
       const hay = (s.k.join(" ") + " " + s.d + " " + s.g).toLowerCase();
       if (q && hay.indexOf(q) < 0) return;
       if (s.g !== lastG) { lastG = s.g; const gh = document.createElement("div"); gh.className = "sgroup"; gh.textContent = s.g; box.appendChild(gh); }
@@ -6463,4 +6819,4 @@
   });
 </script>
 </body>
-</html>                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            
+</html>

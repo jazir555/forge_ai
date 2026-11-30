@@ -28,9 +28,10 @@ namespace Forge.SolidWorks
                     {
                         string dn = null; try { dn = d.FullName; } catch { }
                         if (string.IsNullOrEmpty(dn)) { try { dn = d.Name; } catch { } }
-                        double v = double.NaN;
-                        try { v = d.Value; } catch { }            // Dimension.Value is in the document's units (mm here)
-                        if (double.IsNaN(v)) { try { v = d.SystemValue * 1000.0; } catch { } }
+                        int dtg = 0; try { dtg = d.GetType(); } catch { }
+                    double v = double.NaN;
+                        try { v = dtg == 3 ? d.SystemValue * 180.0 / Math.PI : d.SystemValue * 1000.0; } catch { }
+                        if (double.IsNaN(v)) { try { v = d.SystemValue * (dtg == 3 ? 180.0 / Math.PI : 1000.0); } catch { } }
                         if (!string.IsNullOrEmpty(dn) && values[dn] == null) values[dn] = v;
                         count++;
                     }

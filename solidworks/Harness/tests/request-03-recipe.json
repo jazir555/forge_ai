@@ -1,0 +1,30 @@
+{
+  "recipe": {
+    "kind": "part",
+    "name": "harness-fixture-block",
+    "units": "mm",
+    "features": [
+      {
+        "op": "sketch",
+        "id": "base",
+        "plane": "Front",
+        "entities": [
+          { "type": "rectangle", "x": 0, "y": 0, "w": 100, "h": 50 }
+        ]
+      },
+      {
+        "op": "extrude",
+        "id": "body",
+        "sketch": "base",
+        "depthMm": 10
+      }
+    ],
+    "verify": {
+      "boundingBoxMm": { "x": 100, "y": 50, "z": 10 }
+    }
+  },
+  "outDir": "__FORGE_TEMP__/forge-harness/req-03/out",
+  "resultPath": "__FORGE_TEMP__/forge-harness/req-03/result.json",
+  "source": "harness-fixture",
+  "description": "fixture block 100x50x10 for behavioral-equivalence harness test"
+}

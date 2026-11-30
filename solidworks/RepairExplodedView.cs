@@ -61,9 +61,43 @@ namespace Forge.SolidWorks
         {
             if (s == null) return null;
             string t = s.Trim();
-            int at = t.IndexOf('@');
+            int at = t.LastIndexOf('@');
             if (at >= 0) t = t.Substring(0, at);
             return t.Trim();
+        }
+
+        private static Feature ResolveTopPlane(IModelDoc2 model)
+        {
+            string[] names = new[] { "Top Plane", "Top", "Dessus", "Plan de dessus" };
+            foreach (var n in names)
+            {
+                Feature f = null;
+                try { f = model.FirstFeature() as Feature; } catch { }
+                while (f != null)
+                {
+                    string nm = "";
+                    try { nm = f.Name; } catch { }
+                    if (string.Equals(nm, n, StringComparison.OrdinalIgnoreCase)) return f;
+                    Feature next = null;
+                    try { next = f.GetNextFeature() as Feature; } catch { }
+                    f = next;
+                }
+            }
+            var planes = new List<Feature>();
+            Feature feat = null;
+            try { feat = model.FirstFeature() as Feature; } catch { }
+            while (feat != null)
+            {
+                string tn = "";
+                try { tn = feat.GetTypeName2(); } catch { }
+                if (tn == "RefPlane") planes.Add(feat);
+                Feature next = null;
+                try { next = feat.GetNextFeature() as Feature; } catch { }
+                feat = next;
+            }
+            if (planes.Count >= 2) return planes[1];
+            if (planes.Count == 1) return planes[0];
+            return null;
         }
 
         public static bool IsIntent(string cmd)
@@ -120,7 +154,7 @@ namespace Forge.SolidWorks
             Diag("live components: " + live.Count);
             var orphans = new List<Component2>();
             foreach (var c in live) { string nm = null; try { nm = c.Name2; } catch { } string nn = Norm(nm); if (!string.IsNullOrEmpty(nn) && !covered.Contains(nn)) { orphans.Add(c); res.OrphanNames.Add(nn); } }
-            if (live.Count > 0 && covered.Count > 0 && orphans.Count == live.Count) { orphans.Clear(); res.OrphanNames.Clear(); }
+            if (live.Count > 0 && orphans.Count == live.Count) { res.Error = "Every live component is uncovered — the exploded view looks stale; re-author the explode, then repair applies to future model updates."; await emit("Gauge", null, "fail", res.Error); return res; }
             Diag("orphans: " + orphans.Count + " [" + string.Join(",", res.OrphanNames) + "]");
             await emit("Gauge", null, "done", stepCount + " steps, " + orphans.Count + " orphaned component(s)");
 
@@ -150,8 +184,11 @@ namespace Forge.SolidWorks
                 Diag("orphan " + cname + ": before ClearSelection2");
                 try { model.ClearSelection2(true); } catch { }
                 bool selComp = false; try { selComp = c.Select4(false, null, false); } catch (Exception selex) { Diag("Select4 threw " + selex.GetType().Name); }
-                bool selPlane = false; try { selPlane = model.Extension.SelectByID2("Top Plane", "PLANE", 0, 0, 0, true, 1, null, 0); } catch (Exception selex2) { Diag("SelectByID2 threw " + selex2.GetType().Name); }
+                Feature topPlane = ResolveTopPlane(model);
+                bool selPlane = false;
+                if (topPlane != null) { try { selPlane = ((Entity)topPlane).Select4(true, null); } catch (Exception selex2) { Diag("Plane Select4 threw " + selex2.GetType().Name); } }
                 Diag("orphan " + cname + ": selComp=" + selComp + " selPlane=" + selPlane);
+                if (!selComp || !selPlane) { try { model.ClearSelection2(true); } catch { } continue; }
 
                 // Distance: 1.5x the orphan's own largest bounding-box dimension (Component2.GetBox — proven live
                 // elsewhere in this codebase), floored so a tiny part still gets a visible, non-zero explode move.
@@ -177,6 +214,17 @@ namespace Forge.SolidWorks
                 int nc = 0; try { nc = newStep == null ? 0 : newStep.GetNumOfComponents(); } catch { }
                 Diag("orphan " + cname + ": newStep comps=" + nc);
                 if (newStep != null && nc > 0) added++;
+                else
+                {
+                    try
+                    {
+                        string stepName = null; try { stepName = newStep != null ? newStep.Name : null; } catch { }
+                        if (newStep != null && !string.IsNullOrEmpty(stepName)) config.DeleteExplodeStep(stepName);
+                    }
+                    catch { }
+                    try { model.ClearSelection2(true); } catch { }
+                    continue;
+                }
             }
             try { model.ClearSelection2(true); } catch { }
             res.ApiReturn = added > 0;

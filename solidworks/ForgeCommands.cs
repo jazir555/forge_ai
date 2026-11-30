@@ -26,63 +26,64 @@ namespace Forge.SolidWorks
             "about", "help", "allow", "deny", "undeny", "auto-approve",
             "autoapprove", "approve-all", "approveall",             "unrevert", "diff",
             "timeline", "share", "init", "themes", "todos", "plan", "skills",
-            "shortcuts", "keys", "tree"
+            "shortcuts", "keys", "tree", "tools"
         };
 
         private static readonly Dictionary<string, string> BuiltInDescriptions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             { "new", "start a fresh chat · /clear" },
-            { "clear", "start a fresh chat · /new" },
+            { "clear", "start a fresh chat · alias of /new" },
             { "compact", "summarize older turns · /summarize /smol /condense" },
-            { "summarize", "summarize older turns · /compact" },
-            { "smol", "summarize older turns (compact) · /compact" },
-            { "condense", "summarize older turns (compact) · /compact" },
+            { "summarize", "summarize older turns · alias of /compact" },
+            { "smol", "summarize older turns · alias of /compact" },
+            { "condense", "summarize older turns · alias of /compact" },
             { "undo", "revert the last turn" },
             { "redo", "restore the last reverted turn" },
             { "regen", "re-run the last prompt · /regenerate" },
-            { "regenerate", "re-run the last prompt · /regen" },
+            { "regenerate", "re-run the last prompt · alias of /regen" },
             { "copy", "copy the last answer · /copy-session copies all" },
-            { "copy-session", "copy the whole session · /copy copies last answer" },
+            { "copy-session", "copy the whole chat · scope variant of /copy (all turns)" },
             { "export", "save the transcript as markdown" },
             { "model", "switch model · /models" },
-            { "models", "list models · /model switches" },
-            { "provider", "switch provider · /connect" },
-            { "connect", "connect a provider · /provider switches" },
+            { "models", "switch model · alias of /model" },
+            { "provider", "switch provider or open provider settings" },
+            { "connect", "alias of /provider (opens settings when no slug)" },
             { "mcps", "MCP servers: list, enable, disable, start, stop, timeout" },
             { "agents", "list subagent roles" },
             { "settings", "open settings" },
-            { "history", "search and restore chats · /sessions /resume" },
-            { "sessions", "list chats · /history searches · /resume restores" },
-            { "resume", "restore a chat · /sessions /history" },
-            { "continue", "resume the interrupted turn (or open history)" },
+            { "history", "search and restore chats · /sessions /resume · /continue resumes the interrupted turn (or opens history)" },
+            { "sessions", "search and restore chats · alias of /history" },
+            { "resume", "search and restore chats · alias of /history" },
+            { "continue", "resume the interrupted turn · opens history when idle" },
             { "rename", "rename the current chat" },
             { "thinking", "show or hide thinking blocks · /toggle-thinking" },
-            { "toggle-thinking", "toggle thinking blocks · /thinking" },
+            { "toggle-thinking", "show or hide thinking blocks · alias of /thinking" },
             { "status", "live context and usage" },
             { "review", "design review of the active model" },
-            { "rules", "list and edit always-loaded rules" },
-            { "roots", "show MCP workspace roots" },
+            { "rules", "show always-loaded rules · manage in Settings → Rules" },
+            { "roots", "list workspace roots shared with MCP servers" },
             { "about", "panel and provider info" },
             { "help", "list all commands" },
             { "allow", "always allow a tool" },
             { "deny", "block a tool · /undeny lifts it" },
             { "undeny", "unblock a tool · /deny blocks it" },
             { "auto-approve", "master switch · /autoapprove /approve-all" },
-            { "autoapprove", "master switch · /auto-approve" },
-            { "approve-all", "approve all · /auto-approve" },
-            { "approveall", "approve all · /auto-approve" },
+            { "autoapprove", "master switch · alias of /auto-approve" },
+            { "approve-all", "master switch · alias of /auto-approve" },
+            { "approveall", "master switch · alias of /auto-approve" },
             { "unrevert", "restore the last reverted turns" },
             { "diff", "show the change diff for this session" },
             { "timeline", "show the session event timeline" },
             { "share", "save this transcript locally (local-only export, no remote link service)" },
             { "init", "capture the current assembly context" },
             { "themes", "switch the dark / light palette" },
-            { "todos", "show or toggle the session task list" },
-            { "plan", "present a plan for approval before risky edits" },
-            { "skills", "list or load saved skills" },
-            { "shortcuts", "show keyboard shortcuts" },
-            { "keys", "alias for /shortcuts" },
-            { "tree", "show chats as a branch tree" }
+            { "todos", "show session tasks" },
+            { "plan", "show the current plan · approve, revise or reject it" },
+            { "skills", "list skills · manage in Settings → Skills" },
+            { "tools", "browse tools by name · Settings → Tools" },
+            { "shortcuts", "show keyboard shortcuts · /keys" },
+            { "keys", "show keyboard shortcuts · /shortcuts" },
+            { "tree", "show history as a tree · /history for the flat list" }
         };
 
         private sealed class PendingSave
@@ -111,12 +112,20 @@ namespace Forge.SolidWorks
         {
             try
             {
-                return new JObject
+                bool truncated = false;
+                JArray custom = ReadCustomArray(out truncated);
+                JObject payload = new JObject
                 {
                     ["type"] = "commands",
-                    ["custom"] = ReadCustomArray(),
+                    ["custom"] = custom,
                     ["builtIn"] = BuiltInArray()
                 };
+                if (truncated)
+                {
+                    payload["truncated"] = true;
+                    payload["status"] = "Some entries were truncated to caps on read; save again to persist the truncated form.";
+                }
+                return payload;
             }
             catch
             {
@@ -286,8 +295,9 @@ namespace Forge.SolidWorks
             return arr;
         }
 
-        private static JArray ReadCustomArray()
+        private static JArray ReadCustomArray(out bool truncated)
         {
+            truncated = false;
             JArray arr = new JArray();
             try
             {
@@ -308,10 +318,10 @@ namespace Forge.SolidWorks
                         string text = File.ReadAllText(f);
                         string desc, hint, model, body;
                         ParseFileText(text, out desc, out hint, out model, out body);
-                        if (desc.Length > MaxDescriptionChars) desc = desc.Substring(0, MaxDescriptionChars);
-                        if (hint.Length > MaxArgumentHintChars) hint = hint.Substring(0, MaxArgumentHintChars);
-                        if (model.Length > MaxModelChars) model = model.Substring(0, MaxModelChars);
-                        if (body.Length > MaxBodyChars) body = body.Substring(0, MaxBodyChars);
+                        if (desc.Length > MaxDescriptionChars) { desc = desc.Substring(0, MaxDescriptionChars); truncated = true; }
+                        if (hint.Length > MaxArgumentHintChars) { hint = hint.Substring(0, MaxArgumentHintChars); truncated = true; }
+                        if (model.Length > MaxModelChars) { model = model.Substring(0, MaxModelChars); truncated = true; }
+                        if (body.Length > MaxBodyChars) { body = body.Substring(0, MaxBodyChars); truncated = true; }
                         JObject o = new JObject
                         {
                             ["name"] = norm,
@@ -489,17 +499,68 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        private static readonly object SweepLock = new object();
+        private static readonly HashSet<string> SweptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static void SweepStaleTmpOnce(string dest)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dest)) return;
+                string dir = null;
+                string baseName = null;
+                try { dir = Path.GetDirectoryName(dest); } catch { return; }
+                try { baseName = Path.GetFileName(dest); } catch { return; }
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(baseName)) return;
+                string key = null;
+                try { key = Path.GetFullPath(dest); } catch { key = dest; }
+                lock (SweepLock)
+                {
+                    try { if (!SweptKeys.Add(key)) return; } catch { return; }
+                }
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, baseName + ".*"); } catch { return; }
+                if (files == null) return;
+                int limit = files.Length < 64 ? files.Length : 64;
+                int removed = 0;
+                for (int i = 0; i < limit && removed < 32; i++)
+                {
+                    try
+                    {
+                        string f = files[i];
+                        if (string.IsNullOrEmpty(f)) continue;
+                        if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                        DateTime w = File.GetLastWriteTimeUtc(f);
+                        if (DateTime.UtcNow - w < TimeSpan.FromHours(24)) continue;
+                        File.Delete(f);
+                        removed++;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static void WriteCommandFileAtomic(PendingSave p)
         {
             string dir = CommandsDir;
             string dest = Path.Combine(dir, p.Name + ".md");
             string text = SerializeFileText(p.Description, p.ArgumentHint, p.Model, p.Body);
+            SweepStaleTmpOnce(dest);
             string tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 File.WriteAllText(tmp, text);
-                if (File.Exists(dest)) File.Replace(tmp, dest, null);
-                else File.Move(tmp, dest);
+                try
+                {
+                    if (File.Exists(dest)) File.Replace(tmp, dest, null);
+                    else File.Move(tmp, dest);
+                }
+                catch
+                {
+                    File.Copy(tmp, dest, true);
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             catch
             {
@@ -517,9 +578,9 @@ namespace Forge.SolidWorks
             b = b.Replace("\r\n", "\n").Replace("\r", "\n");
             System.Text.StringBuilder sb = new System.Text.StringBuilder();
             sb.Append("---\n");
-            sb.Append("description: ").Append(d).Append("\n");
-            sb.Append("argument-hint: ").Append(h).Append("\n");
-            if (!string.IsNullOrWhiteSpace(m)) sb.Append("model: ").Append(m.Trim()).Append("\n");
+            sb.Append("description: ").Append(QuoteYamlValue(d)).Append("\n");
+            sb.Append("argument-hint: ").Append(QuoteYamlValue(h)).Append("\n");
+            if (!string.IsNullOrWhiteSpace(m)) sb.Append("model: ").Append(QuoteYamlValue(m.Trim())).Append("\n");
             sb.Append("---\n");
             sb.Append("\n");
             sb.Append(b);
@@ -596,14 +657,54 @@ namespace Forge.SolidWorks
             {
                 if (value == null) return "";
                 string v = value.Trim();
-                if (v.Length >= 2)
+                if (v.Length >= 2 && v[0] == '\'' && v[v.Length - 1] == '\'')
                 {
-                    if ((v[0] == '"' && v[v.Length - 1] == '"') || (v[0] == '\'' && v[v.Length - 1] == '\''))
-                        v = v.Substring(1, v.Length - 2);
+                    return v.Substring(1, v.Length - 2).Replace("''", "'");
                 }
-                return v.Trim();
+                if (v.Length >= 2 && v[0] == '"' && v[v.Length - 1] == '"')
+                {
+                    string inner = v.Substring(1, v.Length - 2);
+                    System.Text.StringBuilder sb = new System.Text.StringBuilder(inner.Length);
+                    for (int i = 0; i < inner.Length; i++)
+                    {
+                        char c = inner[i];
+                        if (c == '\\' && i + 1 < inner.Length)
+                        {
+                            char n = inner[i + 1];
+                            if (n == '"' || n == '\\')
+                            {
+                                sb.Append(n);
+                                i++;
+                                continue;
+                            }
+                        }
+                        sb.Append(c);
+                    }
+                    return sb.ToString();
+                }
+                return v;
             }
             catch { return value ?? ""; }
+        }
+
+        private static bool NeedsYamlQuotes(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            if (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[value.Length - 1])) return true;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c == ':' || c == '#' || c == '[' || c == ']' || c == '{' || c == '}' || c == ',' || c == '&' || c == '*' || c == '?' || c == '|' || c == '-' || c == '<' || c == '>' || c == '=' || c == '!' || c == '%' || c == '@' || c == '`' || c == '"' || c == '\\')
+                    return true;
+            }
+            return false;
+        }
+
+        private static string QuoteYamlValue(string value)
+        {
+            string v = value ?? "";
+            if (!NeedsYamlQuotes(v)) return v;
+            return "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         }
 
         private static string NormalizeName(string raw)

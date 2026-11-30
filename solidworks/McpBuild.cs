@@ -20,7 +20,7 @@ namespace Forge.SolidWorks
     {
         // Agent conversation store, Kilo-style: per-chat history (system + user/assistant/tool turns)
         // PERSISTED to %APPDATA%\Forge\agent\{sid}.json on every mutation, loaded on restore, truncated
-        // on revert, summarized (never silently dropped) past 60 messages. The loop re-sends it every
+        // on revert, summarized (never silently dropped) past 500 messages. The loop re-sends it every
         // iteration, so the model observes what it just did — agency instead of one-shot.
         private class AgentSession
         {
@@ -114,12 +114,87 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        private static void SaveCtx(string sid)
+        private static readonly object TmpSweepLock = new object();
+        private static bool TmpSweepDone = false;
+        private static void EnsureTmpSweep()
+        {
+            bool run = false;
+            try { lock (TmpSweepLock) { if (!TmpSweepDone) { TmpSweepDone = true; run = true; } } } catch { run = false; }
+            if (!run) return;
+            try { SweepStaleTmps(); } catch { }
+        }
+        private static void SweepStaleTmps()
+        {
+            try
+            {
+                string dir = AgentDir();
+                if (string.IsNullOrEmpty(dir)) return;
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, "*.tmp"); } catch { return; }
+                if (files == null) return;
+                DateTime cutoff;
+                try { cutoff = DateTime.UtcNow - TimeSpan.FromHours(24); } catch { return; }
+                int scanned = 0;
+                int deleted = 0;
+                for (int i = 0; i < files.Length; i++)
+                {
+                    if (scanned >= 200) break;
+                    if (deleted >= 100) break;
+                    scanned++;
+                    try
+                    {
+                        DateTime w;
+                        try { w = File.GetLastWriteTimeUtc(files[i]); } catch { continue; }
+                        if (w < cutoff) { try { File.Delete(files[i]); deleted++; } catch { } }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+        private static bool AtomicWriteText(string path, string text)
+        {
+            try { EnsureTmpSweep(); } catch { }
+            string tmp = null;
+            try
+            {
+                if (string.IsNullOrEmpty(path) || text == null) return false;
+                try
+                {
+                    string dir = Path.GetDirectoryName(path);
+                    if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                }
+                catch { }
+                tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                File.WriteAllText(tmp, text);
+                if (File.Exists(path))
+                {
+                    try { File.Replace(tmp, path, null); }
+                    catch
+                    {
+                        try { File.Copy(tmp, path, true); }
+                        catch
+                        {
+                            try { File.Delete(path); } catch { }
+                            File.Move(tmp, path);
+                        }
+                    }
+                }
+                else
+                {
+                    File.Move(tmp, path);
+                }
+                return true;
+            }
+            catch { return false; }
+            finally { try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+        private static bool SaveCtx(string sid)
         {
             try
             {
                 string p = CtxPath(sid);
-                if (p == null) return;
+                if (p == null) return false;
                 string key = SafeSid(sid);
                 long cur = 0, sum = 0;
                 List<CtxTurn> turns;
@@ -141,21 +216,9 @@ namespace Forge.SolidWorks
                 var arr = new JArray();
                 foreach (var t in turns) { try { arr.Add(new JObject { ["in"] = t.In, ["out"] = t.Out }); } catch { } }
                 string payload = new JObject { ["cur"] = cur, ["out"] = sum, ["turns"] = arr }.ToString(Newtonsoft.Json.Formatting.None);
-                try { string dir = Path.GetDirectoryName(p); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); } catch { }
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(tmp, payload);
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch
-                {
-                    try { File.Delete(tmp); } catch { }
-                    throw;
-                }
+                return AtomicWriteText(p, payload);
             }
-            catch { }
+            catch { return false; }
         }
 
         // Global lock order: Sessions -> CtxLock -> Msgs. Locks are never nested in
@@ -288,6 +351,11 @@ namespace Forge.SolidWorks
         private static readonly Dictionary<string, string> ApprovalToolById = new Dictionary<string, string>();
         private static readonly Dictionary<string, System.Threading.Tasks.TaskCompletionSource<string>> PendingApprovals =
             new Dictionary<string, System.Threading.Tasks.TaskCompletionSource<string>>();
+        private static readonly Dictionary<string, string> ApprovalSidById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> ApprovalRunById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> ApprovalParentById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly Dictionary<string, string> ApprovalChildById = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        public static string CurrentRunId;
 
         // Per-tool policy (exact names, case-insensitive): an explicit entry wins over the
         // glob chain in ApprovalFor. "allow" runs free, "deny" refuses, "ask" forces a card
@@ -379,24 +447,24 @@ namespace Forge.SolidWorks
             if (staged.Count > 0) SaveApprovals();
         }
 
-        public static void AddAlwaysAllow(string tool)
+        public static bool AddAlwaysAllow(string tool)
         {
-            if (string.IsNullOrWhiteSpace(tool)) return;
-            if (tool.TrimStart().StartsWith("(")) return; // synthetic card ids (doom-loop "(repeat loop)") never become rules
+            if (string.IsNullOrWhiteSpace(tool)) return false;
+            if (tool.TrimStart().StartsWith("(")) return false;
             lock (Rules)
             {
                 Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase));
                 Rules.Add(new Rule { Pattern = tool.Trim(), Action = "allow" });
                 TrimRulesLocked();
             }
-            SaveApprovals();
+            return SaveApprovals();
         }
 
-        public static void Unallow(string tool)
+        public static bool Unallow(string tool)
         {
-            if (string.IsNullOrWhiteSpace(tool)) return;
+            if (string.IsNullOrWhiteSpace(tool)) return false;
             lock (Rules) { Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase)); TrimRulesLocked(); }
-            SaveApprovals();
+            return SaveApprovals();
         }
 
         public static System.Collections.Generic.List<string> AlwaysList()
@@ -442,15 +510,15 @@ namespace Forge.SolidWorks
             }
         }
 
-        private static void SaveApprovals()
+        private static bool SaveApprovals()
         {
             try
             {
                 var arr = new JArray();
                 lock (Rules) { foreach (var r in Rules) arr.Add(new JObject { ["pattern"] = r.Pattern, ["action"] = r.Action }); }
-                File.WriteAllText(RulesPath(), arr.ToString(Newtonsoft.Json.Formatting.None));
+                return AtomicWriteText(RulesPath(), arr.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
         }
 
         private static string ToolPolicyPath()
@@ -494,40 +562,36 @@ namespace Forge.SolidWorks
             lock (ToolPolicy) { ToolPolicy.Clear(); foreach (var kv in staged) ToolPolicy[kv.Key] = kv.Value; }
         }
 
-        private static void SaveToolPolicy()
+        private static bool SaveToolPolicy()
         {
-            // Mirrors SaveApprovals: snapshot under lock, best-effort write, never throws.
-            // Writes ONLY tool-policy.json; approval-rules.json bytes are untouched.
             try
             {
                 var o = new JObject();
                 lock (ToolPolicy) { foreach (var kv in ToolPolicy) o[kv.Key] = kv.Value; }
                 string p = ToolPolicyPath();
-                try { Directory.CreateDirectory(Path.GetDirectoryName(p)); } catch { }
-                File.WriteAllText(p, o.ToString(Newtonsoft.Json.Formatting.None));
+                return AtomicWriteText(p, o.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
         }
 
-        /// <summary>Set (allow|ask|deny) or clear (null/"clear"/empty) one exact tool's policy. Never throws.</summary>
-        public static void SetToolPolicy(string tool, string mode)
+        public static bool SetToolPolicy(string tool, string mode)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(tool)) return;
+                if (string.IsNullOrWhiteSpace(tool)) return false;
                 string t = tool.Trim();
-                if (t.Length == 0) return;
+                if (t.Length == 0) return false;
                 string m = (mode ?? "").Trim().ToLowerInvariant();
                 if (m == "" || m == "clear" || m == "null" || m == "default") m = null;
-                if (m != null && m != "allow" && m != "ask" && m != "deny") return;
+                if (m != null && m != "allow" && m != "ask" && m != "deny") return false;
                 lock (ToolPolicy)
                 {
                     try { ToolPolicy.Remove(t); } catch { }
                     if (m != null) ToolPolicy[t] = m;
                 }
-                SaveToolPolicy();
+                return SaveToolPolicy();
             }
-            catch { }
+            catch { return false; }
         }
 
         /// <returns>"allow"|"ask"|"deny" (lowercase) or null when no explicit entry. Never throws.</returns>
@@ -593,7 +657,7 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        private static void SaveSeenTools()
+        private static bool SaveSeenTools()
         {
             try
             {
@@ -609,10 +673,9 @@ namespace Forge.SolidWorks
                     }
                 }
                 string p = SeenToolsPath();
-                try { Directory.CreateDirectory(Path.GetDirectoryName(p)); } catch { }
-                File.WriteAllText(p, arr.ToString(Newtonsoft.Json.Formatting.None));
+                return AtomicWriteText(p, arr.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
         }
 
         private static string DenyPath()
@@ -663,6 +726,17 @@ namespace Forge.SolidWorks
 
         private static string DenyText(string tool, List<McpBridge.McpServerConfig> servers)
         {
+            try { if (IsToolDisabled(tool, servers)) return "Tool '" + tool + "' is blocked (server disabled list blocks it) — remove it in Settings → MCP servers, or ask for a workaround."; } catch { }
+            try
+            {
+                string t = (tool ?? "").Trim();
+                string bb = BareToolName(t, servers);
+                string pol = null;
+                try { pol = GetToolPolicy(t); } catch { pol = null; }
+                if (pol == null) { try { pol = PolicyForBare(t, bb); } catch { pol = null; } }
+                if (pol == "deny") return "Tool '" + tool + "' is blocked (tool policy denies it) — change it in Settings → Tools, or ask for a workaround.";
+            }
+            catch { }
             string pat = null;
             try { pat = MatchedPatternFor(tool, servers); } catch { pat = null; }
             string why = string.IsNullOrWhiteSpace(pat) ? "it is on the deny list" : ("deny rule '" + pat.Trim() + "' blocks it");
@@ -726,7 +800,6 @@ namespace Forge.SolidWorks
         public static string ApprovalFor(string tool, List<McpBridge.McpServerConfig> servers)
         {
             if (string.IsNullOrWhiteSpace(tool)) return null;
-            try { if (IsToolDisabled(tool, servers)) return "deny"; } catch { }
             string t = tool.Trim();
             string bare = BareToolName(t, servers);
             try
@@ -752,8 +825,65 @@ namespace Forge.SolidWorks
                     if (GlobMatch(r.Pattern, t) || (!string.IsNullOrEmpty(bare) && GlobMatch(r.Pattern, bare))) found = r.Action;
                 }
             }
+            try
+            {
+                if (servers != null)
+                {
+                    List<string> names = new List<string>();
+                    foreach (var s in servers) { try { if (s != null && !string.IsNullOrWhiteSpace(s.Name)) names.Add(s.Name.Trim()); } catch { } }
+                    string owner = null;
+                    try { owner = McpBridge.ServerForTool(t, names); } catch { owner = null; }
+                    bool scoped = !string.IsNullOrWhiteSpace(owner);
+                    foreach (var s in servers)
+                    {
+                        try
+                        {
+                            if (s == null) continue;
+                            if (scoped && !string.Equals(s.Name, owner, StringComparison.OrdinalIgnoreCase)) continue;
+                            string bareForServer = BareToolNameForServer(s.Name, t);
+                            string[] allowList = s.AlwaysAllow;
+                            if (allowList != null)
+                            {
+                                foreach (var pat in allowList)
+                                {
+                                    try
+                                    {
+                                        if (string.IsNullOrWhiteSpace(pat)) continue;
+                                        if (!scoped)
+                                        {
+                                            string pp = (pat ?? "").Trim();
+                                            if (pp.Length > 0 && pp.Trim('*').Length == 0) continue;
+                                        }
+                                        if (GlobMatch(pat, t) || (!string.IsNullOrEmpty(bareForServer) && GlobMatch(pat, bareForServer))) found = "allow";
+                                    }
+                                    catch { }
+                                }
+                            }
+                            string[] denyList = s.DisabledTools;
+                            if (denyList != null)
+                            {
+                                foreach (var pat in denyList)
+                                {
+                                    try
+                                    {
+                                        if (string.IsNullOrWhiteSpace(pat)) continue;
+                                        if (!scoped)
+                                        {
+                                            string pp = (pat ?? "").Trim();
+                                            if (pp.Length > 0 && pp.Trim('*').Length == 0) continue;
+                                        }
+                                        if (GlobMatch(pat, t) || (!string.IsNullOrEmpty(bareForServer) && GlobMatch(pat, bareForServer))) found = "deny";
+                                    }
+                                    catch { }
+                                }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
             if (found == "deny") return "deny";
-            try { if (PerServerListMatches(t, true, servers)) return "allow"; } catch { }
             return found;
         }
 
@@ -811,6 +941,11 @@ namespace Forge.SolidWorks
                     foreach (var pat in list)
                     {
                         if (string.IsNullOrWhiteSpace(pat)) continue;
+                        if (string.IsNullOrWhiteSpace(owner) && !allowList)
+                        {
+                            string pp = (pat ?? "").Trim();
+                            if (pp.Length > 0 && pp.Trim('*').Length == 0) continue;
+                        }
                         if (GlobMatch(pat, tool) || (!string.IsNullOrEmpty(bare) && GlobMatch(pat, bare))) return true;
                     }
                 }
@@ -832,15 +967,14 @@ namespace Forge.SolidWorks
         public static bool SetDenied(string tool, bool denied)
         {
             if (string.IsNullOrWhiteSpace(tool)) return false;
-            if (denied && tool.TrimStart().StartsWith("(")) return false; // synthetic card ids never become rules
+            if (denied && tool.TrimStart().StartsWith("(")) return false;
             lock (Rules)
             {
                 Rules.RemoveAll(r => string.Equals(r.Pattern, tool.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (denied) Rules.Add(new Rule { Pattern = tool.Trim(), Action = "deny" });
                 TrimRulesLocked();
             }
-            SaveApprovals();
-            return true;
+            return SaveApprovals();
         }
 
         public static string ToolCategory(string name)
@@ -923,16 +1057,54 @@ namespace Forge.SolidWorks
         }
 
         /// <summary>Resolve an approval card reply from the panel (approve / always / reject).</summary>
-        public static void ResolveApproval(string id, string decision)
+        public static void ResolveApproval(string id, string decision, string sid = null, string runId = null, string childSid = null)
         {
             System.Threading.Tasks.TaskCompletionSource<string> tcs = null;
             string tool = null;
+            string wantSid = null;
+            string wantRun = null;
+            string wantChild = null;
             lock (PendingApprovals) { if (id != null && PendingApprovals.TryGetValue(id, out tcs)) PendingApprovals.Remove(id); }
             lock (ApprovalToolById)
             {
                 if (id != null && ApprovalToolById.TryGetValue(id, out tool)) ApprovalToolById.Remove(id);
             }
-            if (tcs == null) return;
+            lock (ApprovalSidById) { if (id != null && ApprovalSidById.TryGetValue(id, out wantSid)) ApprovalSidById.Remove(id); }
+            lock (ApprovalRunById) { if (id != null && ApprovalRunById.TryGetValue(id, out wantRun)) ApprovalRunById.Remove(id); }
+            lock (ApprovalParentById) { if (id != null && ApprovalParentById.ContainsKey(id)) ApprovalParentById.Remove(id); }
+            lock (ApprovalChildById) { if (id != null && ApprovalChildById.TryGetValue(id, out wantChild)) ApprovalChildById.Remove(id); }
+            if (tcs == null)
+            {
+                try
+                {
+                    string esid = sid ?? wantSid ?? CurrentSidSnapshot() ?? "";
+                    string erun = runId ?? wantRun ?? CurrentRunIdSnapshot() ?? "";
+                    var s = CardSender;
+                    if (s != null) s(new JObject { ["type"] = "status", ["message"] = "That approval already expired — resend to get a fresh card.", ["sid"] = esid, ["runId"] = erun });
+                }
+                catch { }
+                return;
+            }
+            try
+            {
+                string curSid = CurrentSidSnapshot();
+                string curRun = CurrentRunIdSnapshot();
+                bool stale = false;
+                if (!string.IsNullOrWhiteSpace(wantSid) && !string.IsNullOrWhiteSpace(sid) && !string.Equals(wantSid.Trim(), sid.Trim(), StringComparison.OrdinalIgnoreCase)) stale = true;
+                if (!string.IsNullOrWhiteSpace(wantRun) && !string.IsNullOrWhiteSpace(runId) && !string.Equals(wantRun.Trim(), runId.Trim(), StringComparison.OrdinalIgnoreCase)) stale = true;
+                if (!string.IsNullOrWhiteSpace(wantChild) && !string.IsNullOrWhiteSpace(childSid) && !string.Equals(wantChild.Trim(), childSid.Trim(), StringComparison.OrdinalIgnoreCase)) stale = true;
+                if (!stale && !string.IsNullOrWhiteSpace(wantSid) && !string.IsNullOrWhiteSpace(curSid) && !string.Equals(wantSid.Trim(), curSid.Trim(), StringComparison.OrdinalIgnoreCase)) stale = true;
+                if (!stale && !string.IsNullOrWhiteSpace(wantRun) && !string.IsNullOrWhiteSpace(curRun) && !string.Equals(wantRun.Trim(), curRun.Trim(), StringComparison.OrdinalIgnoreCase)) stale = true;
+                if (stale)
+                {
+                    string esid = sid ?? wantSid ?? curSid ?? "";
+                    string erun = runId ?? wantRun ?? curRun ?? "";
+                    var s = CardSender;
+                    if (s != null) s(new JObject { ["type"] = "status", ["message"] = "That approval already expired — resend to get a fresh card.", ["sid"] = esid, ["runId"] = erun });
+                    return;
+                }
+            }
+            catch { }
             string d = (decision ?? "reject").Trim().ToLowerInvariant();
             if (d == "always")
             {
@@ -941,7 +1113,33 @@ namespace Forge.SolidWorks
                     // wipe that deny and defeat the GateToolAsync/doom-loop deny rechecks, so skip the write.
                     // Also clear any explicit per-tool entry (ask/deny) so the new glob allow takes
                     // effect: otherwise the per-tool entry would keep shadowing the glob (precedence).
-                    if (!string.IsNullOrWhiteSpace(tool) && !tool.TrimStart().StartsWith("(") && ApprovalFor(tool) != "deny") { AddAlwaysAllow(tool); try { string t = tool.Trim(); SetToolPolicy(t, null); string bare = BareToolName(t); if (!string.Equals(bare, t, StringComparison.OrdinalIgnoreCase)) SetToolPolicy(bare, null); } catch { } }
+                    if (!string.IsNullOrWhiteSpace(tool) && !tool.TrimStart().StartsWith("(") && ApprovalFor(tool) != "deny")
+                    {
+                        bool persisted = false;
+                        try
+                        {
+                            persisted = AddAlwaysAllow(tool);
+                            try
+                            {
+                                string t = tool.Trim();
+                                bool c1 = SetToolPolicy(t, null);
+                                persisted = persisted && c1;
+                                string bare = BareToolName(t);
+                                if (!string.Equals(bare, t, StringComparison.OrdinalIgnoreCase)) { bool c2 = SetToolPolicy(bare, null); persisted = persisted && c2; }
+                            }
+                            catch { persisted = false; }
+                        }
+                        catch { persisted = false; }
+                        if (!persisted)
+                        {
+                            try
+                            {
+                                var failSender = CardSender;
+                                if (failSender != null) failSender(new JObject { ["type"] = "status", ["message"] = "Couldn't persist the always-allow rule for '" + tool.Trim() + "' — disk write failed, so it applies to this run only.", ["sid"] = sid ?? wantSid ?? "", ["runId"] = runId ?? wantRun ?? "" });
+                            }
+                            catch { }
+                        }
+                    }
                     d = "approve";
             }
             try { tcs.TrySetResult(d); } catch { }
@@ -953,7 +1151,7 @@ namespace Forge.SolidWorks
         /// refused ToolResult when the user rejects.
         /// </summary>
         public static async Task<McpBridge.ToolResult> GateToolAsync(
-            string tool, JObject args, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> cardSender = null, Func<bool> isCurrent = null)
+            string tool, JObject args, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> cardSender = null, Func<bool> isCurrent = null, string sid = null, string runId = null, string parentSid = null, string childSid = null)
         {
             // Record every gated tool for the per-tool dropdown (SeenTools union source).
             // Best-effort, capped at 200, never throws to SW.
@@ -972,7 +1170,7 @@ namespace Forge.SolidWorks
             if (ApprovalFor(tool, gateServers) == "deny")
                 return new McpBridge.ToolResult { Ok = false, Text = DenyText(tool, gateServers) };
             if (IsApproved(tool, gateServers)) return null;
-            string verdict = await AskApproval(tool, args, emit, ct, cardSender, null, isCurrent);
+            string verdict = await AskApproval(tool, args, emit, ct, cardSender, null, isCurrent, sid, runId, parentSid, childSid);
             if (verdict == "panel-gone")
                 return new McpBridge.ToolResult { Ok = false, Text = "Stopped: the panel is gone so the approval card can't be answered — reopen the panel, then resend to continue." };
             if (verdict == "approve" && ApprovalFor(tool, gateServers) == "deny")
@@ -985,12 +1183,43 @@ namespace Forge.SolidWorks
         // consumed into a rule by ResolveApproval first). Throws OperationCanceledException when
         // the run is stopped while waiting. Shared by the tool gate and the doom-loop guard.
         private static async Task<string> AskApproval(
-            string tool, JObject args, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> senderOverride = null, string reason = null, Func<bool> isCurrent = null)
+            string tool, JObject args, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> senderOverride = null, string reason = null, Func<bool> isCurrent = null, string sid = null, string runId = null, string parentSid = null, string childSid = null)
         {
-            string id = "appr_" + Guid.NewGuid().ToString("N").Substring(0, 8) + "_" + tool;
+            string safeToolPart = "tool";
+            try
+            {
+                string st = SafeSid((tool ?? "").Trim());
+                if (!string.IsNullOrWhiteSpace(st)) safeToolPart = st.Trim();
+                if (safeToolPart.Length > 32) safeToolPart = safeToolPart.Substring(0, 32);
+                safeToolPart = safeToolPart.Trim();
+                if (safeToolPart.Length == 0) safeToolPart = "tool";
+            }
+            catch { safeToolPart = "tool"; }
             var tcs = new System.Threading.Tasks.TaskCompletionSource<string>();
-            lock (PendingApprovals) { PendingApprovals[id] = tcs; }
+            string id = null;
+            lock (PendingApprovals)
+            {
+                do { id = "appr_" + Guid.NewGuid().ToString("N").Substring(0, 8) + "_" + safeToolPart; }
+                while (PendingApprovals.ContainsKey(id));
+                PendingApprovals[id] = tcs;
+            }
             lock (ApprovalToolById) { ApprovalToolById[id] = (tool ?? "").Trim(); }
+            string sidVal = null;
+            string runVal = null;
+            string parentVal = null;
+            string childVal = null;
+            try
+            {
+                sidVal = !string.IsNullOrWhiteSpace(sid) ? sid.Trim() : (CurrentSidSnapshot() ?? "");
+                runVal = !string.IsNullOrWhiteSpace(runId) ? runId.Trim() : (CurrentRunIdSnapshot() ?? "");
+                parentVal = !string.IsNullOrWhiteSpace(parentSid) ? parentSid.Trim() : sidVal;
+                childVal = childSid ?? "";
+            }
+            catch { sidVal = sid ?? ""; runVal = runId ?? ""; parentVal = parentSid ?? ""; childVal = childSid ?? ""; }
+            lock (ApprovalSidById) { ApprovalSidById[id] = sidVal ?? ""; }
+            lock (ApprovalRunById) { ApprovalRunById[id] = runVal ?? ""; }
+            lock (ApprovalParentById) { ApprovalParentById[id] = parentVal ?? ""; }
+            lock (ApprovalChildById) { ApprovalChildById[id] = childVal ?? ""; }
             // Run-scoped sender when the pipeline supplied one: the shared CardSender slot can
             // already point at a NEWER run's sender (it is overwritten per Generate), and reading
             // it here would post this run's card through the new run's stale-guard — delivering a
@@ -998,10 +1227,12 @@ namespace Forge.SolidWorks
             var sender = senderOverride ?? CardSender;
             if (sender == null)
             {
-                // Panel is gone: no card can ever be answered, so fail closed instead of
-                // parking the loop on a promise nobody will resolve.
                 lock (PendingApprovals) { PendingApprovals.Remove(id); }
                 lock (ApprovalToolById) { ApprovalToolById.Remove(id); }
+                lock (ApprovalSidById) { if (ApprovalSidById.ContainsKey(id)) ApprovalSidById.Remove(id); }
+                lock (ApprovalRunById) { if (ApprovalRunById.ContainsKey(id)) ApprovalRunById.Remove(id); }
+                lock (ApprovalParentById) { if (ApprovalParentById.ContainsKey(id)) ApprovalParentById.Remove(id); }
+                lock (ApprovalChildById) { if (ApprovalChildById.ContainsKey(id)) ApprovalChildById.Remove(id); }
                 return "panel-gone";
             }
             // Approval cards render in the panel: a hostile 100KB args blob must not ride the card.
@@ -1016,12 +1247,20 @@ namespace Forge.SolidWorks
                 if (cardJson.Length > 4000) cardArgs = TruncatedCardArgs(cardArgs, cardJson);
             }
             catch { }
-            try { sender(new JObject { ["type"] = "approve", ["id"] = id, ["tool"] = tool, ["args"] = cardArgs }); }
+            try
+            {
+                var card = new JObject { ["type"] = "approve", ["id"] = id, ["tool"] = tool, ["args"] = cardArgs, ["sid"] = sidVal ?? "", ["runId"] = runVal ?? "", ["parentSid"] = parentVal ?? "" };
+                try { if (!string.IsNullOrWhiteSpace(childVal)) card["childSid"] = childVal; } catch { }
+                sender(card);
+            }
             catch
             {
-                // Dead sender (panel torn down mid-run): same as no sender — fail closed, don't hang.
                 lock (PendingApprovals) { PendingApprovals.Remove(id); }
                 lock (ApprovalToolById) { ApprovalToolById.Remove(id); }
+                lock (ApprovalSidById) { if (ApprovalSidById.ContainsKey(id)) ApprovalSidById.Remove(id); }
+                lock (ApprovalRunById) { if (ApprovalRunById.ContainsKey(id)) ApprovalRunById.Remove(id); }
+                lock (ApprovalParentById) { if (ApprovalParentById.ContainsKey(id)) ApprovalParentById.Remove(id); }
+                lock (ApprovalChildById) { if (ApprovalChildById.ContainsKey(id)) ApprovalChildById.Remove(id); }
                 return "panel-gone";
             }
             // Approval card is on its way to the panel: raise an OS toast too (best-effort, never fails the gate).
@@ -1054,7 +1293,7 @@ namespace Forge.SolidWorks
             }
             // ApprovalToolById rides with PendingApprovals: leaving it behind leaks one
             // entry per cancelled/timed-out card (ResolveApproval only cleans on reply).
-            finally { lock (PendingApprovals) { PendingApprovals.Remove(id); } lock (ApprovalToolById) { ApprovalToolById.Remove(id); } }
+            finally { lock (PendingApprovals) { PendingApprovals.Remove(id); } lock (ApprovalToolById) { ApprovalToolById.Remove(id); } lock (ApprovalSidById) { if (ApprovalSidById.ContainsKey(id)) ApprovalSidById.Remove(id); } lock (ApprovalRunById) { if (ApprovalRunById.ContainsKey(id)) ApprovalRunById.Remove(id); } lock (ApprovalParentById) { if (ApprovalParentById.ContainsKey(id)) ApprovalParentById.Remove(id); } lock (ApprovalChildById) { if (ApprovalChildById.ContainsKey(id)) ApprovalChildById.Remove(id); } }
             return verdict;
         }
 
@@ -1222,11 +1461,11 @@ namespace Forge.SolidWorks
             try { return Path.Combine(AgentDir(), SafeSid(sid) + ".cadctx.json"); } catch { return null; }
         }
 
-        public static void SetCadContext(string sid, string summary, string docPath, string docType, int openDocCount, string swVersion)
+        public static bool SetCadContext(string sid, string summary, string docPath, string docType, int openDocCount, string swVersion)
         {
             try
             {
-                string p = CadCtxPath(sid); if (p == null) return;
+                string p = CadCtxPath(sid); if (p == null) return false;
                 var o = new JObject
                 {
                     ["sid"] = SafeSid(sid),
@@ -1237,16 +1476,9 @@ namespace Forge.SolidWorks
                     ["swVersion"] = swVersion ?? "",
                     ["capturedAtUtc"] = DateTime.UtcNow.ToString("o")
                 };
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(tmp, o.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch { try { File.Delete(tmp); } catch { } throw; }
+                return AtomicWriteText(p, o.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
         }
 
         public static string CadContextSummary(string sid)
@@ -1304,6 +1536,10 @@ namespace Forge.SolidWorks
                 }
                 catch { }
                 try { lock (SessionTitles) { SessionTitles.Remove(dropCtx); } } catch { }
+                try { RemoveOrphanSubagents(dropCtx); } catch { }
+                try { System.Threading.CancellationTokenSource cts; if (ChildRuns.TryRemove(dropCtx, out cts)) { try { cts.Cancel(); } catch { } } } catch { }
+                try { DeleteSidFiles(dropCtx); } catch { }
+                try { ForgePlans.Evict(dropCtx); } catch { }
                 try
                 {
                     var h = SessionEvicted;
@@ -1402,13 +1638,13 @@ namespace Forge.SolidWorks
             return s;
         }
 
-        private static void SaveSession(string sid)
+        private static bool SaveSession(string sid)
         {
             try
             {
                 AgentSession s;
                 string safe = SafeSid(sid);
-                lock (Sessions) { if (!Sessions.TryGetValue(safe, out s)) return; }
+                lock (Sessions) { if (!Sessions.TryGetValue(safe, out s)) return false; }
                 List<JObject> snap;
                 List<int> saveTurns;
                 bool saveHasSys = false;
@@ -1494,16 +1730,10 @@ namespace Forge.SolidWorks
                         if (text == null || text.Length <= 5242880) break;
                     }
                 }
-                if (text == null) return;
+                if (text == null) return false;
                 string p = Path.Combine(AgentDir(), safe + ".json");
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(tmp, text);
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch { try { File.Delete(tmp); } catch { } throw; }
+                bool wrote = AtomicWriteText(p, text);
+                if (!wrote) return false;
                 try
                 {
                     int ctxCount = 0;
@@ -1523,7 +1753,7 @@ namespace Forge.SolidWorks
                     }
                 }
                 catch { runPrune = false; }
-                if (!runPrune) return;
+                if (!runPrune) return true;
                 try
                 {
                     var all = new DirectoryInfo(AgentDir()).GetFiles("*.json");
@@ -1559,8 +1789,9 @@ namespace Forge.SolidWorks
                     }
                 }
                 catch { }
+                return true;
             }
-            catch { }
+            catch { return false; }
         }
 
         public static void ClearHistory(string sid = null)
@@ -1622,6 +1853,10 @@ namespace Forge.SolidWorks
                 System.Collections.Generic.List<System.Threading.Tasks.TaskCompletionSource<string>> wake;
                 lock (PendingApprovals) { wake = new System.Collections.Generic.List<System.Threading.Tasks.TaskCompletionSource<string>>(PendingApprovals.Values); PendingApprovals.Clear(); }
                 lock (ApprovalToolById) { ApprovalToolById.Clear(); }
+                lock (ApprovalSidById) { ApprovalSidById.Clear(); }
+                lock (ApprovalRunById) { ApprovalRunById.Clear(); }
+                lock (ApprovalParentById) { ApprovalParentById.Clear(); }
+                lock (ApprovalChildById) { ApprovalChildById.Clear(); }
                 foreach (var t in wake) try { t.TrySetResult("reject"); } catch { }
             }
             catch { }
@@ -1667,39 +1902,39 @@ namespace Forge.SolidWorks
                 try { lock (CtxLock) { CtxCur.Remove(safe); CtxOutSum.Remove(safe); CtxTurns.Remove(safe); } } catch { }
                 try { lock (SessionTitles) { SessionTitles.Remove(safe); } } catch { }
                 try { DeleteSidFiles(safe); } catch { }
+                try { ForgePlans.Evict(safe); } catch { }
             }
             catch { }
         }
 
-        public static void RenameHistory(string sid, string title)
+        public static bool RenameHistory(string sid, string title)
         {
             try
             {
-                if (string.IsNullOrWhiteSpace(sid)) return;
+                if (string.IsNullOrWhiteSpace(sid)) return false;
                 string safe = SafeSid(sid);
                 string tt = (title ?? "").Trim();
                 if (tt.Length > 200) tt = tt.Substring(0, 200);
-                if (tt.Length == 0) return;
+                if (tt.Length == 0) return false;
                 bool inMem = false;
                 try { lock (Sessions) { inMem = Sessions.ContainsKey(safe); } } catch { inMem = false; }
                 try { lock (SessionTitles) { SessionTitles[safe] = tt; } } catch { }
                 if (inMem)
                 {
-                    try { SaveSession(safe); } catch { }
-                    return;
+                    try { return SaveSession(safe); } catch { return false; }
                 }
                 try
                 {
                     string p = Path.Combine(AgentDir(), safe + ".json");
-                    if (!File.Exists(p)) return;
+                    if (!File.Exists(p)) return false;
                     string json = null;
                     try
                     {
-                        if (new FileInfo(p).Length > 5242880) return;
+                        if (new FileInfo(p).Length > 5242880) return false;
                         json = File.ReadAllText(p);
                     }
-                    catch { return; }
-                    if (json == null || json.Length > 5242880) return;
+                    catch { return false; }
+                    if (json == null || json.Length > 5242880) return false;
                     JArray arr = null;
                     try { arr = JArray.Parse(json); } catch { arr = null; }
                     if (arr != null)
@@ -1711,15 +1946,7 @@ namespace Forge.SolidWorks
                             arr = cut;
                         }
                         var jo = new JObject { ["title"] = tt, ["msgs"] = arr };
-                        string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                        try
-                        {
-                            File.WriteAllText(tmp, jo.ToString(Newtonsoft.Json.Formatting.None));
-                            if (File.Exists(p)) File.Replace(tmp, p, null);
-                            else File.Move(tmp, p);
-                        }
-                        catch { try { File.Delete(tmp); } catch { } throw; }
-                        return;
+                        return AtomicWriteText(p, jo.ToString(Newtonsoft.Json.Formatting.None));
                     }
                     try
                     {
@@ -1730,23 +1957,17 @@ namespace Forge.SolidWorks
                             try { mt = jo2["msgs"]; } catch { mt = null; }
                             if (mt == null) { try { mt = jo2["messages"]; } catch { mt = null; } }
                             JArray ja = mt as JArray;
-                            if (ja == null) return;
+                            if (ja == null) return false;
                             jo2["title"] = tt;
-                            string tmp2 = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                            try
-                            {
-                                File.WriteAllText(tmp2, jo2.ToString(Newtonsoft.Json.Formatting.None));
-                                if (File.Exists(p)) File.Replace(tmp2, p, null);
-                                else File.Move(tmp2, p);
-                            }
-                            catch { try { File.Delete(tmp2); } catch { } throw; }
+                            return AtomicWriteText(p, jo2.ToString(Newtonsoft.Json.Formatting.None));
                         }
                     }
-                    catch { }
+                    catch { return false; }
+                    return false;
                 }
-                catch { }
+                catch { return false; }
             }
-            catch { }
+            catch { return false; }
         }
 
         public static int HistoryCount()
@@ -2101,11 +2322,17 @@ namespace Forge.SolidWorks
             public bool Attempted;
             public string Summary;
             public string Error;
+            public string Code;
+            public string Sid;
+            public string RunId;
         }
 
-        public static async Task<McpBuildOutcome> Run(string intent, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<string, string> onThink, Action<JObject> cardSender = null, Func<bool> isCurrent = null)
+        public static async Task<McpBuildOutcome> Run(string intent, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<string, string> onThink, Action<JObject> cardSender = null, Func<bool> isCurrent = null, string sid = null, string runId = null)
         {
             var outcome = new McpBuildOutcome();
+            try { if (!string.IsNullOrWhiteSpace(runId)) CurrentRunId = runId.Trim(); } catch { }
+            try { outcome.Sid = !string.IsNullOrWhiteSpace(sid) ? sid.Trim() : (CurrentSidSnapshot() ?? ""); } catch { outcome.Sid = ""; }
+            try { outcome.RunId = !string.IsNullOrWhiteSpace(runId) ? runId.Trim() : (CurrentRunIdSnapshot() ?? ""); } catch { outcome.RunId = ""; }
             string effort = ReasoningEffort;
             if (!IsMcpCreate(intent)) return outcome;
 
@@ -2113,14 +2340,14 @@ namespace Forge.SolidWorks
             string planModel;
             try
             {
-                // Single-read snapshot: the model for every call in this run (see AuthorPlan).
                 client = ForgePanel.ResolveRunClient(out planModel);
-                if (client == null) return outcome; // keyless: fall through to the existing refusal
+                if (client == null) return outcome;
             }
             catch (ProviderException px)
             {
                 outcome.Attempted = true;
                 outcome.Error = CleanDetail(px.Message, 300);
+                try { outcome.Code = ProviderAuthCode(px.Message); } catch { outcome.Code = "auth"; }
                 return outcome;
             }
             catch { return outcome; }
@@ -2233,17 +2460,21 @@ namespace Forge.SolidWorks
                 n_++;
                 await emit("Builder", "step " + n_ + "/" + steps.Count + ": " + tool, "run", null);
                 McpBridge.ToolResult r;
+                string runSid = null;
+                try { runSid = !string.IsNullOrWhiteSpace(sid) ? sid.Trim() : (CurrentSidSnapshot() ?? ""); } catch { runSid = ""; }
+                string runRun = null;
+                try { runRun = !string.IsNullOrWhiteSpace(runId) ? runId.Trim() : (CurrentRunIdSnapshot() ?? ""); } catch { runRun = ""; }
                 if (IsPlanTool(tool))
                 {
-                    r = await HandlePlanToolAsync(tool, args, CurrentSidSnapshot(), emit, ct, cardSender, isCurrent);
+                    r = await HandlePlanToolAsync(tool, args, runSid, emit, ct, cardSender, isCurrent);
                 }
                 else if (IsTodosTool(tool))
                 {
-                    r = await HandleTodosToolAsync(tool, args, CurrentSidSnapshot(), cardSender);
+                    r = await HandleTodosToolAsync(tool, args, runSid, cardSender);
                 }
                 else if (IsSkillsTool(tool))
                 {
-                    r = await HandleSkillsToolAsync(tool, args, CurrentSidSnapshot(), cardSender);
+                    r = await HandleSkillsToolAsync(tool, args, runSid, cardSender);
                 }
                 else if (IsDiscoveryTool(tool))
                 {
@@ -2255,11 +2486,11 @@ namespace Forge.SolidWorks
                 }
                 else if (IsResourceTool(tool))
                 {
-                    r = await HandleResourceToolAsync(tool, args, route, emit, ct, cardSender, isCurrent);
+                    r = await HandleResourceToolAsync(tool, args, route, emit, ct, cardSender, isCurrent, runSid, runRun, runSid);
                 }
                 else
                 {
-                    var gate = await GateToolAsync(tool, args, emit, ct, cardSender, isCurrent);
+                    var gate = await GateToolAsync(tool, args, emit, ct, cardSender, isCurrent, runSid, runRun, runSid, null);
                     if (gate != null)
                     {
                         outcome.Error = "Step " + n_ + " (" + tool + "): " + gate.Text + " — what built so far stays open in SolidWorks; adjust and ask again.";
@@ -2267,13 +2498,24 @@ namespace Forge.SolidWorks
                     }
                     try
                     {
-                        r = await CallCadToolSerializedAsync(tool, args, 300000, ct);
+                        r = await CallCadToolSerializedAsync(tool, args, 300000, ct, null, cardSender);
                     }
                     catch (OperationCanceledException) { throw; }
                     catch (Exception ex)
                     {
                         if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
-                            throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.");
+                        {
+                            try { RefreshAuthCard(null, cardSender); } catch { }
+                            outcome.Error = "MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.";
+                            try { outcome.Code = "needs_auth"; } catch { }
+                            return outcome;
+                        }
+                        if (IsTimeoutFailure(ex) || McpBridge.IsTimeoutMessage(ex.Message))
+                        {
+                            outcome.Error = "Step " + n_ + " (" + tool + ") timed out (" + CleanDetail(ex.Message, 300) + ") — check the MCP server is responding, then resend to retry.";
+                            try { outcome.Code = "timeout"; } catch { }
+                            return outcome;
+                        }
                         outcome.Error = "Step " + n_ + " (" + tool + ") transport failed (" + CleanDetail(ex.Message, 300) + ") — what built so far stays open in SolidWorks; fix that step and ask again.";
                         return outcome;
                     }
@@ -2303,9 +2545,12 @@ namespace Forge.SolidWorks
         /// to the JSON-plan path rather than pretending a text reply built anything.
         /// </summary>
         public static async Task<McpBuildOutcome> RunAgent(
-            string intent, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<string, string> onThink, string sid, Action<JObject> cardSender = null, Func<bool> isCurrent = null)
+            string intent, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<string, string> onThink, string sid, Action<JObject> cardSender = null, Func<bool> isCurrent = null, string runId = null)
         {
             var outcome = new McpBuildOutcome();
+            try { if (!string.IsNullOrWhiteSpace(runId)) CurrentRunId = runId.Trim(); } catch { }
+            try { outcome.Sid = !string.IsNullOrWhiteSpace(sid) ? sid.Trim() : (CurrentSidSnapshot() ?? ""); } catch { outcome.Sid = ""; }
+            try { outcome.RunId = !string.IsNullOrWhiteSpace(runId) ? runId.Trim() : (CurrentRunIdSnapshot() ?? ""); } catch { outcome.RunId = ""; }
             string effort = ReasoningEffort;
             if (!IsMcpCreate(intent)) return outcome;
 
@@ -2313,8 +2558,6 @@ namespace Forge.SolidWorks
             string modelSnapshot;
             try
             {
-                // Single-read snapshot: every turn in this run uses one model (no mix-and-match
-                // when the picker changes mid-run). The 2000-char history cap bounds a pasted blob.
                 client = ForgePanel.ResolveRunClient(out modelSnapshot);
                 if (client == null) return outcome;
             }
@@ -2322,13 +2565,14 @@ namespace Forge.SolidWorks
             {
                 outcome.Attempted = true;
                 outcome.Error = CleanDetail(px.Message, 300);
+                try { outcome.Code = ProviderAuthCode(px.Message); } catch { outcome.Code = "auth"; }
                 return outcome;
             }
             catch { return outcome; }
             if (client.Id != "openai-compatible")
             {
                 try { lock (Sessions) { CurrentSid = SafeSid(sid); } } catch { }
-                return await Run(intent, emit, ct, onThink, cardSender, isCurrent); // no function calling here: single-shot path
+                return await Run(intent, emit, ct, onThink, cardSender, isCurrent, sid, runId);
             }
 
             outcome.Attempted = true;
@@ -2420,9 +2664,14 @@ namespace Forge.SolidWorks
             var log = new List<string>();
             var runSpawnCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             int executed = 0;
-            int succeeded = 0; // tool calls that returned Ok: the success line reports these, never attempts
-            var DoomWindow = new System.Collections.Generic.List<string>(); // per-run rolling window, Kilo parity (fresh each run: a rejected loop re-asks next run, never auto-stops)
-            int mark = 0; // Msgs.Count before this iteration's assistant turn (dangling-tail trim bound)
+            int succeeded = 0;
+            int timeoutStrikes = 0;
+            string runTop = null;
+            try { runTop = SafeSid(sid); } catch { runTop = sid ?? ""; }
+            string runRunId = null;
+            try { runRunId = !string.IsNullOrWhiteSpace(runId) ? runId.Trim() : (CurrentRunIdSnapshot() ?? ""); } catch { runRunId = ""; }
+            var DoomWindow = new System.Collections.Generic.List<string>();
+            int mark = 0;
             // Rolling window of the last calls seen (name + FULL arguments, exact equality),
             // Kilo parity: three identical consecutive calls = doom loop. Reads count too.
             try
@@ -2555,28 +2804,59 @@ namespace Forge.SolidWorks
                         }
                         else if (IsResourceTool(c.Name))
                         {
-                            r = await HandleResourceToolAsync(c.Name, args, route, emit, ct, cardSender, isCurrent);
+                            r = await HandleResourceToolAsync(c.Name, args, route, emit, ct, cardSender, isCurrent, runTop, runRunId, runTop);
                         }
                         else
                         {
-                            var gate = await GateToolAsync(c.Name, args, emit, ct, cardSender, isCurrent);
+                            var gate = await GateToolAsync(c.Name, args, emit, ct, cardSender, isCurrent, runTop, runRunId, runTop, null);
                             if (gate != null) r = gate;
                             else
                             {
-                                try { r = await CallCadToolSerializedAsync(c.Name, args, 300000, ct); }
+                                try { r = await CallCadToolSerializedAsync(c.Name, args, 300000, ct, null, cardSender); }
                                 catch (OperationCanceledException) { throw; }
                                 catch (Exception ex)
                                 {
                                     if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
-                                        throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.");
-                                    r = new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
+                                    {
+                                        try { RefreshAuthCard(null, cardSender); } catch { }
+                                        outcome.Error = "MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.";
+                                        try { outcome.Code = "needs_auth"; } catch { }
+                                        SaveSession(sid);
+                                        return outcome;
+                                    }
+                                    if (IsTimeoutFailure(ex))
+                                    {
+                                        timeoutStrikes++;
+                                        if (timeoutStrikes >= 2)
+                                        {
+                                            outcome.Error = "MCP tool calls timed out twice in a row (" + CleanDetail(ex.Message, 300) + ") — the server is not responding; check the MCP server logs, raise its timeoutMs, then resend to retry.";
+                                            try { outcome.Code = "timeout"; } catch { }
+                                            SaveSession(sid);
+                                            return outcome;
+                                        }
+                                        r = new McpBridge.ToolResult { Ok = false, Text = "transport timed out (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
+                                    }
+                                    else
+                                    {
+                                        timeoutStrikes = 0;
+                                        r = new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
+                                    }
                                 }
                             }
                         }
                         string text = r.Text ?? "";
                         if (text.Length > 2000) text = text.Substring(0, 2000) + "…(truncated)";
                         log.Add(c.Name + " -> " + (r.Ok ? "ok" : "FAILED"));
-                        if (r.Ok) succeeded++;
+                        if (r.Ok) { succeeded++; timeoutStrikes = 0; }
+                        else
+                        {
+                            try
+                            {
+                                bool isT = (text.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0);
+                                if (!isT) timeoutStrikes = 0;
+                            }
+                            catch { timeoutStrikes = 0; }
+                        }
                         // The tool ran but stop/revert/supersede landed before the append:
                         // throwing here (trimmed below) beats grafting a stale result onto
                         // truncated history.
@@ -2604,7 +2884,7 @@ namespace Forge.SolidWorks
                                     new JObject { ["repeated_call"] = c.Name ?? "?", ["times"] = 3, ["note"] = "The model repeated the same call 3 times, so it looks stuck — approve to let it continue, reject to stop and rephrase." },
                                     emit, ct, cardSender,
                                     "Stuck in a loop on " + (c.Name ?? "a tool") + " — approval needed to continue",
-                                    isCurrent);
+                                    isCurrent, runTop, runRunId, runTop, null);
                             }
                             catch (OperationCanceledException) { throw; }
                             if (verdict == "panel-gone")
@@ -2667,8 +2947,26 @@ namespace Forge.SolidWorks
             {
                 SaveSession(sid);
                 string why = CleanDetail(ex.Message, 300);
-                // Already-actionable inner messages (e.g. the provider-switch hint) read
-                // doubled under a second prefix — surface them once.
+                if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    try { RefreshAuthCard(null, cardSender); } catch { }
+                    outcome.Error = why;
+                    try { outcome.Code = "needs_auth"; } catch { }
+                    return outcome;
+                }
+                if (IsTimeoutFailure(ex))
+                {
+                    outcome.Error = "MCP tool calls timed out (" + why + ") — the server is not responding; check the MCP server logs, raise its timeoutMs, then resend to retry.";
+                    try { outcome.Code = "timeout"; } catch { }
+                    return outcome;
+                }
+                var pxa = ex as ProviderException;
+                if (pxa != null)
+                {
+                    outcome.Error = why;
+                    try { outcome.Code = ProviderAuthCode(ex.Message); } catch { outcome.Code = "auth"; }
+                    return outcome;
+                }
                 if (!string.IsNullOrEmpty(why) && (why.StartsWith("The agent loop") || why.StartsWith("The provider") || why.StartsWith("Provider")))
                     outcome.Error = why;
                 else
@@ -2779,10 +3077,10 @@ namespace Forge.SolidWorks
 
         private static async Task<McpBridge.ToolResult> HandleResourceToolAsync(
             string tool, JObject args, object route, Func<string, string, string, string, Task> emit,
-            System.Threading.CancellationToken ct, Action<JObject> cardSender, Func<bool> isCurrent)
+            System.Threading.CancellationToken ct, Action<JObject> cardSender, Func<bool> isCurrent, string sid = null, string runId = null, string parentSid = null)
         {
             args = args ?? new JObject();
-            var gate = await GateToolAsync(tool, args, emit, ct, cardSender, isCurrent);
+            var gate = await GateToolAsync(tool, args, emit, ct, cardSender, isCurrent, sid, runId, parentSid, null);
             if (gate != null) return gate;
             try
             {
@@ -3346,6 +3644,7 @@ namespace Forge.SolidWorks
                         s(new JObject
                         {
                             ["type"] = "agentTrace",
+                            ["sid"] = parentSid ?? "",
                             ["parentSid"] = parentSid ?? "",
                             ["childSid"] = childSid ?? "",
                             ["kind"] = kind ?? "",
@@ -3360,14 +3659,14 @@ namespace Forge.SolidWorks
             }
             catch { }
         }
-        private static void AppendSubagentTrace(string childSid, string kind, string label, string detail, string at)
+        private static bool AppendSubagentTrace(string childSid, string kind, string label, string detail, string at)
         {
             lock (SubagentSidecarLock)
             {
             try
             {
                 string p = SubagentSidecarPath(childSid);
-                if (string.IsNullOrEmpty(p)) return;
+                if (string.IsNullOrEmpty(p)) return false;
                 string safe = SafeSid(childSid);
                 JObject o = null;
                 try { if (File.Exists(p)) o = JObject.Parse(File.ReadAllText(p)); } catch { o = null; }
@@ -3388,44 +3687,28 @@ namespace Forge.SolidWorks
                 catch { }
                 try { while (trace.Count > 200) trace.RemoveAt(0); } catch { }
                 if (o["stopped"] == null) o["stopped"] = false;
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    try { string dir = Path.GetDirectoryName(p); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); } catch { }
-                    File.WriteAllText(tmp, o.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch { try { File.Delete(tmp); } catch { } throw; }
+                return AtomicWriteText(p, o.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
             }
         }
-        private static void MarkSubagentStopped(string childSid, bool stopped)
+        private static bool MarkSubagentStopped(string childSid, bool stopped)
         {
             lock (SubagentSidecarLock)
             {
             try
             {
                 string p = SubagentSidecarPath(childSid);
-                if (string.IsNullOrEmpty(p)) return;
+                if (string.IsNullOrEmpty(p)) return false;
                 string safe = SafeSid(childSid);
                 JObject o = null;
                 try { if (File.Exists(p)) o = JObject.Parse(File.ReadAllText(p)); } catch { o = null; }
                 if (o == null) o = new JObject { ["sid"] = safe };
                 o["stopped"] = stopped;
                 if (o["trace"] == null) o["trace"] = new JArray();
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    try { string dir = Path.GetDirectoryName(p); if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir); } catch { }
-                    File.WriteAllText(tmp, o.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch { try { File.Delete(tmp); } catch { } throw; }
+                return AtomicWriteText(p, o.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
             }
         }
         private const string SpawnAgentTool = "spawn_agent";
@@ -3560,14 +3843,14 @@ namespace Forge.SolidWorks
             try { return Path.Combine(AgentDir(), SafeSid(sid) + ".subagent.json"); } catch { return null; }
         }
 
-        private static void WriteSubagentSidecar(string childSid, string roleName, string label, string parentSid, bool? stopped = null)
+        private static bool WriteSubagentSidecar(string childSid, string roleName, string label, string parentSid, bool? stopped = null)
         {
             lock (SubagentSidecarLock)
             {
             try
             {
                 string p = SubagentSidecarPath(childSid);
-                if (string.IsNullOrEmpty(p)) return;
+                if (string.IsNullOrEmpty(p)) return false;
                 string safe = SafeSid(childSid);
                 string created = null;
                 JArray keepTrace = null;
@@ -3598,16 +3881,9 @@ namespace Forge.SolidWorks
                     ["trace"] = keepTrace ?? new JArray()
                 };
                 try { while (((JArray)o["trace"]).Count > 200) ((JArray)o["trace"]).RemoveAt(0); } catch { }
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
-                {
-                    File.WriteAllText(tmp, o.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch { try { File.Delete(tmp); } catch { } throw; }
+                return AtomicWriteText(p, o.ToString(Newtonsoft.Json.Formatting.None));
             }
-            catch { }
+            catch { return false; }
             }
         }
 
@@ -3660,7 +3936,27 @@ namespace Forge.SolidWorks
                     catch { }
                 }
                 rows.Sort((a, b) => b.Value.CompareTo(a.Value));
-                foreach (var r in rows) arr.Add(r.Key);
+                int cap = Math.Min(20, rows.Count);
+                for (int i = 0; i < cap; i++)
+                {
+                    try
+                    {
+                        JObject o = rows[i].Key;
+                        try
+                        {
+                            JArray trace = o["trace"] as JArray;
+                            if (trace != null && trace.Count > 20)
+                            {
+                                JArray keep = new JArray();
+                                for (int k = trace.Count - 20; k < trace.Count; k++) { try { keep.Add(trace[k]); } catch { } }
+                                o["trace"] = keep;
+                            }
+                        }
+                        catch { }
+                        arr.Add(o);
+                    }
+                    catch { }
+                }
             }
             catch { }
             return arr;
@@ -3878,6 +4174,88 @@ namespace Forge.SolidWorks
             string s = null;
             try { lock (Sessions) { s = CurrentSid; } } catch { s = null; }
             return s;
+        }
+
+        private static string CurrentRunIdSnapshot()
+        {
+            try { return CurrentRunId; } catch { return null; }
+        }
+
+        private static string ProviderAuthCode(string message)
+        {
+            try
+            {
+                string m = message ?? "";
+                if (m.IndexOf("No API key", StringComparison.OrdinalIgnoreCase) >= 0) return "nokey";
+                if (m.IndexOf("subscription required", StringComparison.OrdinalIgnoreCase) >= 0) return "nokey";
+                if (m.IndexOf("save one in Settings", StringComparison.OrdinalIgnoreCase) >= 0) return "nokey";
+                return "auth";
+            }
+            catch { return "auth"; }
+        }
+
+        private static bool IsTimeoutFailure(Exception ex)
+        {
+            try
+            {
+                if (ex == null) return false;
+                try { if (McpBridge.IsTimeout(ex)) return true; } catch { }
+                string m = ex.Message ?? "";
+                if (m.IndexOf("timed out", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                return false;
+            }
+            catch { return false; }
+        }
+
+        private static void RefreshAuthCard(string serverName, Action<JObject> cardSender)
+        {
+            try
+            {
+                var sender = cardSender;
+                try { if (sender == null) sender = CardSender; } catch { sender = null; }
+                if (sender == null) return;
+                if (!string.IsNullOrWhiteSpace(serverName))
+                {
+                    string st = "needs_auth";
+                    bool need = true;
+                    try { st = McpBridge.OAuthStatus(serverName) ?? "needs_auth"; } catch { }
+                    try { need = McpBridge.IsOAuthRequired(serverName); } catch { }
+                    try { sender(new JObject { ["type"] = "mcpAuthStatus", ["name"] = serverName, ["status"] = st, ["needsAuth"] = need }); } catch { }
+                    return;
+                }
+                JArray all = null;
+                try { all = McpBridge.DescribeAll(); } catch { all = null; }
+                if (all != null && all.Count > 0)
+                {
+                    foreach (var t in all)
+                    {
+                        try
+                        {
+                            var o = t as JObject;
+                            if (o == null) continue;
+                            string nm = (string)o["name"] ?? "";
+                            if (string.IsNullOrWhiteSpace(nm)) continue;
+                            string st = "needs_auth";
+                            bool need = true;
+                            try { st = McpBridge.OAuthStatus(nm) ?? "needs_auth"; } catch { }
+                            try { need = McpBridge.IsOAuthRequired(nm); } catch { }
+                            try { sender(new JObject { ["type"] = "mcpAuthStatus", ["name"] = nm, ["status"] = st, ["needsAuth"] = need }); } catch { }
+                        }
+                        catch { }
+                    }
+                    return;
+                }
+                try
+                {
+                    string st = "needs_auth";
+                    bool need = true;
+                    try { st = McpBridge.OAuthStatus(null) ?? "needs_auth"; } catch { }
+                    try { need = McpBridge.IsOAuthRequired(null); } catch { }
+                    sender(new JObject { ["type"] = "mcpAuthStatus", ["name"] = "", ["status"] = st, ["needsAuth"] = need });
+                }
+                catch { }
+            }
+            catch { }
         }
 
         private static string TodosSummary(JArray arr)
@@ -4358,10 +4736,10 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        public static bool ResolvePlan(string sid, string planId, string decision, string note)
+        public static string ResolvePlan(string sid, string planId, string decision, string note)
         {
             try { return ForgePlans.ResolvePlan(sid, planId, decision, note); }
-            catch { return false; }
+            catch (Exception ex) { return CleanDetail(ex.Message, 300); }
         }
 
         private static async Task<McpBridge.ToolResult> HandlePlanToolAsync(string tool, JObject args, string sid, Func<string, string, string, string, Task> emit, System.Threading.CancellationToken ct, Action<JObject> cardSender, Func<bool> isCurrent)
@@ -5054,6 +5432,7 @@ namespace Forge.SolidWorks
                 sender(new JObject
                 {
                     ["type"] = "agentStatus",
+                    ["sid"] = parentSid ?? "",
                     ["parentSid"] = parentSid ?? "",
                     ["childSid"] = childSid ?? "",
                     ["role"] = role ?? "",
@@ -5065,14 +5444,17 @@ namespace Forge.SolidWorks
             catch { }
         }
 
-        private static async Task<McpBridge.ToolResult> CallCadToolSerializedAsync(string tool, JObject args, int timeoutMs, System.Threading.CancellationToken ct, string serverName = null)
+        private static async Task<McpBridge.ToolResult> CallCadToolSerializedAsync(string tool, JObject args, int timeoutMs, System.Threading.CancellationToken ct, string serverName = null, Action<JObject> authSender = null)
         {
             try { await AgentGate.WaitAsync(ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)
             {
                 if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
-                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.");
+                {
+                    try { RefreshAuthCard(serverName, authSender); } catch { }
+                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend. [needs_auth]");
+                }
                 return new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
             }
             try { return await McpBridge.CallToolAsync(tool, args, timeoutMs, ct, serverName).ConfigureAwait(false); }
@@ -5080,7 +5462,10 @@ namespace Forge.SolidWorks
             catch (Exception ex)
             {
                 if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
-                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.");
+                {
+                    try { RefreshAuthCard(serverName, authSender); } catch { }
+                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend. [needs_auth]");
+                }
                 return new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
             }
             finally { try { AgentGate.Release(); } catch { } }
@@ -5171,12 +5556,17 @@ namespace Forge.SolidWorks
                     if (string.Equals(t, "approve", System.StringComparison.OrdinalIgnoreCase))
                     {
                         try { card["childSid"] = childSid; } catch { }
+                        try { card["sid"] = top; } catch { }
+                        try { card["parentSid"] = top; } catch { }
+                        try { if (card["runId"] == null) card["runId"] = CurrentRunIdSnapshot() ?? ""; } catch { }
                         var s0 = cardSender;
                         try { if (s0 == null) s0 = CardSender; } catch { s0 = null; }
                         if (s0 != null) { try { s0(card); } catch { } }
                     }
                     else if (string.Equals(t, "agentStatus", System.StringComparison.OrdinalIgnoreCase))
                     {
+                        try { if (card["sid"] == null) card["sid"] = top; } catch { }
+                        try { if (card["parentSid"] == null) card["parentSid"] = top; } catch { }
                         var s1 = cardSender;
                         try { if (s1 == null) s1 = CardSender; } catch { s1 = null; }
                         if (s1 != null) { try { s1(card); } catch { } }
@@ -5244,6 +5634,11 @@ namespace Forge.SolidWorks
             }
             catch (Exception ex)
             {
+                if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    try { RefreshAuthCard(null, cardSender); } catch { }
+                    throw;
+                }
                 string why = "";
                 try { why = CleanDetail(ex.Message, 300); } catch { why = ""; }
                 try { EmitAgentStatus(cardSender, top, childSid, role.Name, label, "failed", why); } catch { }
@@ -5406,21 +5801,27 @@ namespace Forge.SolidWorks
                     }
                     else if (IsResourceTool(c.Name))
                     {
-                        r = await HandleResourceToolAsync(c.Name, callArgs, route, emit, ct, cardSender, isCurrent);
+                        r = await HandleResourceToolAsync(c.Name, callArgs, route, emit, ct, cardSender, isCurrent, topForTrace, CurrentRunIdSnapshot(), topForTrace);
                     }
                     else
                     {
-                        var gate = await GateToolAsync(c.Name, callArgs, emit, ct, cardSender, isCurrent);
+                        var gate = await GateToolAsync(c.Name, callArgs, emit, ct, cardSender, isCurrent, topForTrace, CurrentRunIdSnapshot(), topForTrace, childSid);
                         if (gate != null) r = gate;
                         else
                         {
-                            try { r = await CallCadToolSerializedAsync(c.Name, callArgs, 300000, ct); }
+                            try { r = await CallCadToolSerializedAsync(c.Name, callArgs, 300000, ct, null, cardSender); }
                             catch (OperationCanceledException) { throw; }
                             catch (Exception ex)
                             {
                                 if ((ex.Message ?? "").IndexOf("[needs_auth]", StringComparison.OrdinalIgnoreCase) >= 0)
-                                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend.");
-                                r = new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
+                                {
+                                    try { RefreshAuthCard(null, cardSender); } catch { }
+                                    throw new Exception("MCP server requires sign-in (" + CleanDetail(ex.Message, 300) + ") — open Settings → MCP servers → Sign in, then resend. [needs_auth]");
+                                }
+                                if (IsTimeoutFailure(ex))
+                                    r = new McpBridge.ToolResult { Ok = false, Text = "transport timed out (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
+                                else
+                                    r = new McpBridge.ToolResult { Ok = false, Text = "transport failed (" + CleanDetail(ex.Message, 300) + ") — check the MCP server and retry that step." };
                             }
                         }
                     }

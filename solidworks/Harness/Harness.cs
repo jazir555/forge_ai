@@ -1552,6 +1552,10 @@ namespace Forge.SolidWorks
             await emit("Intent", "understanding the command", "run", null);
             GroundTruth.Trace?.Invoke("intent-parse: calling IntentLayer.Parse");
             var plan = await IntentLayer.Parse(intent, model);
+            IModelDoc2 fresh = null;
+            try { fresh = app.IActiveDoc2 as IModelDoc2; } catch { fresh = null; }
+            if (fresh == null || !object.ReferenceEquals(fresh, model)) return Forge.Cad.CadResult.Fail<Forge.Cad.CadResult>("active document changed while parsing — resend the request");
+            model = fresh;
             GroundTruth.Trace?.Invoke("intent-parse: IntentLayer.Parse returned " + plan.Operations.Count + " op(s), err=" + (plan.Error ?? "(none)"));
             if (plan.Error != null)
             {

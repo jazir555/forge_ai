@@ -50,11 +50,12 @@ namespace Forge.SolidWorks
                                 total++;
                                 if (dims.Count < 40)
                                 {
+                                    int dtq = 0; try { dtq = d.GetType(); } catch { }
                                     double v = 0; try { v = d.SystemValue; } catch { }
                                     dims.Add(new JObject
                                     {
-                                        ["name"] = fn,                                  // FullName — the grader finds the target here
-                                        ["valueMm"] = Math.Round(v * 1000.0, 6)         // SystemValue is metres
+                                        ["name"] = fn,
+                                        ["valueMm"] = Math.Round(dtq == 3 ? v * 180.0 / Math.PI : v * 1000.0, 6)
                                     });
                                 }
                             }

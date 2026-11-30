@@ -42,6 +42,13 @@ namespace Forge.SolidWorks
 
         public static JArray Load(string sid)
         {
+            bool dummy = false;
+            return Load(sid, out dummy);
+        }
+
+        public static JArray Load(string sid, out bool truncated)
+        {
+            truncated = false;
             try
             {
                 string p = TodosPath(sid);
@@ -78,7 +85,7 @@ namespace Forge.SolidWorks
                         string content = GetString(o, "content");
                         if (string.IsNullOrEmpty(id) || !IdRe.IsMatch(id.Trim())) continue;
                         if (string.IsNullOrEmpty(content) || content.Trim().Length == 0) continue;
-                        if (content.Length > MaxContentChars) content = content.Substring(0, MaxContentChars);
+                        if (content.Length > MaxContentChars) { content = content.Substring(0, MaxContentChars); truncated = true; }
                         out_.Add(new JObject
                         {
                             ["id"] = id.Trim(),
@@ -219,7 +226,7 @@ namespace Forge.SolidWorks
                     JObject o = (JObject)arr[found];
                     string cur = NormalizeStatus(GetString(o, "status"), "pending");
                     if (string.Equals(cur, "completed", StringComparison.OrdinalIgnoreCase)) o["status"] = "pending";
-                    else if (string.Equals(cur, "cancelled", StringComparison.OrdinalIgnoreCase)) o["status"] = "cancelled";
+                    else if (string.Equals(cur, "cancelled", StringComparison.OrdinalIgnoreCase)) o["status"] = "pending";
                     else o["status"] = "completed";
                 }
                 catch (Exception ex)
@@ -246,12 +253,65 @@ namespace Forge.SolidWorks
 
         public static JObject Payload(string sid)
         {
-            try { return new JObject { ["type"] = "todos", ["sid"] = McpBuild.SafeSid(sid), ["todos"] = Load(sid) }; }
+            try
+            {
+                bool truncated = false;
+                JArray todos = Load(sid, out truncated);
+                JObject payload = new JObject { ["type"] = "todos", ["sid"] = McpBuild.SafeSid(sid), ["todos"] = todos };
+                if (truncated)
+                {
+                    payload["truncated"] = true;
+                    payload["status"] = "Some todos were truncated to caps on read; save again to persist the truncated form.";
+                }
+                return payload;
+            }
             catch
             {
                 try { return new JObject { ["type"] = "todos", ["sid"] = "default", ["todos"] = new JArray() }; }
                 catch { return new JObject(); }
             }
+        }
+
+        private static readonly object SweepLock = new object();
+        private static readonly HashSet<string> SweptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static void SweepStaleTmpOnce(string dest)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dest)) return;
+                string dir = null;
+                string baseName = null;
+                try { dir = Path.GetDirectoryName(dest); } catch { return; }
+                try { baseName = Path.GetFileName(dest); } catch { return; }
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(baseName)) return;
+                string key = null;
+                try { key = Path.GetFullPath(dest); } catch { key = dest; }
+                lock (SweepLock)
+                {
+                    try { if (!SweptKeys.Add(key)) return; } catch { return; }
+                }
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, baseName + ".*"); } catch { return; }
+                if (files == null) return;
+                int limit = files.Length < 64 ? files.Length : 64;
+                int removed = 0;
+                for (int i = 0; i < limit && removed < 32; i++)
+                {
+                    try
+                    {
+                        string f = files[i];
+                        if (string.IsNullOrEmpty(f)) continue;
+                        if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                        DateTime w = File.GetLastWriteTimeUtc(f);
+                        if (DateTime.UtcNow - w < TimeSpan.FromHours(24)) continue;
+                        File.Delete(f);
+                        removed++;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
         }
 
         private static string WriteArray(string sid, JArray arr)
@@ -262,12 +322,21 @@ namespace Forge.SolidWorks
                 if (string.IsNullOrEmpty(p)) return "Couldn't save todos (bad session id) — try again.";
                 try { Directory.CreateDirectory(Path.GetDirectoryName(p)); }
                 catch (Exception ex) { return "Couldn't save todos (" + Bound(ex.Message, 200) + ") — try again."; }
+                SweepStaleTmpOnce(p);
                 string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 try
                 {
                     File.WriteAllText(tmp, arr.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
+                    try
+                    {
+                        if (File.Exists(p)) File.Replace(tmp, p, null);
+                        else File.Move(tmp, p);
+                    }
+                    catch
+                    {
+                        File.Copy(tmp, p, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
                 }
                 catch (Exception ex)
                 {

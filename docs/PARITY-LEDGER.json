@@ -1,0 +1,842 @@
+[
+ {
+  "id": "single-box-composer",
+  "kiloBehavior": "One input box with inline actions; Esc interrupts via staged close-popovers then stop.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/PromptInput.tsx#PromptInput",
+  "forgeDest": ".composer, .askgrip, askMaxPx, grow, #intent (grows to 50vh, drag to 70vh), .askrow: #shield, #attach, #enhance, #enhanceUndo, #modelpick (+#effortpill), #regen, #send; Esc via staged closePops -> markInterrupted -> post({action:\"stop\"}); setWorking",
+  "validationCriteria": "Type in #intent, confirm inline bar shows shield/attach/enhance/modelpick/regen/send; press Esc during a run and confirm stop is posted and partial thinking is kept.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "enter-shift-enter",
+  "kiloBehavior": "Enter sends, Shift+Enter inserts newline.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/PromptInput.tsx#handleKeyDown",
+  "forgeDest": "intent keydown handler, submitText(), grow()",
+  "validationCriteria": "Press Enter with text -> submitText fires; press Shift+Enter -> newline inserted and box grows, no send.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "prompt-history",
+  "kiloBehavior": "Recall sent prompts with Up/Down; unsent draft preserved across recall.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/hooks/usePromptHistory.ts#usePromptHistory",
+  "forgeDest": "histList, hIdx, draftStash, forge_history (last 100)",
+  "validationCriteria": "Send 2 prompts, press Up at first line to recall previous, press Down past newest to restore stashed draft; reload and confirm forge_history still holds last 100.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "transcript-find",
+  "kiloBehavior": "Ctrl/Cmd+F find in transcript with match count.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/context/transcript-search.tsx#useTranscriptSearch",
+  "forgeDest": "#findbar, #findinput, #fcount (n/m or none), #fcase, #fprev, #fnext, #fx, runFind, FIND_MAX 400, document keydown handler",
+  "validationCriteria": "Press Ctrl+F, search a term, confirm fcount shows n/m and caps highlights at FIND_MAX 400; toggle #fcase and confirm case sensitivity; Esc closes.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "slash-autocomplete",
+  "kiloBehavior": "/ dropdown lists matching commands; Enter/Tab accept, arrows move, Esc closes.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/hooks/useSlashCommand.ts#useSlashCommand",
+  "forgeDest": "#slashpop, slashCheck, slashAccept, slashPaint, slashRun, BUILTIN_COMMANDS (host roster, SLASH_CMDS fallback), CUSTOM_COMMANDS merged into /help, slashSeen dedupe, cap 40, #cmdpalette, commandsSave, ForgeCommands",
+  "validationCriteria": "Type / and confirm dropdown from merged built-ins + customs (deduped, max 40); Enter/Tab accepts, arrows/Home/End move, Esc closes and keyboard routing owns Enter while slashOpen.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "custom-commands-palette",
+  "kiloBehavior": ".kilo/command/*.md user commands surfaced in slash autocomplete and command palette.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/command/index.ts#fromSkill",
+  "forgeDest": "%APPDATA%\\Forge\\commands\\<name>.md with --- frontmatter (description, argument-hint, optional model) + body; ForgeCommands, commandsGet/commandsSave, CUSTOM_COMMANDS, BUILTIN_COMMANDS, cmdAll, slashCheck/slashRun, cmpAccept, expandCmdBody, #cmdpalette, SLASH_CMDS; Ctrl/Cmd+K palette; Settings -> Commands full-array commandsSave; host actions commandsGet/commandsSave; host->panel {type:\"commands\"}; validation: name ^[a-z0-9][a-z0-9-_]{0,39}$, unique case-insensitive, max 50, body <=8192, description <=160, argument-hint <=120, model <=200, built-in names reserved, atomic whole-save, non-terminal {type:\"status\"} errors",
+  "validationCriteria": "Add a custom command via Settings -> Commands, confirm it appears in slash autocomplete and /help; run /name with $ARGUMENTS and confirm expansion; run arg-less command with argument-hint and confirm usage card instead of run; save one bad item and confirm whole save aborts with {type:\"status\"} and no partial state.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "at-mention-file-picker",
+  "kiloBehavior": "@ opens file chips for context attachment.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/hooks/useFileMention.ts#useFileMention",
+  "forgeDest": "menOpen, menAccept, renderChips, submitText (sends paths on generate), host DoAttach / mention search (open documents then active document folder)",
+  "validationCriteria": "Type @ in composer, confirm menOpen picker lists open docs then folder; accept a pick and confirm chip renders and paths are sent on generate.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "chat-draft-survival",
+  "kiloBehavior": "Unsent draft survives popover open/close and enhance undo.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/utils/prompt-drafts.ts#promptDraftKey",
+  "forgeDest": "draftStash, preEnhance, submitText (clears on send)",
+  "validationCriteria": "Type a draft, open and close a popover and run enhance-undo cycle, confirm draft text intact; send and confirm draft cleared.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "themes",
+  "kiloBehavior": "Dark/light theme switching with persistence.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: theme follows the VS Code workbench (extension.ts retheme on activeColorTheme), no in-app dark/light toggle or persistence",
+  "forgeDest": "applyTheme, setTheme, forge_theme (follows OS when unset), /themes dispatch, data-theme-set buttons in Settings",
+  "validationCriteria": "Run /themes and click Settings data-theme-set buttons; reload and confirm forge_theme persisted, unset follows OS.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "shortcut-overlay-cheatsheet",
+  "kiloBehavior": "Cheatsheet overlay listing key bindings, filterable.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: only contextual shortcut hints (showShortcutHints/PromptHint) and Agent Manager keybinding display, no filterable cheatsheet overlay",
+  "forgeDest": "#shortcuthelp, #shortcutsearch, #shortcutbtn, #shortcutlist, #shortcutclose, /shortcuts + /keys, SLASH_KNOWN, SLASH_CMDS, SHORTCUTS, renderShortcuts, openShortcuts, closePops, closeOthers, slashRun, ForgeCommands.Reserved, BuiltInArray; ? (Shift+/) outside inputs opens; Esc closes via staged closePops; backdrop click closes; #shortcutsearch filters with No-matches state",
+  "validationCriteria": "Press ? outside inputs (and /shortcuts, /keys) to open #shortcuthelp; type in #shortcutsearch and confirm rows filter; press Esc and confirm staged closePops closes overlay.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "send-stop-morph",
+  "kiloBehavior": "Send button becomes Stop while a run is active.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/PromptInput.tsx#showStop",
+  "forgeDest": "setWorking(true) flips #send text to Stop, title Stop, data-stop=1; click or Esc posts stop; markInterrupted, post({action:\"stop\"})",
+  "validationCriteria": "Start a run, confirm #send shows Stop with data-stop=1; click it (and Esc) and confirm stop posted and run interrupted.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "live-thinking",
+  "kiloBehavior": "Streaming reasoning blocks shown live with elapsed time.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/utils/reasoning-display.ts#resolveReasoningDisplay",
+  "forgeDest": "handle (m.type thinkStart/think/thinkEnd), 500ms setInterval updating live Ns, blocks expand past ~4k chars, cap 50k with truncation note, thinkTimer tick, thinkEl._len",
+  "validationCriteria": "Start a reasoning run, confirm live Ns timer ticks every 500ms; confirm long block expands past ~4k chars and truncates at 50k with note.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "inactivity-watchdog-cancel",
+  "kiloBehavior": "Stalled or cancelled reasoning run keeps partial thinking with a label instead of dropping it.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: no stall/inactivity watchdog on reasoning runs; abort keeps streamed content with no Interrupted label or timer",
+  "forgeDest": "armThinkTimeout (120s silence window re-armed per delta), clearThinkTimeout, markInterrupted, runInterrupted + dataset.interrupted; header becomes Interrupted - partial thinking kept (click to expand)",
+  "validationCriteria": "Simulate 120s silence or stop mid-thinking; confirm header shows Interrupted label and partial text retained with runInterrupted flag set.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "per-turn-action-row",
+  "kiloBehavior": "Revert / resend / copy / fork / continue actions on each turn.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/TranscriptRow.tsx#TranscriptRowView",
+  "forgeDest": "buildTurnActions renders revert/resend/copy/fork (+continue only when interrupted); resend calls revertBookkeeping then run(q); fork posts {action:\"fork\"}; continue posts {action:\"continue\"}; turnIndexOf, ForkSession, host continue/fork handlers",
+  "validationCriteria": "On a finished turn confirm 4 buttons present; on an interrupted turn confirm continue appears; click resend and confirm revert-then-regenerate with no duplicate user turn.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "regen-undo-redo",
+  "kiloBehavior": "Re-run last prompt; revert last turn; restore a reverted turn.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/types/messages/webview-messages.ts#UnrevertSessionRequest",
+  "forgeDest": "/regen re-runs lastPrompt; /undo clicks last turn revert control; /redo = /unrevert restores lastReverted (same chat only); composer #regen is same regen",
+  "validationCriteria": "Run /regen and confirm last non-command prompt re-runs; /undo then /redo restores lastReverted in same chat; switch chat and confirm redo stash cleared.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "follow-up-queue",
+  "kiloBehavior": "Messages sent during a run are queued and dispatched after the run.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/session/prompt-queue.ts#KiloSessionPromptQueue",
+  "forgeDest": "enqueueText -> host QueueAdd while working; strip with edit/move-up/move-down/send-now/delete/pause-resume; QueueEdit/QueueRemove/QueueMove/QueueSendNow, PersistQueue, DispatchNextQueued, RunGenerateTracked, SidQueue; cap 50; persisted per sid as %APPDATA%\\Forge\\agent\\<sid>.queue.json; queueRender",
+  "validationCriteria": "Send 3 prompts mid-run, confirm queue strip shows them with edit/reorder/send-now/delete/pause; confirm 51st is refused with full(50) message; restart and confirm per-sid queue file reloads; confirm auto-dispatch after run via DispatchNextQueued.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "continue-after-stop",
+  "kiloBehavior": "Resume an interrupted turn without duplicating the user message.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/context/session.tsx#resumable",
+  "forgeDest": "host continue reuses LastIntent(csid); MCP/agent turn calls McpBuild.StripLastUserTurn before re-run; panel beginContinuation renders bubble user cont marker; /continue slash resumes too (falls back to history when nothing interrupted); per-turn continue button same path",
+  "validationCriteria": "Interrupt a run, invoke /continue (and per-turn continue button), confirm prompt re-runs with no duplicate user turn and cont marker rendered.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "session-history",
+  "kiloBehavior": "Persisted, searchable chat sessions with rename and delete.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/history/HistoryView.tsx#HistoryView",
+  "forgeDest": "forge_sessions (newest 30 chats, 100 turns each); saveSessions/loadSessions; List sorts newest-first by updatedAt with ago() + turn count + saved model; search titles+prompts; inline rename/delete + New chat; history popover List/Tree toggle #htreeview persisted as forge_history_view (setHistView/syncHistView; renderHistoryList -> renderHistoryFlat/renderHistoryTree); Tree nests by parentOf (parentSid || subParentSid, orphans/self-parents are roots), includes ancestors of matches, sorts newest-first, caps depth 8 / 30 rows, shows fork-turn-N and subagent badges, shares historyRow() restore/rename/delete/keyboard; host forked {sid,sourceSid,turnIndex} via PENDING_FORK producer + recordTurn() consumption as parentSid/forkTurn; subParentSid from sub.parentSid on historyLoaded; /tree opens Tree view; forge_history_view; SLASH_KNOWN, ForgeCommands.Reserved, BuiltInArray",
+  "validationCriteria": "Create 2 chats, confirm List sorted newest-first with ago/turn-count/model; search filters titles+prompts; rename and delete persist; Tree toggle nests forks under parents with depth<=8 and rows<=30; /tree opens Tree view.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "quota-safe-persistence",
+  "kiloBehavior": "History keeps saving under storage pressure by degrading gracefully.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: no storage-pressure degradation path; sessions persist server-side via the Storage layer",
+  "forgeDest": "safeSet, degradedCandidates (trim to 8 turns, to 10 chats, strip .think stubs via stripThinkStubs), noteQuota Local-storage-full warning, memStore fallback",
+  "validationCriteria": "Fill localStorage to quota, save a session, confirm safeSet degrades (8-turn then 10-chat then think-strip) with noteQuota warning and session retained in memStore.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "host-transcript-rescue",
+  "kiloBehavior": "Conversation restored from host cache when panel cache is missing.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: transcript loads from server-side session Storage, no panel/host cache split to rescue from",
+  "forgeDest": "host loadHistory handler, BuildHostTurns, historyLoaded, handle (m.turns_data); renders up to 30 turns only when localStorage cache had no turns",
+  "validationCriteria": "Clear panel cache with host turns present, reload history, confirm transcript renders up to 30 turns from turns_data.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "enhance-prompt",
+  "kiloBehavior": "Cheap-model rewrite of the draft with one-step undo.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/src/KiloProvider.ts#enhancePrompt",
+  "forgeDest": "host enhance action (small-model routing, fail-closed), ProviderFactory.GetSmallModel, preEnhance, #enhanceUndo; ✨/↩ in composer; Ctrl/Cmd+Z restores; typing clears undo",
+  "validationCriteria": "Click enhance with draft text, confirm rewrite replaces draft and undo appears; press Ctrl+Z (or undo) and confirm preEnhance restored; type a char and confirm undo state clears.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "inchat-os-notifications",
+  "kiloBehavior": "In-chat cards plus desktop toasts for approvals and run outcomes.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/src/services/attention/service.ts#AttentionService",
+  "forgeDest": "McpBuild.NotifyHook, WinForms NotifyIcon.ShowBalloonTip (approvals, done/failed, teammate events), notifyGet/notifySet, #notifytgl (Settings Notifications toggle, persists, defaults ON)",
+  "validationCriteria": "Toggle Settings Notifications off/on and confirm persistence; trigger approval and run-done events and confirm in-chat card plus OS balloon when enabled, neither balloon when disabled.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "subagent-orchestration",
+  "kiloBehavior": "Subagents with roles, status events, and per-child stop.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/tool/task.ts#TaskTool",
+  "forgeDest": "Built-ins general (all tools) / explore (read-only CAD) / verifier (read-only+measurement) + custom agents[] in config.json (cap 12, unique non-empty, built-ins overridable once); ParseAgentRoles, McpBuild.ConfigureAgents, McpBuild.AgentRoles, AgentRolesPayload (systemPrompt round-trips); spawn_agent with depth/fan-out/child-turns/result-cap limits (ceilings 8/32/500/65536, 0=ceiling, COM serialization locked ON); agentStatus started/queued/done/stopped/failed + summary as tabbed .agentcard (Transcript/Actions/Summary, role+name+status badges, caret, independent agentStop); agentTrace step/think/tool/error/result appended inside child tabs only (200-entry cap, finished cards collapse); agentLimits+agentTrace in INFORMATIONAL_TYPES; /agents roster card; model popover role list + Manage link; Settings Subagents add/edit/delete (agentsSave) + limits section (agentLimitsSave, agentLimits echo); child sessions persisted as subagent-marked sidecars via McpBuild.SubagentSessionsFor with optional trace, merged on historyLoaded, restored via loadHistory (hydrate or Trace-not-saved note); renderAgentStatus, agentCardFor, agentAppendTraceRow, hydrateAgentCard, renderAgentLimits, renderAgentRoster, renderAgentSettings, agentCustom, #agentroster, #agentmanage, #agentlimits",
+  "validationCriteria": "Create a custom role (and override a built-in), confirm roster merges and systemPrompt round-trips; spawn a child, confirm .agentcard tabs route trace only inside child with 200-entry cap and independent Stop works while parent run continues; set limits beyond ceilings and confirm host clamps to 8/32/500/65536; reload history and confirm subagent badge + trace hydration.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "plan-approval",
+  "kiloBehavior": "Plan/act flow: a plan is presented for user approval before execution.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/QuestionDock.tsx#QuestionDock",
+  "forgeDest": "present_plan {title, steps, risks} + plan_status in both catalogs; validation title<=200, steps<=30x240, risks<=30x240; approve Ok:true Text:Plan approved. Proceed. / reject/revise Ok:false with note / timeout Ok:false; 10-min timeout, cancellation honored; McpBuild.ResolvePlan, ForgePlans.PendingPlan/LastPlan/Payload, last plan at %APPDATA%\\Forge\\agent\\<safe-sid>.plan.json; host action planDecision {sid,id,decision,note} approve/reject/revise (non-terminal {type:\"status\"}); host->panel {type:\"plan\", status pending|approved|rejected|revised|timeout|cancelled}; .plancard with Approve/Revise/Reject + note, status badge, collapse-on-terminal; /plan reserved in ForgeCommands; clearPanel clears card",
+  "validationCriteria": "Invoke present_plan, confirm .plancard renders with Approve/Revise/Reject; approve and confirm tool returns Ok:true Proceed; reject with note and confirm Ok:false carries note; exceed title/steps caps and confirm non-terminal status error; restart session and confirm last plan reloaded from sidecar.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "keyless-public-provider",
+  "kiloBehavior": "Free models available with no API key.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/provider/provider.ts#publicKiloProvider",
+  "forgeDest": "opencode slug falls back to literal bearer public; targets https://opencode.ai/zen/v1; chat-completions families only: glm, kimi, minimax, deepseek, qwen, grok, nemotron, ling, mimo, big-pickle (OpenCodeChatFamilies); ProviderFactory.Resolve/SlugFor, OpenAiCompatibleClient, MissingKeyMessage, ForgePanel.OpenCodeChatFamilies",
+  "validationCriteria": "Remove all opencode keys, run a glm/kimi/minimax family model, confirm request uses bearer public to zen/v1 and succeeds on a free model.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "subscription-provider-full-families",
+  "kiloBehavior": "Paid gateway serving all model wire paths with per-run session isolation and usage meters.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/provider/provider.ts#kiloCustomLoaders",
+  "forgeDest": "opencode-go at https://opencode.ai/zen/go/v1, key required (no public fallback -> OpenCode Go subscription required); ProviderFactory.WirePathFor/ResolveFor: Responses-only grok-*/gpt-*-luna/muse-spark-* via OpenAiResponsesClient POST <base>/responses (IsResponsesModel), Messages-only qwen3.7/3.8 + qwen3.*-max/plus, jev, claude-*, gemini-* via AnthropicClient on zen/go base (IsGoMessagesModel), rest on OpenAiCompatibleClient; picker lists responses/messages ids (family filter admits WirePathFor != chat); per-run isolation ProviderOptions.SessionId preferred -> SessionIdProvider -> process fallback, stamped per run via ActiveSidForProvider into McpBuild.SessionId (x-opencode-session never leaks across concurrent runs); usageGo: #ctxpop Usage affordance (opencode-go only) posts {action:\"usageGo\"}, host replies rolling/weekly/monthly meters as informational compact card (3 meters, no spend/cost); FetchServableModels, ForgePanel.OpenCodeGoChatFamilies, MissingKeyMessage",
+  "validationCriteria": "Without key confirm opencode-go refuses with subscription-required; with key run one chat, one responses-only (grok-*/muse-spark-*) and one messages-only (claude-*/gemini-*) id and confirm each hits its client; run two concurrent runs and confirm distinct x-opencode-session; open #ctxpop Usage and confirm 3 meters render with no spend/cost.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "per-slug-keys",
+  "kiloBehavior": "API keys stored per provider, never in the main config file.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/auth/index.ts#Service",
+  "forgeDest": "KeyStore DPAPI files per slug at %APPDATA%\\Forge\\keys\\<slug>.key (at-rest only, current-user scope); StoredProviderKeyForSlug; env FORGE_PROVIDER_KEY_<SLUG> (never DPAPI-protected); Settings replace/remove; provider API keys never in config.json (custom-provider header templates live there as plain templates); stored key sent as Authorization: Bearer; ProviderFactory.EnvSlug/KeyEnvFor",
+  "validationCriteria": "Save a nvidia key, confirm file %APPDATA%\\Forge\\keys\\nvidia.key created and config.json contains no secret; set FORGE_PROVIDER_KEY_NVIDIA and confirm env resolution order works; remove via Settings and confirm file deleted.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "custom-providers",
+  "kiloBehavior": "Add/edit/delete custom provider endpoints with validation.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/provider/provider.ts#customProviderVariants",
+  "forgeDest": "Settings customProviderAdd/Update/Remove -> CustomProviderAdd, customProviders[] in config.json; slug/kind/URL validation, base-URL collision guard, reserved slugs, cap 20; headers stored RAW as plain templates; ParseProviderHeaders keeps verbatim; ExpandedProviderHeaders -> ExpandEnvTokens into ProviderOptions.Headers / McpBuild.ProviderHeaders at USE time; MCP http headers ExpandHeaderValue per request; stdio env + cwd expand same 3 token forms at launch (auth-family keys throw on unexpanded); label field with label-impersonation guard; ReservedSlugs, CustomKinds, ProviderFactory.DisplayNameFor",
+  "validationCriteria": "Add a custom provider with colliding base URL and reserved slug, confirm both rejected; store header {env:VAR} and confirm raw template in config.json but expanded Bearer at request time; add 21st provider and confirm cap-20 refusal.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "model-picker",
+  "kiloBehavior": "Favorites, recents, search, grouped model list with keyboard navigation.",
+  "kiloSourceRef": "kilo@286c1cc:packages/tui/src/kilocode/model-picker.ts#ModelPickerOption",
+  "forgeDest": "#modelpop, #msearch, Custom pinned first, Recent, Favorites, vendor grouping when >1 vendor, Free-only filter #modelfree, MODEL_MAX cap, keyboard Up/Down/Home/End/Enter/Esc; picks drive next run; renderModelList, getRecents, forge_fav_models, forge_recent_models, FetchServableModels; opencode-go responses/messages families admitted by WirePathFor",
+  "validationCriteria": "Open #modelpop, confirm Custom/Recent/Favorites/vendor groups, Free-only filter narrows list, keyboard navigates and Enter picks for next run; confirm list capped at MODEL_MAX with refine hint.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "model-details",
+  "kiloBehavior": "Per-model context, output, capabilities, key type and pricing display.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/plugin/modal/models.ts#pricing",
+  "forgeDest": "detail row with context (~ when approximate), max output, capabilities, Key: BYOK/provider, Free/BYOK badges from ModelInfo; pricing live per-1M $in/$out where upstream /models feed offers them (cache fields appended), else pricingUnknown true and panel shows pricing unknown; ProviderFactory.ModelInfo, ContextWindowFor, ByokSlugs, FreeSlugs, mdetail/mbadge rendering",
+  "validationCriteria": "Open a model detail row, confirm context/output/capabilities/badges shown; on a priced feed confirm $in/$out per 1M shown; on an unpriced model confirm pricing unknown with no invented price.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "subscription-usage-limits",
+  "kiloBehavior": "Plan/limit usage display for the subscription gateway.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/components/dialog-provider-usage.tsx#DialogProviderUsage",
+  "forgeDest": "opencode-go only: #ctxpop Usage affordance (#ctxusagerow/#ctxusagebtn) posts {action:\"usageGo\"}; host replies usageGo with rolling/weekly/monthly meters (percent used, status, resetsAt) + rawAvailable; rendered as compact card while idle (INFORMATIONAL_TYPES, never ends live turn, never blocks streaming); 3 meters, no spend/cost; other slugs show no affordance; renderUsageGo, fmtReset",
+  "validationCriteria": "With opencode-go active confirm Usage affordance visible in #ctxpop and card shows 3 meters with reset times; switch to another slug and confirm affordance hidden; trigger usageGo mid-run and confirm it never ends the turn.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "reasoning-effort-selector",
+  "kiloBehavior": "Effort levels per model for reasoning control.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/shared/ThinkingSelector.tsx#ThinkingSelector",
+  "forgeDest": "#effseg buttons none/low/medium/high/xhigh/max, Shift+Tab cycling via EFFORTS+setEffort, per-model persistence (reasoningEffort_<key>) + global reasoningEffort; availability gated by SupportsReasoningEffort; setReasoningEffort, ProviderFactory.SupportsReasoningEffort",
+  "validationCriteria": "On a supporting model cycle Shift+Tab through all 6 levels and confirm per-model persistence; switch to non-supporting model and confirm selector gated.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "work-style",
+  "kiloBehavior": "Preset approval defaults for review-first vs autonomous work.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/src/shared/work-style-presets.ts#WorkStylePreset",
+  "forgeDest": "Settings styleseg maps review-first (auto-approve master OFF, read/build ON, destructive OFF) and high-autonomy (master ON, read/build ON, destructive OFF) via ApplyWorkStyle; setWorkStyle; persisted as workStyle in config.json",
+  "validationCriteria": "Select review-first, confirm master OFF and destructive still gated; select high-autonomy, confirm master ON and destructive still gated; reload and confirm workStyle persisted.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "auto-approve-master",
+  "kiloBehavior": "Unattended-run master switch with destructive still gated.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/src/commands/toggle-auto-approve.ts#registerToggleAutoApprove",
+  "forgeDest": "Composer shield #shield, /auto-approve, Settings master all drive McpBuild.ApproveMaster; read/build/destructive + master persist under autoApprove in config.json; setAutoApprove; destructive stays gated",
+  "validationCriteria": "Flip #shield, run /auto-approve, and toggle Settings master; confirm all three drive same McpBuild.ApproveMaster and persist; confirm destructive call still prompts.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "approval-rules",
+  "kiloBehavior": "Last-match-wins allow/deny approval rules with glob matching.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/permission/index.ts#Rule",
+  "forgeDest": "Ordered rules in approval-rules.json (glob on qualified or bare names), per-tool allow/ask/deny in tool-policy.json, per-server AlwaysAllow/DisabledTools glob lists; approval cards pause the loop; McpBuild.Rules, ApprovalFor, AddAlwaysAllow, SetDenied, GateToolAsync, SetToolPolicy",
+  "validationCriteria": "Add conflicting allow then deny rules for one tool, confirm last match wins and approval card pauses loop until decided; set per-server DisabledTools glob and confirm tool filtered.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "auto-compaction",
+  "kiloBehavior": "Manual compaction plus automatic threshold-based folding of older turns.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/compaction.ts#Service",
+  "forgeDest": "/compact (aliases /summarize, /smol, /condense) folds older turns; host TryContextUsagePct/CompactHistoryIfNeeded triggers at context-% threshold, keeping newest tail turns, legacy message-count fallback; compactTranscript, McpBuild.ConfigureCompaction",
+  "validationCriteria": "Run /compact and confirm older turns fold; lower threshold and exceed it, confirm auto-compaction fires keeping tail turns; exit code 0 with no data loss of newest turns.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "context-pill",
+  "kiloBehavior": "Live context-window usage indicator.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-vscode/webview-ui/src/components/chat/ContextProgress.tsx#ContextProgress",
+  "forgeDest": "#ctxpill/renderCtx show used ÷ window from host CtxSnapshot (ctxUsed/ctxWindow, ctxApprox with approx label for unknown windows); usage dropdown shows tokens, turns, provider/model, completion tokens",
+  "validationCriteria": "During a long session confirm #ctxpill updates used/window and shows approx label on unknown windows; open dropdown and confirm tokens/turns/provider/model shown.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "compaction-settings",
+  "kiloBehavior": "Configurable compaction threshold and tuning knobs.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/compaction.ts#tail_turns",
+  "forgeDest": "setCompact clamps threshold to 1-100 (default 60) on host setCompact handler, pushCompactCfg, compactConfig handler, #compactat; 0/negative keeps default (host falls back to stored config, then McpBuild.CompactAt, then 60; panel maps <=0 to 60); McpBuild.ConfigureCompaction: reservedTokens<=0 -> 0 unset sentinel, tailTurns<=0 -> 2, tailTurns>10 -> 10; CompactHistoryIfNeeded resolves unset reserve via ResolveCompactionReserve(model)=min(20000, per-model max output) via DefaultMaxOutput() then 16000, re-applies tail 2..10 (floor keepTail>=1); panel pushCompactCfg/loadCompactCfg/startup clamp tail 1-10; emits compactConfig; persists compactOn/compactThresholdPct/compactReservedTokens/compactTailTurns; CompactReservedTokens, CompactTailTurns, LoadHostPreferences, effectiveCompactAt",
+  "validationCriteria": "Set threshold 0/150 and confirm clamps to 60/100; set reserved<=0 and confirm per-run resolve min(20000,max-output); set tail 0/99 and confirm normalized to 2/10; confirm compactConfig emitted with persisted values.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "markdown-answers",
+  "kiloBehavior": "Rendered markdown answers with copyable code blocks.",
+  "kiloSourceRef": "kilo@286c1cc:packages/ui/src/components/markdown.tsx#Markdown",
+  "forgeDest": "renderMarkdown (headings, lists, quotes, tables, inline code, fenced blocks); each fence gets .mdcodewrap header + .mdcopy button; plain text falls back to .mdplain",
+  "validationCriteria": "Render an answer with headings/table/fenced block, confirm .mdcodewrap + .mdcopy present and copy works; plain text renders as .mdplain.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "always-loaded-rules",
+  "kiloBehavior": "AGENTS.md / .kilo/rules always-loaded instructions injected every run.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/instruction.ts#loaded",
+  "forgeDest": "Global %APPDATA%\\Forge\\rules\\*.md + project %APPDATA%\\Forge\\rules-projects\\<assembly-key>\\*.md plain files; McpBuild.ContextSection() injects at most 8192 chars (global first, then project, honest truncation); Settings Rules editor (Global/Active-project scopes; Active subtitle from projectName else hashed projectKey); /rules lists loaded names; rules informational, never ends turn; host actions rulesGet/rulesSave {scope,rules}; host->panel {type:\"rules\", global, project, projectKey, projectName} at startup/navigation/saves/on-request; validation name ^[a-z0-9][a-z0-9-_]{0,39}$, unique case-insensitive, max 20/scope, body<=4096, total<=24000/scope, atomic whole-save, non-terminal {type:\"status\"}; /rules reserved in ForgeCommands; ForgeRules, projectName, RULES_PROJECT_NAME, CurrentProjectName, #rulelist, #ruleseg, #rulesaveone",
+  "validationCriteria": "Save one global + one project rule, run and confirm both injected within 8192 chars (global first); run /rules and confirm names listed; save one bad rule and confirm atomic abort with {type:\"status\"} and no partial state.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "task-list-todos",
+  "kiloBehavior": "Agent-maintained task/todo list shown in the UI.",
+  "kiloSourceRef": "kilo@286c1cc:packages/core/src/tool/todowrite.ts#TodoWriteTool",
+  "forgeDest": "Per-session %APPDATA%\\Forge\\agent\\<safe-sid>.todos.json (legacy nosid.todos.json fallback); items {id,content,status:pending|in_progress|completed|cancelled,priority:high|medium|low}; limits max 50, id ^[A-Za-z0-9_-]{1,64}$, content 1-240, atomic whole-list replace, non-terminal {type:\"status\"} failures; agent tools list_todos + write_todos {todos} in both catalogs emitting {type:\"todos\",sid,todos}; host actions todosGet {sid?}, todosSet {sid,id} toggle, optional todosReplace; payload on request/toggle/replace/restore; panel .todocard with progress + checkboxes/priority badges (click toggles via todosSet), /todos lists session todos, informational never ends turn, 50-row display cap, clears on empty/new chat, rehydrates on restore; /todos reserved in ForgeCommands; ForgeTodos, TODOS_ITEMS",
+  "validationCriteria": "write_todos with 3 items, confirm .todocard with progress renders; click a checkbox and confirm todosSet toggles; write 51st item and confirm refusal; reload session and confirm list rehydrates; confirm todos never ends live turn.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "skills",
+  "kiloBehavior": ".kilo/skills on-demand skill files with frontmatter, loaded via a skill tool.",
+  "kiloSourceRef": "kilo@286c1cc:packages/core/src/tool/skill.ts#SkillTool",
+  "forgeDest": "%APPDATA%\\Forge\\skills\\<safe-name>\\SKILL.md with ---\\ndescription: ...\\n---\\n\\n<body>; validation name ^[a-z0-9][a-z0-9-_]{0,39}$, unique case-insensitive, max 50, description<=200, body<=16384, atomic whole-save, non-terminal {type:\"status\"}; loaded names per session at %APPDATA%\\Forge\\agent\\<safe-sid>.skills.json; ForgeSkills.LoadedSection(sid) folds into system prompt (cap 8192) next run, load_skill returns body immediately current run; agent tools list_skills + load_skill {name} in both catalogs emitting skills/skill; host actions skillsGet, skillsSave {skills}, skillLoad {name}; host->panel {type:\"skills\",skills,loaded} + {type:\"skill\",sid,name,description,body,status,note} informational; panel /skills lists with loaded markers, Settings Skills editor with Load button (skillsSave), .skillcard collapsible markdown body; /skills reserved in ForgeCommands; LoadedSection",
+  "validationCriteria": "Save a skill, run list_skills then load_skill, confirm body returned immediately and .skillcard renders; start next run and confirm skill folded into prompt within 8192; save 51st skill and confirm refusal with no partial state.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-transports",
+  "kiloBehavior": "stdio + streamable HTTP + legacy SSE MCP transports.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/index.ts#StreamableHTTPClientTransport",
+  "forgeDest": "McpBridge: stdio (child process, redirected stdio, newline-delimited JSON-RPC 2.0), http (streamable-HTTP POST, accepts JSON+SSE bodies, echoes Mcp-Session-Id via RpcOnServerAsync), sse (legacy GET event stream + endpoint discovery SseConnectAsync/SseReaderLoop/EndpointTcs then POST via HttpPostAsync/SsePostUrl); type:stdio|http|sse, env/cwd for stdio, url/headers for http/sse; failed http re-handshakes next route; legacy flat config migrates to servers[0] named default; McpServerConfig, McpServerConfig.IsSse, LoadServers, SaveServers, RouteAsync",
+  "validationCriteria": "Configure one stdio, one http, one sse server; confirm stdio handshake, http accepts JSON and SSE with session echo, sse discovers endpoint then POSTs; break http once and confirm next route re-handshakes.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-timeouts",
+  "kiloBehavior": "~10s local / 15s remote per-call timeouts.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/index.ts#DEFAULT_TIMEOUT",
+  "forgeDest": "Per-server timeoutMs defaults 300s stdio / 15s http, 1s minimum (DefaultStdioTimeoutMs=300000, DefaultHttpTimeoutMs=15000, MinConfiguredTimeoutMs=1000); stdio long default covers first-run MCP download; startTimeoutMs follows timeoutMs when unset (EffectiveStartTimeoutMs) but initialize handshake bumped to 60s when configured<=30s; bounded catalog fetch CatalogPerServerTimeoutMs=60s; McpServerConfig",
+  "validationCriteria": "Leave timeouts unset, confirm effective 300000 stdio / 15000 http; set 500ms and confirm clamped to 1000ms; set legacy 30s and confirm handshake still gets 60s; kill one server and confirm catalog fetch aborts at 60s without blocking run.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-server-lifecycle",
+  "kiloBehavior": "Enable/disable/start/stop/restart MCP servers.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/index.ts#disconnect",
+  "forgeDest": "Settings writes mcpAdd/mcpUpdate/mcpSet/mcpRemove; enable/timeout take effect next build, mcpStart/mcpStop act immediately; /mcps writable (enable|disable|start|stop|timeout <name>, name omittable when one server via TryResolveServerName); disabled servers throw actionable error via EnsureStartedAsync; mcpConfig",
+  "validationCriteria": "Disable a server and confirm next build refuses with actionable error; run /mcps stop <name> then start and confirm immediate effect without rebuild; with one server run /mcps enable with no name and confirm TryResolveServerName succeeds.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-tool-namespacing",
+  "kiloBehavior": "{server}_{tool} permission keys with back-compat resolution.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/mcp/tool-id.ts#toolName",
+  "forgeDest": "ListAllToolsAsync emits qualified {server}_{tool} names with dedupe + 256-tool cap (MaxCatalogTools); calls route qualified -> bare -> glob (TrySplitQualified, CallToolOnServerAsync, RouteAsync); McpBuild.BareToolName",
+  "validationCriteria": "Register same bare tool on two servers, confirm catalog shows two qualified names; call by bare name and confirm back-compat route succeeds; exceed 256 tools and confirm cap enforced.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-project-scope",
+  "kiloBehavior": "Project-scoped MCP configuration merged over global.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/config/config.ts#mergeConfig",
+  "forgeDest": "SyncMcpProjectScope sets McpBridge.ProjectKey from ProjectKeyForAssembly(ActiveAssemblyPath()); LoadServersForProject/SaveServersForProject merge project entries over global into %APPDATA%\\Forge\\mcp-projects\\<hash>.json; ProjectKey, ActiveAssemblyPath, ProjectConfigPath",
+  "validationCriteria": "With assembly A open edit a server, confirm write lands in mcp-projects/<hash>.json; open assembly B and confirm global + B entries merge with project winning on name collision.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-watchpaths",
+  "kiloBehavior": "Auto-restart MCP server when watched files change.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Kilo MCP has no watchpaths/auto-restart on file change (zero repo matches; packages/core/src/config/mcp.ts#Server carries only timeout/servers); Forge poll-timer restart is Forge-only",
+  "forgeDest": "McpServerConfig.WatchPaths; RegisterWatch -> StartWatchLocked installs 2s poll timer (WatchPollMs) whose WatchTick re-arms on change with busy guard (WatchBusy) and auto-restarts server; no WatchFiles symbol",
+  "validationCriteria": "Set watchPaths on a server, touch a watched file, confirm server auto-restarts within ~2s poll; confirm no WatchFiles symbol exists (poll only).",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-per-server-tool-policy",
+  "kiloBehavior": "Server-scoped tool allow/deny lists.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/agent/index.ts#getMcpRules",
+  "forgeDest": "alwaysAllow + disabledTools string arrays per server, glob-matched against qualified and bare names (McpBuild server policy check); disabled tools filtered from catalog; McpServerConfig.AlwaysAllow/DisabledTools, GlobMatch",
+  "validationCriteria": "Set disabledTools glob covering one tool, confirm it disappears from catalog; set alwaysAllow for an approval-gated tool and confirm no approval card fires.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-instructions-in-context",
+  "kiloBehavior": "Server instructions injected into agent context.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/system.ts#mcp",
+  "forgeDest": "StoreInstructions/GetInstructions capture initialize instructions (4KB cap, ServerInstructionsSection); AllToolsDenied suppresses them when every tool of winning server denied; InstructionsParts",
+  "validationCriteria": "Connect a server advertising instructions, confirm prompt includes section capped at 4KB; deny all its tools and confirm section suppressed.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-resources-prompts",
+  "kiloBehavior": "List/read MCP resources and prompts through the agent.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/tools.ts#MCP_RESOURCE_TOOLS",
+  "forgeDest": "Five agent tools: list_mcp_resources, list_mcp_resource_templates, read_mcp_resource (ResourceToolList/Templates/Read, HandleResourceToolAsync via ListResourcesAsync/ListResourceTemplatesAsync/ReadResourceAsync, 8KB result caps) + list_mcp_prompts/get_mcp_prompt (PromptToolList/PromptToolGet via McpBridge.ListPromptsAsync/GetPromptAsync, 8KB caps); all five gated by GateToolAsync (allow/deny + approval cards); work on stdio/http/sse via RpcOnServerAsync",
+  "validationCriteria": "Call each of the 5 tools against a server exposing resources+prompts, confirm 8KB caps and approval gating apply; deny read_mcp_resource and confirm call blocked.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-oauth",
+  "kiloBehavior": "Per-server OAuth with PKCE browser flow.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/oauth-provider.ts#McpOAuthProvider",
+  "forgeDest": "Per-server oauth:{clientId,authorizationUrl,tokenUrl,scope[],redirectPort}; StartOAuthAsync PKCE S256 + random state via system browser (Process.Start) with 127.0.0.1 loopback HttpListener (default OAuthRedirectPortDefault 53821, 5-min callback timeout); tokens DPAPI-encrypted (ProtectedData, current-user) in %APPDATA%\\Forge\\mcp-oauth\\ one hashed file per server per project/credential (SHA-256 of scope+server+tokenUrl+clientId; old-scope files not reused), never in mcp.json; GetOAuthBearerAsync per-request injection + RefreshOAuthTokenAsync proactive refresh; 401 marks [needs_auth]; public StartOAuthAsync/OAuthStatus/IsOAuthRequired/ClearOAuthToken; host actions mcpOAuthStart/mcpOAuthClear; panel Sign in/out + auth-status badge + Authorization-required hint; statuses none/configured/authenticated/expired/needs_auth; McpServerConfig.OAuth, HasOAuth, OAuthTokenDir, mcpAuthStatus, authStatus badge",
+  "validationCriteria": "Configure oauth block, confirm status configured; complete PKCE flow and confirm DPAPI token file appears (no token in mcp.json) with status authenticated; force expiry and confirm proactive refresh; revoke and confirm needs_auth hint with Sign in.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-health-ping",
+  "kiloBehavior": "Ping and diagnostics for MCP servers.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/cli/cmd/mcp.ts#McpDebugCommand",
+  "forgeDest": "mcpPing host action -> McpBridge.PingAsync (JSON-RPC ping); panel per-server Ping button with rtt badge (mcpPingCache, N ms on success, unreachable on failure); stdio stderr bounded tail ServerLogTailChars 8000 via AppendServerLog/ServerLog surfaced through mcpLog panel log viewer; chat sees curated McpException text; mcpPing handler",
+  "validationCriteria": "Click per-server Ping, confirm rtt badge shows N ms or unreachable; kill server stderr source and confirm log viewer shows bounded 8000-char tail while chat shows curated McpException.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-tool-discovery",
+  "kiloBehavior": "On-demand tool search/catalog discovery for large MCP tool sets.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/catalog.ts#paginate",
+  "forgeDest": "McpBuild.ToolCatalog(query,limit)->[{name,description,inputSchema,server,policy}] (limit clamped 1..100 default 30, relevance-then-name sort, empty=first page, meta excluded); McpBuild.DescribeTool(name); agent tools search_tools {query,limit?} + describe_tool {name} in both catalogs (read-only, no approval gate, SeenTools recorded, never throws); host actions toolsCatalog {query,limit}->{type:\"toolsCatalog\"} + toolDescribe {name}->{type:\"toolDescribe\"} (unknown/error non-terminal {type:\"status\"}); panel toolsCatalog/toolDescribe informational; Settings Tools browser (debounced search, query/limit echo stale guard, policy badge + schema expander escaped JSON, per-row allow/ask/deny via toolPolicySet); optional /tools opens browser; 100-row display cap; #toolsearch, /tools",
+  "validationCriteria": "Call search_tools with limit 200 and confirm clamped to 100; describe an unknown tool and confirm non-terminal status not answer; open /tools browser, search, confirm stale echo ignored and 100-row cap.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "mcp-workspace-roots",
+  "kiloBehavior": "Share workspace roots with MCP servers (roots/list).",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/index.ts#createClient",
+  "forgeDest": "Client declares roots:{listChanged:true} in initialize; server->client roots/list answered {roots:[{uri,name}]} over stdio/http/sse (no-id treated as notification ignored, empty roots still answered); roots = active assembly dir (named from file/folder) + %APPDATA%\\Forge (Forge configuration) as file:/// URIs; scope change sends notifications/roots/list_changed; host action mcpRoots -> {type:\"mcpRoots\",roots,configured} at startup+on-request (failures non-terminal {type:\"status\"}); panel /roots card (name+uri, roots/list note), Settings MCP read-only Workspace roots list + Refresh; mcpRoots informational never ends turn; McpBridge.ConfigureRoots, RootsPayload, NotifyRootsChanged, mcpRoots, /roots, MCP_ROOTS",
+  "validationCriteria": "Issue roots/list from a server, confirm {roots:[{uri,name}]} answered on each transport; change active assembly and confirm list_changed sent; run /roots and confirm card lists both roots; Refresh in Settings re-posts mcpRoots.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "cad-describe-geometry-census",
+  "kiloBehavior": "Forge-only: body-level DescribeGeometry census with honest no-thread/tap boundary (no Kilo counterpart).",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only CAD body census with honest no-thread/thread boundary; no Kilo CAD counterpart",
+  "forgeDest": "DescribeGeometry.RunBodyCensus, CountThroughHoles, UnionBox, AxialExtentMm, IsConcave: whole-document census when no face named (solid type part/multibody/assembly, body count, volume via GetMassProperties + document fallback, bounding-box extents, face-type counts planar/cylindrical/conical/spherical/toroidal/other, hole count through+blind of total cylindrical hole faces; assemblies report hole count not attempted); conical/spherical classified not dimensioned; thread/tap reported unavailable when cone/cylinder faces present",
+  "validationCriteria": "Run DescribeGeometry with no face named on a part, confirm census fields present with volume from GetMassProperties and hole count via CountThroughHoles; run on assembly and confirm hole-count-not-attempted note; confirm no thread/tap claim emitted.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 compile DescribeGeometry.cs + solidworks/Harness/Harness.cs + solidworks/Harness/GroundTruth.DescribeGeometry.cs (9/9 PASS per WAVE-LOG wave-2, 2026-11-30); BEHAVIORAL UNPROVEN - no recorded functional run. To verify: set FORGE_HARNESS=1, drop a request file {assemblyPath, handlerIntent, resultPath, screenshotPath} for the harness poll timer (RunFromRequest), open a part in SolidWorks with no face named, compare handler census fields/volume/hole counts against GroundTruth.MeasureDescribeGeometry independent re-derivation in the result JSON. No result JSON on disk; status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "cad-flat-pattern-dxf-export",
+  "kiloBehavior": "Forge-only: flat-pattern DXF export with honest BEND-layer boundary (no Kilo counterpart).",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only flat-pattern DXF export with BEND-layer boundary; no Kilo CAD counterpart",
+  "forgeDest": "FlatDxf.Run, ExportPartFlatDxf, SheetMetalExportGeometryAndBendLines: per-part ExportToDWG2 (swExportToDWG_ExportSheetMetal, geometry+bend-lines) into <model-dir>\\Forge-Flat-DXF verified on disk before counting; EnsureBendLayer inserts BEND layer-table entry when exporter omits it (layer definition only, never remaps entities; bend geometry stays on layer 0, BEND exists but empty)",
+  "validationCriteria": "Export a sheet-metal part, confirm file exists under Forge-Flat-DXF before counted; inspect DXF and confirm BEND layer-table entry exists but bend entities remain on layer 0 (empty BEND layer, no per-entity mapping claimed).",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 compile FlatDxf.cs + solidworks/Harness/Harness.cs + solidworks/Harness/GroundTruth.FlatDxf.cs (9/9 PASS per WAVE-LOG wave-2, 2026-11-30); BEHAVIORAL UNPROVEN - no recorded functional run. To verify: set FORGE_HARNESS=1, drop a request file {assemblyPath, handlerIntent, resultPath, screenshotPath} for the harness poll timer (RunFromRequest), open a sheet-metal part, compare exported DXFs under Forge-Flat-DXF and BEND layer-table state against GroundTruth.MeasureFlatDxf (DXFs == sheet-metal parts, sources untouched) in the result JSON. No result JSON on disk; status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "cad-locked-file-preflight",
+  "kiloBehavior": "Forge-only: locked-file pre-flight detect-and-report only (no Kilo counterpart).",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only locked-file detect-and-report preflight; no Kilo counterpart",
+  "forgeDest": "HandleLockedFiles, LockedFileRow, HandleLockedFilesResult: READ check on open document file reports ok/read-only/locked/permission-denied/missing and refuses to half-process batch; no unlock/force-write/repair of another process lock",
+  "validationCriteria": "Open a read-only and a locked file, confirm statuses read-only/locked reported and batch refused; confirm no unlock or force-write attempted.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 compile HandleLockedFiles.cs + solidworks/Harness/Harness.cs + solidworks/Harness/GroundTruth.HandleLockedFiles.cs (9/9 PASS per WAVE-LOG wave-2, 2026-11-30); BEHAVIORAL UNPROVEN - no recorded functional run. To verify: set FORGE_HARNESS=1, drop a request file {assemblyPath, handlerIntent, resultPath, screenshotPath} for the harness poll timer (RunFromRequest), open a read-only and a locked file, compare handler statuses/batch-refusal against GroundTruth.MeasureHandleLockedFiles independent File.GetAttributes re-derivation in the result JSON. No result JSON on disk; status stays claimed.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-subagent-orchestration-limits",
+  "kiloBehavior": "Known limitation: child agents share one serialized CAD tool path (no parallel mutation; COM serialization locked ON), are conversation branches without worktree isolation, and roles come from config.json agents[] + 3 built-ins (no marketplace). Limits configurable with hard ceilings 8/32/500/65536 (0=ceiling); per-child Stop independent, global Stop stops run.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/tool/task.ts#subagent_depth",
+  "forgeDest": "spawn_agent serialized CAD path; agentLimitsSave ceilings 8/32/500/65536 chars; agentStop per-child vs global Stop",
+  "validationCriteria": "Launch two mutating children and confirm second waits on serialized COM path (no parallel SolidWorks writes); confirm no worktree/filesystem isolation created; confirm marketplace absent and roles limited to config.json agents[] + general/explore/verifier.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-scheduled-goals-cron",
+  "kiloBehavior": "Known limitation: no scheduled goals/cron; work is run-per-turn only, no /goal command.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/session/goal/runner.ts#Goal",
+  "forgeDest": "No /goal slash command; no scheduler symbols (run-per-turn only)",
+  "validationCriteria": "Type /goal and confirm unknown-command help renders (no scheduler fires); confirm no cron/schedule symbols schedule a future run.",
+  "verificationStatus": "claimed",
+  "evidence": "no executable coverage - absence/scope claim exercised by no regression-gate check (no positive code artifact in the gated projects); requires the interactive run in validationCriteria, none recorded.",
+  "lastVerified": ""
+ },
+ {
+  "id": "delta-codebase-indexing",
+  "kiloBehavior": "Known limitation: no repository index; CAD context is a per-session sidecar created by /init.",
+  "kiloSourceRef": "kilo@286c1cc:packages/kilo-indexing/src/config.ts#IndexingConfig",
+  "forgeDest": "/init -> DoInitContext -> McpBuild.SetCadContext writes <sid>.cadctx.json (CadCtxPath), folded via CadContextSummary",
+  "validationCriteria": "Confirm no repo-index command exists; run /init and confirm only a <sid>.cadctx.json sidecar is written and folded into the next system prompt.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-git-worktrees-snapshot-restore",
+  "kiloBehavior": "Known limitation: revert is conversation-only (CAD model untouched); no document snapshot restore and no git worktrees.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/snapshot/index.ts#restore",
+  "forgeDest": "revertBookkeeping + host history truncation only; no SolidWorks document snapshot symbols; ForkSession copies transcript to fork-* sid only",
+  "validationCriteria": "Revert a turn that changed CAD, confirm transcript truncates but CAD model unchanged (rebuild by re-running prompt); confirm no snapshot or worktree object created.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-mcp-marketplace-registry",
+  "kiloBehavior": "Known limitation: no MCP marketplace/registry install; servers added manually in Settings or mcp.json.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/marketplace/installer.ts#buildMcpEntry",
+  "forgeDest": "mcpAdd/mcpUpdate via Settings or %APPDATA%\\Forge\\mcp.json servers[] only",
+  "validationCriteria": "Confirm Settings MCP offers only add/edit from manual fields and no marketplace/install-from-registry button exists.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-repo-local-mcp-json",
+  "kiloBehavior": "Known limitation: no per-folder .mcp.json read; project scope is assembly-keyed (%APPDATA%\\Forge\\mcp-projects\\<hash>.json).",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/kilocode/mcp-migrator.ts#migrate",
+  "forgeDest": "ProjectKeyForAssembly -> %APPDATA%\\Forge\\mcp-projects\\<hash>.json; no per-folder .mcp.json reader",
+  "validationCriteria": "Place a .mcp.json beside the assembly, restart, confirm it is ignored and effective config comes from global mcp.json + assembly-keyed project file.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-full-model-pricing-data",
+  "kiloBehavior": "Known limitation: pricing carries live per-1M prices only where upstream /models feed offers them; elsewhere UI says pricing unknown and unknown Go ids fall back to approximate 128k window. No prices invented.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/provider/provider.ts#cost",
+  "forgeDest": "pricing vs pricingUnknown in ModelInfo; mdetail/mbadge pricing-unknown rendering",
+  "validationCriteria": "Open detail for an unpriced model and confirm pricing unknown shown (no $ figure); open unknown Go id and confirm ~128k approximate window with no invented price.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-fork-share-beyond-local",
+  "kiloBehavior": "Known limitation: fork is local-only (new sid via ForkSession); /share is a local file export (DoShareTranscript) with no remote link service; revokeShare is an unwired stub reporting auto-expiry.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/share/session.ts#SessionShare",
+  "forgeDest": "ForkSession; DoShareTranscript local forge-chat.md export; revokeShare stub",
+  "validationCriteria": "Fork a turn and confirm only a local fork-* sid created (no URL); run /share and confirm local file written with no remote link; call revokeShare and confirm stub message with no server call.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-structured-streaming-parts",
+  "kiloBehavior": "Known limitation: answers render as markdown text, not typed content parts.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/compaction.ts#SessionCompaction",
+  "forgeDest": "renderMarkdown/.mdplain only; no typed content-part renderer",
+  "validationCriteria": "Stream an answer with code/table, confirm DOM contains only markdown/plain nodes and no typed content-part elements.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gate 7 Panel JS syntax (node --check on solidworks/panel.html inline <script>) + gate 8 panel.html hash sweep (6 copies match source); 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-compaction-threshold-range",
+  "kiloBehavior": "Known limitation: threshold clamps to 1-100 (not Kilo wider range); reservedTokens<=0 is unset sentinel resolved per run to min(20000, per-model max output) via ResolveCompactionReserve/DefaultMaxOutput(); tailTurns normalizes 2..10 (panel clamps 1-10); context usage approximate for unknown windows.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/overflow.ts#usable",
+  "forgeDest": "setCompact clamp 1-100; ResolveCompactionReserve; ConfigureCompaction tail 2..10; CompactHistoryIfNeeded; ctxApprox",
+  "validationCriteria": "Set threshold 500 and confirm clamped to 100; set reserved 0 and confirm per-run min(20000,max-output); set tail 0/99 and confirm 2/10; confirm unknown-window usage labeled approx.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-throughput-caps",
+  "kiloBehavior": "Known limitation: storage/throughput bounds — newest 30 chats (saveSessions slice) with 100 turns each; follow-up queue cap 50; historyLoaded rescue renders at most 30 turns. Not Kilo behavior.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only storage/throughput bounds (30 chats/100 turns/queue 50/rescue 30); Kilo imposes no such fixed caps",
+  "forgeDest": "saveSessions slice 30; 100 turns each; Follow-up queue is full (50); historyLoaded 30-turn rescue cap",
+  "validationCriteria": "Save 31 chats and confirm oldest dropped; queue 51 items and confirm full(50) refusal; rescue with 40 host turns and confirm only 30 rendered.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-watchpaths-native-watcher",
+  "kiloBehavior": "Known limitation: watchPaths uses a 2s poll timer by design; no native filesystem watcher and no WatchFiles symbol.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Kilo MCP config has no watchpaths field (zero repo matches; schema packages/core/src/config/mcp.ts#Server carries only timeout/servers), so no native-watcher-vs-poll divergence to cite",
+  "forgeDest": "WatchPollMs/WatchTick/WatchBusy guard; no WatchFiles symbol",
+  "validationCriteria": "Grep for WatchFiles and confirm zero hits; touch a watched path and confirm restart latency consistent with ~2s poll, not instant native event.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-opencode-go-spend-breakdown",
+  "kiloBehavior": "Known limitation: usageGo covers percent used, status, reset time (rolling/weekly/monthly) only; no per-model spend or cost breakdown.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/plugin/modal/models.ts#pricing",
+  "forgeDest": "usageGo meters {rolling,weekly,monthly} + rawAvailable; renderUsageGo compact card",
+  "validationCriteria": "Open usageGo card and confirm 3 meters with percent/status/reset and no spend/cost field present in payload or DOM.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-anthropic-model-list",
+  "kiloBehavior": "Known limitation: Anthropic-wire endpoints expose no /models list; picker reports one fixed model and id must be set in config.json or a custom model entry.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/provider/provider.ts#aigateway",
+  "forgeDest": "anthropic preset + kind:anthropic customs fixed-model path; One fixed model on this provider - nothing to load.",
+  "validationCriteria": "Select anthropic preset, open picker, confirm One-fixed-model notice; set id via config.json/custom model and confirm it is used.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-custom-command-storage-scope",
+  "kiloBehavior": "Known limitation: no repo-local .kilo/command read; commands live in %APPDATA%\\Forge\\commands; frontmatter supports description/argument-hint/model only (not agent/tools); palette inserts /name for arg-needing commands instead of direct execution.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/config/config.ts#ConfigCommand",
+  "forgeDest": "%APPDATA%\\Forge\\commands; ForgeCommands reserved names; cmpAccept insert-vs-execute; expandCmdBody $ARGUMENTS/{{args}}/$args/$1..$9",
+  "validationCriteria": "Place a command in .kilo/command and confirm ignored; save a command with agent field and confirm rejected/ignored; invoke arg-needing command from palette and confirm /name inserted, not executed.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-always-loaded-rules-scope",
+  "kiloBehavior": "Known limitation: no AGENTS.md / repo-local .kilo/rules read; global + assembly-keyed project dirs only, no nested inheritance or globs; 8KB injected cap.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/instruction.ts#Service",
+  "forgeDest": "%APPDATA%\\Forge\\rules + rules-projects\\<assembly-key>; ForgeRules; McpBuild.ContextSection 8192 cap",
+  "validationCriteria": "Place AGENTS.md / .kilo/rules beside assembly and confirm ignored; nest a project rule subdir and confirm no inheritance; exceed 8KB and confirm honest truncation.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-task-list-todos-scope",
+  "kiloBehavior": "Known limitation: per-session local JSON only (%APPDATA%\\Forge\\agent\\<safe-sid>.todos.json); no cross-session global board, no dependency/blocks fields, no worktree/task isolation.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/tool/todo.ts#TodoWriteTool",
+  "forgeDest": "ForgeTodos per-sid file; {id,content,status,priority} only; TODOS_ITEMS",
+  "validationCriteria": "Create todos in sid A, switch to sid B, confirm list empty (no global board); attempt blocks/depends field and confirm rejected; confirm no worktree linkage.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-plan-approval-scope",
+  "kiloBehavior": "Known limitation: plan-review gate only, not full plan mode; CAD tools not auto-blocked beyond the agent awaiting the tool result; no plan-diff or step execution tracking.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/prompt/plan-mode.txt#plan_exit",
+  "forgeDest": "present_plan/plan_status + planDecision; ForgePlans.PendingPlan/LastPlan; McpBuild.ResolvePlan; no plan-diff/step tracker",
+  "validationCriteria": "Present a plan, confirm agent awaits decision but no CAD-tool lock list enforced; confirm no diff view or step-execution tracker exists.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-skills-scope",
+  "kiloBehavior": "Known limitation: no repo-local .kilo/skills read; skills live in %APPDATA%\\Forge\\skills only, no bundled resource files, no invocation args beyond name; loaded skills are prompt context (LoadedSection 8KB cap, next-run injection; load_skill returns body immediately), not executable code or tool grants.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/skill/index.ts#KILO_SKILL_PATTERN",
+  "forgeDest": "%APPDATA%\\Forge\\skills; ForgeSkills.LoadedSection 8192 cap; list_skills/load_skill {name} only",
+  "validationCriteria": "Place a skill under .kilo/skills and confirm ignored; load a skill and confirm body lands in prompt context next run (not a new tool); exceed 8KB loaded and confirm truncation.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (SW Debug/Release AnyCPU + x64, Inventor Debug/Release x64; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30) compile the cited host symbols; compile only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-tool-discovery-scope",
+  "kiloBehavior": "Known limitation: no remote tool registry; catalog is live local built-in + MCP list (ToolCatalog/DescribeTool); /tools reserved in ForgeCommands and panel-owned, cannot be overridden; policy editing stays in existing tool-policy UI.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/tool/registry.ts#KiloToolRegistry",
+  "forgeDest": "McpBuild.ToolCatalog/DescribeTool; /tools reserved; toolPolicySet in Tools browser",
+  "validationCriteria": "Query search_tools for a non-local tool and confirm absent; attempt custom /tools command and confirm reserved-name rejection; confirm policy edits route via toolPolicySet UI.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-workspace-roots-scope",
+  "kiloBehavior": "Known limitation: roots derived from active SolidWorks assembly + Forge config dir only (not user-edited list); no roots/list caching beyond in-process snapshot (RootsSnapshot/SnapshotRoots); no MCP sampling/elicitation support.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/mcp/index.ts#roots",
+  "forgeDest": "McpBridge.ConfigureRoots; RootsSnapshot/SnapshotRoots; no sampling/elicitation handlers",
+  "validationCriteria": "Confirm Settings roots list is read-only (no add/edit); restart and confirm snapshot recomputed (no disk cache); send sampling request and confirm unsupported.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "delta-session-tree-scope",
+  "kiloBehavior": "Known limitation: tree derived from panel-local metadata (forge_sessions parentSid/forkTurn, subParentSid from sidecars); server sessions carry no parent links (ForkSession copies transcript to fork-* sid only); subagent nodes from SubagentSessionsFor sidecars merged on historyLoaded; no filesystem/git snapshot per branch — fork is conversation-only.",
+  "kiloSourceRef": "kilo@286c1cc:packages/opencode/src/session/session.ts#fork",
+  "forgeDest": "forge_sessions parentSid/forkTurn/subParentSid; PENDING_FORK/recordTurn; SubagentSessionsFor sidecars; ForkSession fork-* sid",
+  "validationCriteria": "Fork a turn, confirm server sid has no parent link and panel derives nesting locally; delete sidecars and confirm subagent nodes vanish; confirm no filesystem/git snapshot created per branch.",
+  "verificationStatus": "claimed",
+  "evidence": "regression-gate gates 1-6 (dotnet builds incl. SW Release x64) + gate 7 Panel JS syntax (node --check) + gate 8 panel.html hash sweep; 9/9 PASS per WAVE-LOG wave-2, 2026-11-30; compile/parse/deploy only, no behavioral run recorded, status stays claimed. Scope-delimitation row: gate covers only the cited scoped implementation; the absence/divergence itself is not behaviorally verified.",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "forge-create-plate",
+  "kiloBehavior": "N/A — Forge-only CAD op: build a plate/block primitive from a bare intent with fail-closed independent volume verification.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only; Kilo Code has no CAD surface.",
+  "forgeDest": "CreatePlate.Run / CreatePlate.IsIntent (solidworks/CreatePlate.cs) via Harness createIntent branch (solidworks/Harness/Harness.cs).",
+  "validationCriteria": "Harness run: created+verified+rebuildClean true, error null, volumeMm3 equals spec volume.",
+  "verificationStatus": "behaviourally-verified",
+  "evidence": "solidworks/Harness/tests/runs/result-06-create_plate-2026-11-30.json (ok:true, verified:true, volumeMm3=25000 for 50x50x10)",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "forge-create-sphere",
+  "kiloBehavior": "N/A — Forge-only CAD op: build a sphere primitive from a bare intent with fail-closed independent volume verification.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only; Kilo Code has no CAD surface.",
+  "forgeDest": "CreateSphere.Run / CreateSphere.IsIntent (solidworks/CreateSphere.cs) via Harness createIntent branch.",
+  "validationCriteria": "Harness run: created+verified+rebuildClean true, error null, volumeMm3 equals 4/3*pi*r^3.",
+  "verificationStatus": "behaviourally-verified",
+  "evidence": "solidworks/Harness/tests/runs/result-07-create_sphere-2026-11-30.json (ok:true, verified:true, volumeMm3=4188.79 for d=20)",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "forge-compound-create",
+  "kiloBehavior": "N/A — Forge-only CAD op: two-step create (primary solid + secondary feature fused on top face) or honest fail-closed refusal.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only; Kilo Code has no CAD surface.",
+  "forgeDest": "CompoundCreate.Parse/RoutePrimaryAction + CreateOnTop.AddOnTopFace (solidworks/CompoundCreate.cs) via Harness createIntent branch.",
+  "validationCriteria": "Harness run: primary created+verified; secondary either created+verified or refused with a geometric reason (never silently truncated).",
+  "verificationStatus": "behaviourally-verified",
+  "evidence": "solidworks/Harness/tests/runs/result-09-compound_full-2026-11-30.json (secondary boss verified, +71mm3); solidworks/Harness/tests/runs/result-08-compound_refused-2026-11-30.json (fail-closed refusal path; refusal size rationale under review)",
+  "lastVerified": "2026-11-30"
+ },
+ {
+  "id": "forge-recipe-execute",
+  "kiloBehavior": "N/A — Forge-only CAD op: parametric feature recipe (sketch rect -> extrude) executed to a native part with fail-closed flag AND.",
+  "kiloSourceRef": "NO-COUNTERPART@286c1cc: Forge-only; Kilo Code has no CAD surface.",
+  "forgeDest": "RecipeExecutor.Execute + Recipe.FromJObject (solidworks/RecipeExecutor.cs, solidworks/RecipeModels.cs) via Harness recipe branch; fixture solidworks/Harness/tests/request-03-recipe.json.",
+  "validationCriteria": "Fixture request-03 EXPECTEDRESULTS: Built/RebuildClean/NativeTree/DimsMatch/Verified true, FailedOp/Error null, bbox 100x50x10.",
+  "verificationStatus": "behaviourally-verified",
+  "evidence": "solidworks/Harness/tests/runs/result-03-recipe_fixture-2026-11-30.json (all five flags true, bbox exact, ApiTrail all ok)",
+  "lastVerified": "2026-11-30"
+ }
+]

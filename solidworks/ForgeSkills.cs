@@ -74,7 +74,8 @@ namespace Forge.SolidWorks
             try
             {
                 string s = SafeSid(sid);
-                Dictionary<string, PendingSkill> map = ReadAllMap();
+                bool truncated = false;
+                Dictionary<string, PendingSkill> map = ReadAllMap(out truncated);
                 List<string> names = new List<string>(map.Keys);
                 names.Sort(StringComparer.OrdinalIgnoreCase);
                 JArray arr = new JArray();
@@ -83,14 +84,20 @@ namespace Forge.SolidWorks
                     try
                     {
                         string body = map[n].Body ?? "";
-                        if (body.Length > MaxBodyChars) body = body.Substring(0, MaxBodyChars);
+                        if (body.Length > MaxBodyChars) { body = body.Substring(0, MaxBodyChars); truncated = true; }
                         arr.Add(new JObject { ["name"] = n, ["description"] = map[n].Description ?? "", ["body"] = body });
                     }
                     catch { }
                 }
                 JArray loaded = new JArray();
                 try { foreach (string n in LoadedNames(s)) loaded.Add(n); } catch { }
-                return new JObject { ["type"] = "skills", ["skills"] = arr, ["loaded"] = loaded, ["sid"] = s };
+                JObject payload = new JObject { ["type"] = "skills", ["skills"] = arr, ["loaded"] = loaded, ["sid"] = s };
+                if (truncated)
+                {
+                    payload["truncated"] = true;
+                    payload["status"] = "Some skills were truncated to caps on read; save again to persist the truncated form.";
+                }
+                return payload;
             }
             catch
             {
@@ -166,7 +173,8 @@ namespace Forge.SolidWorks
                     }
                     pendings.Add(new PendingSkill { Name = name, Description = desc, Body = body });
                 }
-                Dictionary<string, PendingSkill> existing = ReadAllMap();
+                bool dummyTrunc = false;
+                Dictionary<string, PendingSkill> existing = ReadAllMap(out dummyTrunc);
                 Dictionary<string, PendingSkill> finalSet = new Dictionary<string, PendingSkill>(StringComparer.OrdinalIgnoreCase);
                 foreach (string d in deletes)
                 {
@@ -250,7 +258,8 @@ namespace Forge.SolidWorks
                     error = "Skill name must match ^[a-z0-9][a-z0-9-_]{0,39}$ (lowercase, up to 40 chars).";
                     return null;
                 }
-                Dictionary<string, PendingSkill> map = ReadAllMap();
+                bool dummyTrunc2 = false;
+                Dictionary<string, PendingSkill> map = ReadAllMap(out dummyTrunc2);
                 if (!map.ContainsKey(n))
                 {
                     error = "Skill '" + n + "' not found — list skills to see what's saved.";
@@ -259,9 +268,15 @@ namespace Forge.SolidWorks
                 string desc = map[n].Description ?? "";
                 string body = map[n].Body ?? "";
                 if (body.Length > MaxBodyChars) body = body.Substring(0, MaxBodyChars);
-                try { AppendLoaded(s, n); } catch { }
+                string persistError = null;
+                try
+                {
+                    string appendError = null;
+                    if (!AppendLoaded(s, n, out appendError)) persistError = appendError;
+                }
+                catch { }
                 error = null;
-                return new JObject
+                JObject loaded = new JObject
                 {
                     ["type"] = "skill",
                     ["sid"] = s,
@@ -271,6 +286,17 @@ namespace Forge.SolidWorks
                     ["status"] = "loaded",
                     ["note"] = "Loaded skill '" + n + "' for this session."
                 };
+                if (!string.IsNullOrEmpty(persistError))
+                {
+                    try
+                    {
+                        string pn = persistError.Trim();
+                        if (pn.Length > 200) pn = pn.Substring(0, 200) + "…";
+                        loaded["persistNote"] = pn;
+                    }
+                    catch { }
+                }
+                return loaded;
             }
             catch (Exception ex)
             {
@@ -285,7 +311,8 @@ namespace Forge.SolidWorks
             {
                 List<string> names = LoadedNames(sid);
                 if (names.Count == 0) return "";
-                Dictionary<string, PendingSkill> map = ReadAllMap();
+                bool dummyTrunc3 = false;
+                Dictionary<string, PendingSkill> map = ReadAllMap(out dummyTrunc3);
                 StringBuilder sb = new StringBuilder();
                 sb.Append("## Loaded skills (session skills the user enabled)");
                 int appended = 0;
@@ -313,8 +340,9 @@ namespace Forge.SolidWorks
             catch { return ""; }
         }
 
-        private static Dictionary<string, PendingSkill> ReadAllMap()
+        private static Dictionary<string, PendingSkill> ReadAllMap(out bool truncated)
         {
+            truncated = false;
             Dictionary<string, PendingSkill> map = new Dictionary<string, PendingSkill>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -337,8 +365,8 @@ namespace Forge.SolidWorks
                         string desc;
                         string body;
                         TryParseFile(text, out desc, out body);
-                        if (body.Length > MaxBodyChars) body = body.Substring(0, MaxBodyChars);
-                        if (desc.Length > MaxDescriptionChars) desc = desc.Substring(0, MaxDescriptionChars);
+                        if (body.Length > MaxBodyChars) { body = body.Substring(0, MaxBodyChars); truncated = true; }
+                        if (desc.Length > MaxDescriptionChars) { desc = desc.Substring(0, MaxDescriptionChars); truncated = true; }
                         map[norm] = new PendingSkill { Name = norm, Description = desc, Body = body };
                     }
                     catch { }
@@ -375,7 +403,7 @@ namespace Forge.SolidWorks
                                 if (colon < 0) continue;
                                 string key = line.Substring(0, colon).Trim();
                                 if (!string.Equals(key, "description", StringComparison.OrdinalIgnoreCase)) continue;
-                                description = line.Substring(colon + 1).Trim();
+                                description = Unquote(line.Substring(colon + 1).Trim());
                             }
                             catch { }
                         }
@@ -395,6 +423,62 @@ namespace Forge.SolidWorks
             {
                 try { body = (text ?? ""); } catch { body = ""; }
             }
+        }
+
+        private static string Unquote(string value)
+        {
+            try
+            {
+                if (value == null) return "";
+                string v = value.Trim();
+                if (v.Length >= 2 && v[0] == '\'' && v[v.Length - 1] == '\'')
+                {
+                    return v.Substring(1, v.Length - 2).Replace("''", "'");
+                }
+                if (v.Length >= 2 && v[0] == '"' && v[v.Length - 1] == '"')
+                {
+                    string inner = v.Substring(1, v.Length - 2);
+                    StringBuilder sb = new StringBuilder(inner.Length);
+                    for (int i = 0; i < inner.Length; i++)
+                    {
+                        char c = inner[i];
+                        if (c == '\\' && i + 1 < inner.Length)
+                        {
+                            char n = inner[i + 1];
+                            if (n == '"' || n == '\\')
+                            {
+                                sb.Append(n);
+                                i++;
+                                continue;
+                            }
+                        }
+                        sb.Append(c);
+                    }
+                    return sb.ToString();
+                }
+                return v;
+            }
+            catch { return value ?? ""; }
+        }
+
+        private static bool NeedsYamlQuotes(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            if (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[value.Length - 1])) return true;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i];
+                if (c == ':' || c == '#' || c == '[' || c == ']' || c == '{' || c == '}' || c == ',' || c == '&' || c == '*' || c == '?' || c == '|' || c == '-' || c == '<' || c == '>' || c == '=' || c == '!' || c == '%' || c == '@' || c == '`' || c == '"' || c == '\\')
+                    return true;
+            }
+            return false;
+        }
+
+        private static string QuoteYamlValue(string value)
+        {
+            string v = value ?? "";
+            if (!NeedsYamlQuotes(v)) return v;
+            return "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
         }
 
         private static string SkillFile(string name)
@@ -552,19 +636,70 @@ namespace Forge.SolidWorks
             catch { throw; }
         }
 
+        private static readonly object SweepLock = new object();
+        private static readonly HashSet<string> SweptKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static void SweepStaleTmpOnce(string dest)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dest)) return;
+                string dir = null;
+                string baseName = null;
+                try { dir = Path.GetDirectoryName(dest); } catch { return; }
+                try { baseName = Path.GetFileName(dest); } catch { return; }
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(baseName)) return;
+                string key = null;
+                try { key = Path.GetFullPath(dest); } catch { key = dest; }
+                lock (SweepLock)
+                {
+                    try { if (!SweptKeys.Add(key)) return; } catch { return; }
+                }
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, baseName + ".*"); } catch { return; }
+                if (files == null) return;
+                int limit = files.Length < 64 ? files.Length : 64;
+                int removed = 0;
+                for (int i = 0; i < limit && removed < 32; i++)
+                {
+                    try
+                    {
+                        string f = files[i];
+                        if (string.IsNullOrEmpty(f)) continue;
+                        if (!f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) continue;
+                        DateTime w = File.GetLastWriteTimeUtc(f);
+                        if (DateTime.UtcNow - w < TimeSpan.FromHours(24)) continue;
+                        File.Delete(f);
+                        removed++;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+        }
+
         private static void WriteSkillFileAtomic(string name, string description, string body)
         {
             string dest = SkillFile(name);
             if (string.IsNullOrEmpty(dest)) throw new IOException("bad skill path");
+            SweepStaleTmpOnce(dest);
             string tmp = dest + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 try { Directory.CreateDirectory(Path.GetDirectoryName(dest)); }
                 catch { throw; }
-                string content = "---\ndescription: " + (description ?? "") + "\n---\n" + (body ?? "");
+                string content = "---\ndescription: " + QuoteYamlValue(description ?? "") + "\n---\n" + (body ?? "");
                 File.WriteAllText(tmp, content);
-                if (File.Exists(dest)) File.Replace(tmp, dest, null);
-                else File.Move(tmp, dest);
+                try
+                {
+                    if (File.Exists(dest)) File.Replace(tmp, dest, null);
+                    else File.Move(tmp, dest);
+                }
+                catch
+                {
+                    File.Copy(tmp, dest, true);
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             catch
             {
@@ -591,7 +726,8 @@ namespace Forge.SolidWorks
                 try { arr = JArray.Parse(File.ReadAllText(p)); }
                 catch { return result; }
                 if (arr == null) return result;
-                Dictionary<string, PendingSkill> map = ReadAllMap();
+                bool dummyTrunc4 = false;
+                Dictionary<string, PendingSkill> map = ReadAllMap(out dummyTrunc4);
                 HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (JToken t in arr)
                 {
@@ -611,50 +747,79 @@ namespace Forge.SolidWorks
             return result;
         }
 
-        private static void AppendLoaded(string sid, string name)
+        private static bool AppendLoaded(string sid, string name, out string error)
         {
-            string p = LoadedPath(sid);
-            if (string.IsNullOrEmpty(p)) return;
-            List<string> cur = new List<string>();
-            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            error = null;
             try
             {
-                if (File.Exists(p))
+                string p = LoadedPath(sid);
+                if (string.IsNullOrEmpty(p))
                 {
-                    JArray arr = JArray.Parse(File.ReadAllText(p));
-                    if (arr != null)
+                    error = "Couldn't persist loaded skills (bad session id) — reload the skill if it disappears.";
+                    return false;
+                }
+                List<string> cur = new List<string>();
+                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    if (File.Exists(p))
                     {
-                        foreach (JToken t in arr)
+                        JArray arr = JArray.Parse(File.ReadAllText(p));
+                        if (arr != null)
                         {
-                            try
+                            foreach (JToken t in arr)
                             {
-                                if (t == null || t.Type != JTokenType.String) continue;
-                                string n = SafeName((string)t);
-                                if (string.IsNullOrEmpty(n)) continue;
-                                if (seen.Add(n)) cur.Add(n);
+                                try
+                                {
+                                    if (t == null || t.Type != JTokenType.String) continue;
+                                    string n = SafeName((string)t);
+                                    if (string.IsNullOrEmpty(n)) continue;
+                                    if (seen.Add(n)) cur.Add(n);
+                                }
+                                catch { }
                             }
-                            catch { }
                         }
                     }
                 }
+                catch { }
+                if (seen.Contains(name)) return true;
+                cur.Add(name);
+                try { Directory.CreateDirectory(Path.GetDirectoryName(p)); }
+                catch (Exception ex)
+                {
+                    error = "Couldn't persist loaded skills (" + Bound(ex.Message, 200) + ") — reload the skill if it disappears.";
+                    return false;
+                }
+                SweepStaleTmpOnce(p);
+                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    JArray arr = new JArray();
+                    foreach (string n in cur) { try { arr.Add(n); } catch { } }
+                    File.WriteAllText(tmp, arr.ToString(Newtonsoft.Json.Formatting.None));
+                    try
+                    {
+                        if (File.Exists(p)) File.Replace(tmp, p, null);
+                        else File.Move(tmp, p);
+                    }
+                    catch
+                    {
+                        File.Copy(tmp, p, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { File.Delete(tmp); } catch { }
+                    error = "Couldn't persist loaded skills (" + Bound(ex.Message, 200) + ") — reload the skill if it disappears.";
+                    return false;
+                }
+                return true;
             }
-            catch { }
-            if (seen.Contains(name)) return;
-            cur.Add(name);
-            try { Directory.CreateDirectory(Path.GetDirectoryName(p)); } catch { }
-            string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            catch (Exception ex)
             {
-                JArray arr = new JArray();
-                foreach (string n in cur) { try { arr.Add(n); } catch { } }
-                File.WriteAllText(tmp, arr.ToString(Newtonsoft.Json.Formatting.None));
-                if (File.Exists(p)) File.Replace(tmp, p, null);
-                else File.Move(tmp, p);
-            }
-            catch
-            {
-                try { File.Delete(tmp); } catch { }
-                throw;
+                error = "Couldn't persist loaded skills (" + Bound(ex.Message, 200) + ") — reload the skill if it disappears.";
+                return false;
             }
         }
 

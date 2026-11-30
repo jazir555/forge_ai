@@ -1,0 +1,40 @@
+{
+  "startedUtc": "2026-11-30T22:11:27.0579539Z",
+  "Built": true,
+  "RebuildClean": true,
+  "NativeTree": true,
+  "DimsMatch": true,
+  "Path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-03/out\\harness-fixture-block.SLDPRT",
+  "FeatureCount": 19,
+  "Measured": {
+    "boundingBoxMm": {
+      "x": 100.0,
+      "y": 50.0,
+      "z": 10.0
+    }
+  },
+  "ApiTrail": [
+    {
+      "op": "sketch",
+      "api": "ISketchManager::InsertSketch",
+      "ok": true,
+      "note": "plane=Front entities=1"
+    },
+    {
+      "op": "extrude",
+      "api": "IFeatureManager::FeatureExtrusion3",
+      "ok": true,
+      "note": "sketch=base depthMm=10 dir=positive"
+    },
+    {
+      "op": "save",
+      "api": "IModelDocExtension::SaveAs",
+      "ok": true,
+      "note": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-03/out\\harness-fixture-block.SLDPRT"
+    }
+  ],
+  "Error": null,
+  "FailedOp": null,
+  "Verified": true,
+  "finishedUtc": "2026-11-30T22:11:28.8064913Z"
+}

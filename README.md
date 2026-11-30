@@ -35,7 +35,7 @@
 ## Why Forge is different
 
 - **It verifies, it doesn't bluff.** Every mutation is independently re-measured against the model (GroundTruth). If Forge can't do it, it says so — never a fake success.
-- **Bring your own key.** Forge calls *your* LLM provider directly — Anthropic, OpenAI, DeepSeek, OpenRouter, or a local model via Ollama. Your key never leaves your machine (DPAPI-encrypted, current-user scope). No account, no subscription, no middleman.
+- **Bring your own key.** Forge calls *your* LLM provider directly — Anthropic, OpenAI, DeepSeek, OpenRouter, or a local model via Ollama. DPAPI (current-user scope) protects the stored key at rest only; the key is still sent as `Authorization: Bearer` to the provider you select, and env-var keys were never DPAPI-protected. No account, no subscription, no middleman.
 - **Works with zero LLM.** A large part of the catalog routes through deterministic local parsing — free, offline, instant.
 
 ## Data & privacy
@@ -52,7 +52,7 @@ Forge is free and open source. The short version: nothing about your models or i
 
 - **Never collected (usage analytics):** your files, geometry, dimensions, feature tree, file names, paths, part names, screenshots, or BOM.
 - **Never collected (usage analytics):** your name, email, or account.
-- **Functional hosted intent parsing (not analytics):** sends the current prompt plus coarse assembly context (component names, centroid positions, materials) to `getforge.build` — see the "Settings cog" section in `docs/INSTALL.md`.
+- **Functional hosted intent parsing (not analytics, still applies with analytics OFF):** every cloud parse sends the raw prompt (secrets redacted) plus dimension names+values, feature/dependency names, selected features/dimensions, component names, centroid positions, materials, and recent prompts to `getforge.build` — see the "Settings cog" section in `docs/INSTALL.md`.
 - **Only when you opt in:** counts, error codes, tool names, part-vs-assembly, durations — and commands with real names masked to `<part>` / `<file>` before they leave your machine.
 - **Install identity is a random GUID**, not your device — it can't be reversed to you.
 - **Values are bucketed** so no single row can be re-identified.

@@ -51,7 +51,15 @@ namespace Forge.SolidWorks
             string docKey = SessionMemory.KeyFor(model);
             var ctxObj = JObject.Parse(BuildContext(model));
             var recent = SessionMemory.Recent(docKey);
-            if (recent.Count > 0) ctxObj["recentCommands"] = new JArray(recent);   // resolve pronouns/references
+            var safeRecent = new List<string>(recent.Count);
+            foreach (var r in recent)
+            {
+                string sr;
+                try { sr = ForgeData.RedactSecrets(r); }
+                catch { sr = "[REDACTED]"; }
+                safeRecent.Add(sr);
+            }
+            if (safeRecent.Count > 0) ctxObj["recentCommands"] = new JArray(safeRecent);   // resolve pronouns/references
             // BYOK first: the user's own configured provider pays for the parse; null -> hosted path.
             string wireError = null;
             var direct = await IntentParseDirect.TryParse(prompt, ctxObj, ct, e => wireError = e);
@@ -63,7 +71,10 @@ namespace Forge.SolidWorks
                 return plan;
             }
 
-            var body = "{\"prompt\":" + JsonConvert.SerializeObject(prompt ?? "") + ",\"context\":" + ctxObj.ToString(Formatting.None) + "}";
+            string safePrompt;
+            try { safePrompt = ForgeData.RedactSecrets(prompt ?? ""); }
+            catch { safePrompt = "[REDACTED]"; }
+            var body = "{\"prompt\":" + JsonConvert.SerializeObject(safePrompt) + ",\"context\":" + ctxObj.ToString(Formatting.None) + "}";
             try
             {
                 using (var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/intent"))

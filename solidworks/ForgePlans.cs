@@ -80,26 +80,74 @@ namespace Forge.SolidWorks
             };
         }
 
-        private static void SaveLast(string key, JObject payload)
+        private static int SweptStaleTmps = 0;
+
+        private static void SweepStaleTmps()
         {
             try
             {
-                string p = PlanPath(key);
-                if (p == null || payload == null) return;
-                string tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
-                try
+                if (System.Threading.Interlocked.Exchange(ref SweptStaleTmps, 1) != 0) return;
+                string dir = null;
+                try { dir = AgentDir(); } catch { return; }
+                if (string.IsNullOrEmpty(dir)) return;
+                string[] files = null;
+                try { files = Directory.GetFiles(dir, "*.plan.json.*.tmp"); } catch { return; }
+                if (files == null) return;
+                DateTime cut = DateTime.UtcNow - TimeSpan.FromHours(24);
+                int n = 0;
+                for (int i = 0; i < files.Length; i++)
                 {
-                    File.WriteAllText(tmp, payload.ToString(Newtonsoft.Json.Formatting.None));
-                    if (File.Exists(p)) File.Replace(tmp, p, null);
-                    else File.Move(tmp, p);
-                }
-                catch
-                {
-                    try { File.Delete(tmp); } catch { }
-                    throw;
+                    if (n >= 100) break;
+                    string f = null;
+                    try { f = files[i]; } catch { continue; }
+                    if (string.IsNullOrEmpty(f)) continue;
+                    try
+                    {
+                        DateTime w = File.GetLastWriteTimeUtc(f);
+                        if (w > cut) continue;
+                    }
+                    catch { continue; }
+                    try { File.Delete(f); n++; } catch { }
                 }
             }
             catch { }
+        }
+
+        private static string SaveLast(string key, JObject payload)
+        {
+            try { SweepStaleTmps(); } catch { }
+            string tmp = null;
+            try
+            {
+                string p = PlanPath(key);
+                if (p == null || payload == null) return "invalid plan path or payload";
+                tmp = p + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, payload.ToString(Newtonsoft.Json.Formatting.None));
+                    try
+                    {
+                        if (File.Exists(p)) File.Replace(tmp, p, null);
+                        else File.Move(tmp, p);
+                    }
+                    catch
+                    {
+                        File.Copy(tmp, p, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    try { if (tmp != null) File.Delete(tmp); } catch { }
+                    return ex.Message;
+                }
+            }
+            catch (Exception ex)
+            {
+                try { if (tmp != null) File.Delete(tmp); } catch { }
+                return ex.Message;
+            }
+            return null;
         }
 
         private static JObject LoadLastFile(string key)
@@ -223,7 +271,8 @@ namespace Forge.SolidWorks
                 done = rec;
                 try { payload = Snapshot(rec); } catch { payload = null; }
             }
-            try { SaveLast(key, payload); } catch { }
+            string saveErr = null;
+            try { saveErr = SaveLast(key, payload); } catch (Exception ex) { saveErr = ex.Message; }
             if (gate != null)
             {
                 try { gate.TrySetResult("timeout:"); } catch { }
@@ -232,6 +281,7 @@ namespace Forge.SolidWorks
             {
                 try { Emit(payload); } catch { }
             }
+            if (saveErr != null) return false;
             return done != null;
         }
 
@@ -256,7 +306,8 @@ namespace Forge.SolidWorks
                 done = rec;
                 try { payload = Snapshot(rec); } catch { payload = null; }
             }
-            try { SaveLast(key, payload); } catch { }
+            string saveErr2 = null;
+            try { saveErr2 = SaveLast(key, payload); } catch (Exception ex) { saveErr2 = ex.Message; }
             if (gate != null)
             {
                 try { gate.TrySetResult("cancelled:"); } catch { }
@@ -265,20 +316,21 @@ namespace Forge.SolidWorks
             {
                 try { Emit(payload); } catch { }
             }
+            if (saveErr2 != null) return false;
             return done != null;
         }
 
-        public static bool ResolvePlan(string sid, string planId, string decision, string note)
+        public static string ResolvePlan(string sid, string planId, string decision, string note)
         {
             try
             {
                 string d = (decision ?? "").Trim().ToLowerInvariant();
-                if (d != "approve" && d != "reject" && d != "revise") return false;
+                if (d != "approve" && d != "reject" && d != "revise") return "Unknown plan decision — use approve, reject, or revise.";
                 string n = (note ?? "").Trim();
                 if (n.Length > 500) n = n.Substring(0, 500);
                 string key = SafeSid(sid);
                 string want = (planId ?? "").Trim();
-                if (want.Length == 0) return false;
+                if (want.Length == 0) return "Missing plan id — no pending plan to decide.";
                 PlanRecord done = null;
                 JObject payload = null;
                 TaskCompletionSource<string> gate = null;
@@ -286,8 +338,8 @@ namespace Forge.SolidWorks
                 {
                     PlanRecord rec = null;
                     try { Pending.TryGetValue(key, out rec); } catch { rec = null; }
-                    if (rec == null) return false;
-                    if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return false;
+                    if (rec == null) return "No pending plan '" + want + "' — it may already be decided or timed out.";
+                    if (!string.Equals(rec.Id, want, StringComparison.Ordinal)) return "No pending plan '" + want + "' — it may already be decided or timed out.";
                     rec.Status = d == "approve" ? "approved" : (d == "reject" ? "rejected" : "revised");
                     rec.Note = n;
                     try { Last[key] = rec; } catch { }
@@ -296,7 +348,8 @@ namespace Forge.SolidWorks
                     done = rec;
                     try { payload = Snapshot(rec); } catch { payload = null; }
                 }
-                try { SaveLast(key, payload); } catch { }
+                string saveErr3 = null;
+                try { saveErr3 = SaveLast(key, payload); } catch (Exception ex) { saveErr3 = ex.Message; }
                 if (gate != null)
                 {
                     try { gate.TrySetResult(d + ":" + n); } catch { }
@@ -305,9 +358,25 @@ namespace Forge.SolidWorks
                 {
                     try { Emit(payload); } catch { }
                 }
-                return done != null;
+                if (saveErr3 != null) return "Plan '" + want + "' decided but not persisted (" + saveErr3 + ").";
+                if (done == null) return "No pending plan '" + want + "' — it may already be decided or timed out.";
+                return null;
             }
-            catch { return false; }
+            catch (Exception ex) { return "Couldn't record the plan decision (" + ex.Message + ")."; }
+        }
+
+        public static void Evict(string sid)
+        {
+            try
+            {
+                string key = SafeSid(sid);
+                lock (Sync)
+                {
+                    try { Pending.Remove(key); } catch { }
+                    try { Last.Remove(key); } catch { }
+                }
+            }
+            catch { }
         }
 
         public static JObject PendingPlan(string sid)

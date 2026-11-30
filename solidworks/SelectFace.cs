@@ -56,7 +56,7 @@ namespace Forge.SolidWorks
 
             await emit("Finder", "scanning planar faces", "run", null);
             object[] bodies = null;
-            try { bodies = part.GetBodies2((int)swBodyType_e.swSolidBody, false) as object[]; }
+            try { bodies = part.GetBodies2((int)swBodyType_e.swSolidBody, true) as object[]; }
             catch (Exception ex) { res.Error = "Couldn't read the part's solid bodies: " + ex.Message; return res; }
             var planars = CollectPlanarFaces(bodies);
             if (planars.Count == 0)

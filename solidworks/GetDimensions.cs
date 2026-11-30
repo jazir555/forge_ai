@@ -8,7 +8,7 @@ using SolidWorks.Interop.swconst;
 
 namespace Forge.SolidWorks
 {
-    public class DimRow { public string Name; public double ValueMm; public string Feature; }
+    public class DimRow { public string Name; public double ValueMm; public string Feature; public bool IsAngular; }
 
     public class GetDimensionsResult
     {
@@ -59,7 +59,8 @@ namespace Forge.SolidWorks
                         try { var sv = d.GetSystemValue3((int)swInConfigurationOpts_e.swThisConfiguration, null) as double[]; if (sv != null && sv.Length > 0) val = sv[0]; }
                         catch { }
                         if (double.IsNaN(val)) { try { val = d.SystemValue; } catch { } }
-                        res.Rows.Add(new DimRow { Name = dn ?? "?", ValueMm = val * 1000.0, Feature = fname });
+                        bool isAng = false; try { isAng = d.GetType() == 3; } catch { }
+                        res.Rows.Add(new DimRow { Name = dn ?? "?", ValueMm = isAng ? val * 180.0 / Math.PI : val * 1000.0, Feature = fname, IsAngular = isAng });
                         res.Count++;
                     }
                     dd = feat.GetNextDisplayDimension(dd) as DisplayDimension;
@@ -75,7 +76,7 @@ namespace Forge.SolidWorks
             foreach (var r in res.Rows)
             {
                 if (shown++ >= 24) { sb.Append("\n… (" + (res.Count - 24) + " more)"); break; }
-                sb.Append("\n• " + r.Name + " = " + r.ValueMm.ToString("0.###", CultureInfo.InvariantCulture) + " mm");
+                sb.Append("\n• " + r.Name + " = " + r.ValueMm.ToString("0.###", CultureInfo.InvariantCulture) + (r.IsAngular ? " deg" : " mm"));
             }
             res.Info = sb.ToString();
             return res;

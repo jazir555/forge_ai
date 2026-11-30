@@ -105,14 +105,14 @@ namespace Forge.SolidWorks
             if (hits.Count == 0)
             {
                 res.NeedsConfirm = true;
-                res.Question = "Which dimension? This part has: " + string.Join(", ", dims.Take(6).Select(d => d.Short + " (" + Trim(d.CurMm) + "mm)")) + ".";
+                res.Question = "Which dimension? This part has: " + string.Join(", ", dims.Take(6).Select(d => d.Short + " (" + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm") + ")")) + ".";
                 await emit("Gauge", null, "fail", "dim not resolved — asking");
                 return res;
             }
             if (hits.Count > 1)
             {
                 res.NeedsConfirm = true;
-                res.Question = "That matches " + hits.Count + " dimensions — which one? " + string.Join(" · ", hits.Take(6).Select(d => d.Full + " = " + Trim(d.CurMm) + "mm")) + ".";
+                res.Question = "That matches " + hits.Count + " dimensions — which one? " + string.Join(" · ", hits.Take(6).Select(d => d.Full + " = " + Trim(d.CurMm) + (d.IsAngular ? "deg" : "mm"))) + ".";
                 await emit("Gauge", null, "fail", hits.Count + " candidate dims");
                 return res;
             }
@@ -130,16 +130,19 @@ namespace Forge.SolidWorks
             if (Math.Abs(before[cfg] - reqMm) <= EpsMm)
             {
                 res.AlreadyDone = true; res.Verified = true; res.AfterInConfigMm = before[cfg]; res.OtherConfigsUnchanged = true;
-                res.Info = dim.Full + " is already " + Trim(reqMm) + "mm in " + cfg + " — nothing to change.";
-                await emit("Scribe", null, "done", "already " + Trim(reqMm) + "mm in " + cfg);
+                string u0 = dim.IsAngular ? "deg" : "mm";
+                res.Info = dim.Full + " is already " + Trim(reqMm) + u0 + " in " + cfg + " — nothing to change.";
+                await emit("Scribe", null, "done", "already " + Trim(reqMm) + u0 + " in " + cfg);
                 return res;
             }
 
-            await emit("Gauge", null, "done", "setting " + Short(dim.Full) + " to " + Trim(reqMm) + "mm in " + cfg + " only");
+            string uu = dim.IsAngular ? "deg" : "mm";
+            await emit("Gauge", null, "done", "setting " + Short(dim.Full) + " to " + Trim(reqMm) + uu + " in " + cfg + " only");
             await emit("Scribe", "writing the config-specific value", "run", null);
 
             int st = int.MinValue;
-            try { st = dim.Dim.SetSystemValue3(reqMm / 1000.0, (int)swInConfigurationOpts_e.swSpecifyConfiguration, new string[] { cfg }); }
+            double sysVal = dim.IsAngular ? reqMm * Math.PI / 180.0 : reqMm / 1000.0;
+            try { st = dim.Dim.SetSystemValue3(sysVal, (int)swInConfigurationOpts_e.swSpecifyConfiguration, new string[] { cfg }); }
             catch (Exception ex) { res.Error = "SetSystemValue3 threw (" + ex.GetType().Name + ") — the part is unchanged."; await emit("Scribe", null, "fail", res.Error); return res; }
             try { model.ForceRebuild3(false); } catch { }
             res.RebuildErrors = SafeWhatsWrong(model);
@@ -150,26 +153,26 @@ namespace Forge.SolidWorks
             var after = ReadPerConfig(model, dim.Full, configNames, origActive);
             res.AfterInConfigMm = after[cfg];
             res.OtherConfigsUnchanged = configNames.Where(n => n != cfg).All(n => Math.Abs(before[n] - after[n]) <= EpsMm);
-            res.Diag += "before=[" + string.Join(",", configNames.Select(n => n + ":" + Trim(before[n]))) + "] after=[" + string.Join(",", configNames.Select(n => n + ":" + Trim(after[n]))) + "]";
+            res.Diag += "before=[" + string.Join(",", configNames.Select(n => n + ":" + Trim(before[n]) + uu)) + "] after=[" + string.Join(",", configNames.Select(n => n + ":" + Trim(after[n]) + uu)) + "]";
 
             bool landed = Math.Abs(after[cfg] - reqMm) <= Math.Max(EpsMm, 1e-4 * reqMm);
             res.Verified = landed && res.OtherConfigsUnchanged && res.RebuildErrors == 0;
             if (!res.Verified)
             {
-                res.Error = !landed ? "The value didn't take in " + cfg + " (read back " + Trim(after[cfg]) + "mm, wanted " + Trim(reqMm) + "mm). " + res.Diag
+                res.Error = !landed ? "The value didn't take in " + cfg + " (read back " + Trim(after[cfg]) + uu + ", wanted " + Trim(reqMm) + uu + "). " + res.Diag
                           : !res.OtherConfigsUnchanged ? "The change bled into other configurations — per-config scoping failed. " + res.Diag
                           : "The write left " + res.RebuildErrors + " rebuild error(s). " + res.Diag;
                 await emit("Sentinel", null, "fail", res.Error);
                 return res;
             }
 
-            await emit("Sentinel", null, "done", Short(dim.Full) + ": " + Trim(res.BeforeInConfigMm) + " → " + Trim(res.AfterInConfigMm) + "mm in " + cfg + " only · others held · clean");
-            res.Info = "Set " + dim.Full + " to " + Trim(res.AfterInConfigMm) + "mm in " + cfg + " only (the other config" +
-                       (configNames.Length - 1 == 1 ? "" : "s") + " unchanged at " + Trim(before[configNames.First(n => n != cfg)]) + "mm). One Ctrl+Z restores it; Forge didn't save.";
+            await emit("Sentinel", null, "done", Short(dim.Full) + ": " + Trim(res.BeforeInConfigMm) + " → " + Trim(res.AfterInConfigMm) + uu + " in " + cfg + " only · others held · clean");
+            res.Info = "Set " + dim.Full + " to " + Trim(res.AfterInConfigMm) + uu + " in " + cfg + " only (the other config" +
+                       (configNames.Length - 1 == 1 ? "" : "s") + " unchanged at " + Trim(before[configNames.First(n => n != cfg)]) + uu + "). One Ctrl+Z restores it; Forge didn't save.";
             return res;
         }
 
-        private class DimHit { public Dimension Dim; public string Full; public string Short; public string Feature; public double CurMm; public string[] TypeSyn; }
+        private class DimHit { public Dimension Dim; public string Full; public string Short; public string Feature; public double CurMm; public bool IsAngular; public string[] TypeSyn; }
 
         // reliable per-config read: activate each config, rebuild, read the RESOLVED active-config value, restore original.
         private static Dictionary<string, double> ReadPerConfig(IModelDoc2 model, string dimFull, string[] configNames, string origActive)
@@ -183,7 +186,7 @@ namespace Forge.SolidWorks
                     model.ShowConfiguration2(n);
                     model.ForceRebuild3(false);
                     var d = model.Parameter(dimFull) as Dimension;
-                    if (d != null) mm = d.SystemValue * 1000.0;
+                    if (d != null) { int dt = 0; try { dt = d.GetType(); } catch { } mm = dt == 3 ? d.SystemValue * 180.0 / Math.PI : d.SystemValue * 1000.0; }
                 }
                 catch { }
                 map[n] = mm;
@@ -215,8 +218,9 @@ namespace Forge.SolidWorks
                             string full = null; try { full = d.FullName; } catch { }
                             if (!string.IsNullOrEmpty(full) && seen.Add(full))
                             {
-                                double mm = -1; try { mm = d.SystemValue * 1000.0; } catch { }
-                                list.Add(new DimHit { Dim = d, Full = full, Short = full.Split('@')[0], Feature = fname ?? "", CurMm = mm, TypeSyn = TypeSynonyms(d) });
+                                bool isAng = false; try { isAng = d.GetType() == 3; } catch { }
+                                double mm = -1; try { mm = isAng ? d.SystemValue * 180.0 / Math.PI : d.SystemValue * 1000.0; } catch { }
+                                list.Add(new DimHit { Dim = d, Full = full, Short = full.Split('@')[0], Feature = fname ?? "", CurMm = mm, IsAngular = isAng, TypeSyn = TypeSynonyms(d) });
                             }
                         }
                         dd = feat.GetNextDisplayDimension(dd) as DisplayDimension;
@@ -305,6 +309,7 @@ namespace Forge.SolidWorks
                 case "cm": case "centimeter": case "centimeters": return 10.0;
                 case "m": case "meter": case "meters": return 1000.0;
                 case "in": case "inch": case "inches": case "\"": return 25.4;
+                case "deg": case "degree": case "degrees": return 1.0;
                 default: return 1.0;
             }
         }

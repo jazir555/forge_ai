@@ -1,0 +1,17 @@
+{
+  "startedUtc": "2026-11-30T22:10:14.8643746Z",
+  "createIntent": "create a sphere diameter 20mm",
+  "handler": "create_sphere",
+  "created": true,
+  "verified": true,
+  "rebuildClean": true,
+  "volumeMm3": 4188.7902047863918,
+  "info": "Created a 20 mm sphere — 4,189 mm³ (expected ≈ 4,189), rebuild clean. One Ctrl+Z removes it; Forge didn't save.",
+  "error": null,
+  "createLog": [
+    "Builder | run | creating a 20 mm sphere",
+    "Sentinel | done | sphere 20 mm, 4,189 mm³ (expected ≈ 4,189 mm³), rebuild clean"
+  ],
+  "ok": true,
+  "finishedUtc": "2026-11-30T22:10:16.3530414Z"
+}

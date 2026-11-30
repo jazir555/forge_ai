@@ -37,9 +37,15 @@ Winget packaging: CI publishes only the signed artifact, so `winget/Forge.Forge.
 (Get-FileHash dist\Forge-Setup-<version>.signed.msi -Algorithm SHA256).Hash
 ```
 
-### Inventor MSI (draft scaffold, not built)
+### Inventor MSI (same generator, separate package)
 
-`installer/Product.Inventor.wxs` + `installer/Forge.Inventor.Setup.wixproj` are a draft/not-built scaffold for a future Inventor package. Neither `installer/build-msi.ps1` nor `.github/workflows/msi.yml` builds them — no build step exists on purpose; do not add one until the Inventor add-in builds green.
+`installer/Product.Inventor.wxs` + `installer/Forge.Inventor.Setup.wixproj` package the Inventor add-in (now building green) as **Forge-Inventor-Setup.msi**, using the same fragment generator as the SolidWorks package:
+
+```
+powershell -ExecutionPolicy Bypass -File installer\build-msi.ps1 -Inventor
+```
+
+This harvests the Inventor output into `installer/InventorFileComponents.wxs` (`InventorAddinFiles` group, gitignored) and writes `dist\Forge-Inventor-Setup-<version>.msi` (version from `Product.Inventor.wxs`). The Inventor package needs no RegAsm step — the `.addin` manifest registers via Inventor's Addins folder. The default (no flag) build is unchanged: `dist\Forge-Setup-<version>.msi` from the SolidWorks output.
 
 ## From source (current path)
 
@@ -110,7 +116,19 @@ Forge reads chat settings from `%APPDATA%\Forge\config.json`. **Provider API key
 
 `opencode-go` targets the sibling OpenCode Go subscription gateway at `https://opencode.ai/zen/go/v1` and routes per model id (`ProviderFactory.WirePathFor` / `ResolveFor`): chat-completions families (`glm` / `kimi` / `deepseek` / `mimo` / `longcat` / `hy` / `space-bunny` / `minimax`, per `OpenCodeGoChatFamilies` — digit-suffixed ids such as `hy3-preview`, `hy4` and `minimax-m3` are grouped under their leading family) stay on OpenAI-compatible chat; Responses-only `grok-*`, `gpt-*-luna`, `muse-spark-*` go through the `OpenAiResponsesClient` (POST `<base>/responses`, `IsResponsesModel`); Messages-only `qwen3.7`/`3.8` and `qwen3.*-max/plus`, `jev`, `claude-*`, `gemini-*` go through `AnthropicClient` pointed at the zen/go base URL (`IsGoMessagesModel`). The model picker lists all three families (the family filter admits any id whose wire path is not `chat`). A paid subscription key is still required (no `public` fallback — with no key Forge refuses with `OpenCode Go subscription required`), and `x-opencode-session` is now stamped per run (`ProviderOptions.SessionId` preferred over the static provider, so concurrent runs never share a session id). Subscription usage/limits are surfaced through the `usageGo` panel→host action: with `opencode-go` active the context popover shows a Usage affordance that posts `{action:"usageGo"}`, and the host replies `{type:"usageGo", meters:{rolling,weekly,monthly}, rawAvailable}` (or an `error` when the provider is not opencode-go / no key / no subscription), rendered as a compact card with percent used, status (`ok` / `rate-limited`) and localized reset time per meter — three meters, no spend/cost breakdown — plus a "limits not reported by the gateway" note when `rawAvailable` is false. Unknown Go model ids use the approximate 128k context-window fallback — no per-model window numbers are invented.
 
-Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom slug like `openai-compatible` maps to `FORGE_PROVIDER_KEY_OPENAI_COMPATIBLE`.
+Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom slug like `corp-gw` maps to `FORGE_PROVIDER_KEY_CORP_GW` (`openai-compatible` is a reserved built-in slug — never use it as a custom slug).
+
+| Picker slug | `config.json` `provider` (client id) |
+|---|---|
+| `deepseek` | `openai-compatible` |
+| `openrouter` | `openai-compatible` |
+| `nvidia` | `openai-compatible` |
+| `openai` | `openai-compatible` |
+| `opencode` | `openai-compatible` |
+| `opencode-go` | `openai-compatible` |
+| `ollama` | `openai-compatible` |
+| `anthropic` | `anthropic` |
+| `corp-gw` (custom example) | `openai-compatible` (or `anthropic`, per the custom `kind`) |
 
 1. Create `%APPDATA%\Forge\config.json`:
 
@@ -159,7 +177,7 @@ Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom 
 | `customProviders[]` | `{ "slug", "label", "kind": "openai-compatible"|"anthropic", "baseUrl", "headers": {...} }` | Settings → Custom providers |
 | `agents[]` | `[{ "name", "description", "systemPrompt", "tools[]", "model" }]` — max 12 roles, unique non-empty names, built-in names (`general`/`explore`/`verifier`) overridable once; `tools` is an array of tool-name strings (blank = all tools); `model` blank/`null` = current chat model | `/agents` roster, Settings → Subagents, hand-edited `config.json` |
 
-Custom-provider `headers` values are stored **as raw templates** in `config.json` (plain config values, not DPAPI secrets) and support `{env:VAR}`, `${VAR}` and `%VAR%` templating. `ParseProviderHeaders` keeps the template verbatim; `ExpandedProviderHeaders` → `ExpandEnvTokens` resolves `{env:VAR}` against the process environment **at request time** into `ProviderOptions.Headers` / `McpBuild.ProviderHeaders`. Unresolved tokens are left in place and reported. MCP server request `headers` in `mcp.json` are likewise plain config values but **do** expand the same three token forms at use time (`McpBridge.ExpandHeaderValue`, per request on both HTTP transports); stdio `env`/`cwd` pass through verbatim. The base URL is checked against other custom providers and built-in presets, reserved built-in slugs are rejected, and at most 20 custom providers are allowed. Removing the active custom provider falls back to DeepSeek; its key and model ids are kept on disk.
+Custom-provider `headers` values are stored **as raw templates** in `config.json` (plain config values, not DPAPI secrets) and support `{env:VAR}`, `${VAR}` and `%VAR%` templating. `ParseProviderHeaders` keeps the template verbatim; `ExpandedProviderHeaders` → `ExpandEnvTokens` resolves `{env:VAR}` against the process environment **at request time** into `ProviderOptions.Headers` / `McpBuild.ProviderHeaders`. Unresolved tokens are left in place and reported. MCP server request `headers` in `mcp.json` are likewise plain config values but **do** expand the same three token forms at use time (`McpBridge.ExpandHeaderValue`, per request on both HTTP transports); stdio `env` values expand `{env:VAR}`/`${VAR}`/`%VAR%` at launch (matching `McpBridge.ExpandHeaderValue`) and auth-family keys throw on unexpanded placeholders; `cwd` expands the same three token forms via `ExpandAndCheckCwd` and throws on unexpanded placeholders. The base URL is checked against other custom providers and built-in presets, reserved built-in slugs are rejected, and at most 20 custom providers are allowed. Removing the active custom provider falls back to DeepSeek; its key and model ids are kept on disk.
 
 ## Multi-part builds via the SolidWorks-MCP server (optional)
 
@@ -178,17 +196,19 @@ Override the launch in `%APPDATA%\Forge\mcp.json`. Each `servers[]` entry takes 
   "servers": [
     { "name": "default", "type": "stdio", "command": "uvx", "args": ["solidworks-mcp"], "env": {}, "cwd": "", "enabled": true, "timeoutMs": 300000,
       "watchPaths": [], "alwaysAllow": [], "disabledTools": [] },
-    { "name": "remote", "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer <token>" }, "enabled": true, "timeoutMs": 15000 },
+    { "name": "remote", "type": "http", "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer {env:MY_MCP_TOKEN}" }, "enabled": true, "timeoutMs": 15000 },
     { "name": "legacy", "type": "sse", "url": "https://example.com/sse", "enabled": true,
       "oauth": { "clientId": "<id>", "authorizationUrl": "https://example.com/authorize", "tokenUrl": "https://example.com/token", "scope": ["mcp"], "redirectPort": 53821 } }
   ]
 }
 ```
 
-- For `stdio`, `command` (+ `args`) launches the server; `env` adds environment variables verbatim (no token expansion) and `cwd` sets the working directory.
+Never paste a raw token into `mcp.json`; raw headers persist plaintext — use `{env:VAR}`.
+
+- For `stdio`, `command` (+ `args`) launches the server; `env` values expand `{env:VAR}` / `${VAR}` / `%VAR%` at launch and `cwd` sets the working directory. Auth-family keys throw on unexpanded placeholders just like HTTP headers.
 - For `type: "http"`, `url` is required and `headers` are sent on each request, with `{env:VAR}` / `${VAR}` / `%VAR%` tokens expanded at use time (`ExpandHeaderValue`). Both JSON and SSE responses are accepted, and a `Mcp-Session-Id` returned by the server is echoed on later calls. Failed HTTP connections are re-handshaken on the next route.
 - For `type: "sse"` (legacy SSE-only transport), `url` is the event-stream endpoint: the bridge opens a GET event stream, discovers the POST endpoint, then POSTs JSON-RPC to it. Header expansion and OAuth apply the same as `http`.
-- `oauth` enables per-server OAuth: `StartOAuthAsync` runs a PKCE flow through the system browser with a `127.0.0.1` loopback listener (default port 53821, overridable via `redirectPort`), stores the DPAPI-encrypted token in `%APPDATA%\Forge\mcp-oauth\` as one hashed file per server per project/credential (SHA-256 of project scope + server + `tokenUrl` + `clientId`, with a legacy server-only hash fallback; never in `mcp.json`), injects it as a Bearer token per request with proactive refresh, and surfaces `none` / `configured` / `authenticated` / `expired` / `needs_auth` status with a Sign in / Sign out UI.
+- `oauth` enables per-server OAuth: `StartOAuthAsync` runs a PKCE flow through the system browser with a `127.0.0.1` loopback listener (default port 53821, overridable via `redirectPort`), stores the DPAPI-encrypted token in `%APPDATA%\Forge\mcp-oauth\` as one hashed file per server per project/credential (SHA-256 of project scope + server + `tokenUrl` + `clientId`; old-scope files are not reused; never in `mcp.json`), injects it as a Bearer token per request with proactive refresh, and surfaces `none` / `configured` / `authenticated` / `expired` / `needs_auth` status with a Sign in / Sign out UI.
 - Timeouts: `timeoutMs` is the per-call timeout in **milliseconds** — default **300000 ms (300 s) for stdio / 15000 ms (15 s) for HTTP**, with a **1 s minimum** in config. Stdio keeps a long default because the first run can download the MCP package and the server may start slowly; remote HTTP stays short for Kilo parity (15 s). `startTimeoutMs` covers launch+handshake and follows `timeoutMs` when unset, but the initialize handshake is bumped to **60 s** whenever the configured value is ≤ 30 s (so a legacy 30 s config still gets a 60 s handshake). The Settings UI shows seconds. A separate catalog fetch is bounded to 60 s (`CatalogPerServerTimeoutMs`) so one dead server can't block the whole run.
 - `enabled: false` disables that server; multi-part builds will ask you to re-enable it. Routing is ordered failover across enabled servers.
 - `watchPaths` lists local paths that, when changed, auto-restart that server (2 s poll by design — no native file watcher). `alwaysAllow` and `disabledTools` are per-server glob lists applied to tool names (qualified `{server}_{tool}` or bare); disabled tools are filtered from the catalog.
@@ -267,9 +287,9 @@ The Kilo analogue is the plan/act flow with `plan` + `plan_exit` (a plan is pres
 
 Agent tools (in both plan and agent-loop catalogs): `present_plan {title, steps, risks}` emits a review card and awaits the user's decision; `plan_status` reports the pending/last plan. Schemas/caps: `title` 1–200 chars, `steps` 1–30 items of 1–240 chars each, `risks` 0–30 items of 1–240 chars each; validation failures arrive as non-terminal `{type:"status"}` messages. The tool waits up to 10 minutes for a decision and honors run cancellation (stop/`Esc` releases the wait); on approve it returns `Ok:true, Text:"Plan approved. Proceed."`, on reject/revise `Ok:false, Text:"Plan rejected/revised — <note>"`, on timeout `Ok:false` with a timeout note.
 
-Host action: `planDecision {sid, id, decision, note}` with `decision` one of `approve`/`reject`/`revise`; failures are non-terminal `{type:"status"}` and never `answer`. Host→panel payload: `{type:"plan", sid, id, title, steps, risks, status:"pending|approved|rejected|revised|timeout", note}` — sent on present, on every decision/timeout, and on session restore; the card passes through Send funnels unchanged. `plan` is informational (`INFORMATIONAL_TYPES`) and never ends a live turn. The last plan per session persists to `%APPDATA%\Forge\agent\<safe-sid>.plan.json` (`ForgePlans.PendingPlan`/`LastPlan`/`Payload`, resolved via `McpBuild.ResolvePlan(sid,id,decision,note)` → bool).
+Host action: `planDecision {sid, id, decision, note}` with `decision` one of `approve`/`reject`/`revise`; failures are non-terminal `{type:"status"}` and never `answer`. Host→panel payload: `{type:"plan", sid, id, title, steps, risks, status:"pending|approved|rejected|revised|timeout|cancelled", note}` — sent on present, on every decision/timeout, and on session restore; the card passes through Send funnels unchanged. `plan` is informational (`INFORMATIONAL_TYPES`) and never ends a live turn. The last plan per session persists to `%APPDATA%\Forge\agent\<safe-sid>.plan.json` (`ForgePlans.PendingPlan`/`LastPlan`/`Payload`, resolved via `McpBuild.ResolvePlan(sid,id,decision,note)` → bool).
 
-The panel renders a distinct `.plancard` with Approve / Revise / Reject buttons (Revise/Reject attach the note typed with the card), a status badge (`pending`/`approved`/`rejected`/`revised`/`timeout`), and collapse-on-terminal; `clearPanel` clears the card. `/plan` re-requests the current session's plan status in chat. `/plan` is a reserved built-in in `ForgeCommands`, so it appears in the command-palette roster and cannot be overridden by a custom command.
+The panel renders a distinct `.plancard` with Approve / Revise / Reject buttons (Revise/Reject attach the note typed with the card), a status badge (`pending`/`approved`/`rejected`/`revised`/`timeout`/`cancelled`), and collapse-on-terminal; `clearPanel` clears the card. `/plan` re-requests the current session's plan status in chat. `/plan` is a reserved built-in in `ForgeCommands`, so it appears in the command-palette roster and cannot be overridden by a custom command.
 
 ### Model picker
 
@@ -403,7 +423,7 @@ On-demand tool search (the Kilo analogue is the tool catalog discovery for large
 - Agent tools (in both plan and agent-loop catalogs): `search_tools {query, limit?}` searches the catalog, `describe_tool {name}` describes one tool by name. Both are read-only introspection: no approval gate, `SeenTools` recorded, never throws into the loop.
 - Host actions/payloads: `toolsCatalog {query, limit}` → `{type:"toolsCatalog", query, limit, tools}` and `toolDescribe {name}` → `{type:"toolDescribe", name, tool}`; unknown names and errors arrive as non-terminal `{type:"status"}` messages, never `answer`.
 - Settings → Tools browser: debounced search posts `toolsCatalog`, a query/limit echo drops stale replies, each row shows a policy badge plus a schema expander with escaped JSON; 100-row display cap.
-- `/tools`: opens the Tools browser when typed in chat. `/tools` is not reserved in `ForgeCommands`, so a custom command named `tools` can be saved, but the panel's explicit `case "tools"` wins — the built-in browser always runs.
+- `/tools`: opens the Tools browser when typed in chat. `/tools` is reserved in `ForgeCommands` and panel-owned, so it appears in the command-palette roster and cannot be overridden by a custom command.
 - `toolsCatalog` / `toolDescribe` are informational (`INFORMATIONAL_TYPES`) and never finish a live turn.
 - Policy caveat: policy editing stays in the existing tool-policy UI; the browser is read-only for policy unless integration was feasible.
 
@@ -419,9 +439,9 @@ You can also paste files directly into the composer (`pasteAttach` → `ApplyPas
 
 ### Settings cog
 
-`⚙` opens Settings: provider dropdown; API-key row (hidden for Ollama, shown only when no key is stored); **Custom providers** (slug/label/kind/URL, headers with `{env:VAR}`); **Custom models** per slug; **Auto-compact** with `Compact at`, `Reserved tokens`, `Tail turns`; **Work style** (Review-first / High-autonomy); **Reasoning** display mode (Expanded/Preview/Headline) plus the effort row in the model picker; **Auto-approve** (master + read/build/destructive, always-allowed and denied lists); **Per-tool policy** dropdowns (explicit entries beat glob rules); **MCP servers** (add/edit/start/stop/enable/timeout/log/ping/OAuth sign-in, with env/cwd/headers/watchPaths/alwaysAllow/disabledTools/oauth + auth-status badge); **Notifications** toggle for OS toasts; theme toggle (follows OS by default); and a usage-analytics toggle labeled "Usage analytics (functional intent/Bifrost/provider calls still apply)" (default off).
+`⚙` opens Settings: provider dropdown; API-key row (hidden for Ollama, shown only when no key is stored); **Custom providers** (slug/label/kind/URL, headers with `{env:VAR}`); **Custom models** per slug; **Auto-compact** with `Compact at`, `Reserved tokens`, `Tail turns`; **Work style** (Review-first / High-autonomy); **Reasoning** display mode (Expanded/Preview/Headline) plus the effort row in the model picker; **Auto-approve** (master + read/build/destructive, always-allowed and denied lists); **Per-tool policy** dropdowns (explicit entries beat glob rules); **MCP servers** (add/edit/start/stop/enable/timeout/log/ping/OAuth sign-in, with env/cwd/headers/watchPaths/alwaysAllow/disabledTools/oauth + auth-status badge); **Notifications** toggle for OS toasts; theme toggle (follows OS by default); and a usage-analytics toggle labeled "Usage analytics (hosted intent + provider calls still apply; Bifrost/share paused while off)" (default off).
 
-The toggle label is literal: turning analytics off stops only anonymous masked usage events (`Telemetry`, opt-in, default off; "usage data = anonymous masked events only · off = nothing leaves this machine"). The remaining traffic is functional, not analytics: hosted intent parsing and cross-tool sync (`/api/intent`, `/api/act`, Bifrost feed) send the current prompt plus coarse model context (component names, centroid positions, materials), and your own provider calls go to the endpoint you configured. The dev-only panel capture (`%TEMP%\forge-capture`, behind `FORGE_PANEL_CAPTURE=1`) never records API keys.
+The toggle label is literal: turning analytics off stops only anonymous masked usage events (`Telemetry`, opt-in, default off) — Bifrost polling and `/share` are also paused while off. The remaining traffic is functional, not analytics: hosted intent parsing and cross-tool sync (`/api/intent`, `/api/act`) still apply with analytics off and send the raw prompt (secrets redacted) plus dimension names+values, feature/dependency names, selected features/dimensions, component names, centroid positions, materials, and recent prompts. Hosted/telemetry posts use `Authorization: Bearer` with the shared Forge-cloud key; your provider key is sent as `Authorization: Bearer` only to the provider endpoint you configured. The dev-only panel capture (`%TEMP%\forge-capture`, behind `FORGE_PANEL_CAPTURE=1`) writes raw prompts + model context to disk with API keys scrubbed, but component names/dimensions are NOT masked.
 
 ### CAD tool additions
 
