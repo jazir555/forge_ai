@@ -515,6 +515,7 @@ namespace Forge.Providers
 
         private static ProviderResult Parse(string text, string fallbackModel)
         {
+            if (JsonGuard.IsTooDeep(text)) throw new ProviderException("Provider returned an unreadable reply — try again; if it repeats, switch model. (detail: " + Truncate(text) + ")");
             JObject j;
             try { j = JObject.Parse(text); }
             catch (Exception ex) { throw new ProviderException("Provider returned an unreadable reply — try again; if it repeats, switch model. (detail: " + Truncate(text) + ")", ex); }

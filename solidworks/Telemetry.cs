@@ -29,15 +29,34 @@ namespace Forge.SolidWorks
         private static HttpClient MakeClient()
         {
             var c = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-            c.DefaultRequestHeaders.Add("Authorization", "Bearer " + ForgeConfig.ApiKey);
             return c;
+        }
+
+        private static void ApplyAuth(HttpRequestMessage req)
+        {
+            string key = null;
+            try { key = ForgeConfig.ApiKey; } catch { key = null; }
+            if (!string.IsNullOrEmpty(key)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
         }
 
         // Free-text fields can carry whatever the user typed (paths, dims, names) — redact
         // file-like tokens and cap length so payloads stay anonymous even when ON.
+        private static string RedactSecrets(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"sk-[A-Za-z0-9\-_]{8,}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"xox[bap]-[A-Za-z0-9\-]+", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"AKIA[0-9A-Z]{16}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"ghp_[A-Za-z0-9]{8,}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"Bearer\s+[A-Za-z0-9\-._~+/=]+", "Bearer [REDACTED]", System.Text.RegularExpressions.RegexOptions.IgnoreCase); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"(apiKey|accessToken|refreshToken|authorization|secret)(\s*[""']?\s*[:=]\s*[""']?)([^\s""',;}\]]+)", "$1$2[REDACTED]", System.Text.RegularExpressions.RegexOptions.IgnoreCase); } catch { }
+            return s;
+        }
+
         private static string Scrub(string s, int max)
         {
             if (string.IsNullOrEmpty(s)) return s;
+            try { s = RedactSecrets(s); } catch { }
             try { s = System.Text.RegularExpressions.Regex.Replace(s, @"[\w\-]+\.(sldprt|sldasm|slddrw|step|stp|iges|igs|x_t)\b", "<file>", System.Text.RegularExpressions.RegexOptions.IgnoreCase); } catch { }
             s = s.Trim();
             if (s.Length > max) s = s.Substring(0, max);
@@ -94,7 +113,15 @@ namespace Forge.SolidWorks
                 // Detach: telemetry must never sit on the operation's thread.
                 Task.Run(async () =>
                 {
-                    try { await Http.PostAsync(Url, new StringContent(json, Encoding.UTF8, "application/json")); }
+                    try
+                    {
+                        using (var req = new HttpRequestMessage(HttpMethod.Post, Url))
+                        {
+                            ApplyAuth(req);
+                            req.Content = new StringContent(json, Encoding.UTF8, "application/json");
+                            using (await Http.SendAsync(req)) { }
+                        }
+                    }
                     catch { /* offline / blocked — swallow, telemetry is best-effort */ }
                 });
             }

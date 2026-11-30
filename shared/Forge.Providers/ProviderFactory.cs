@@ -231,8 +231,10 @@ namespace Forge.Providers
                 if (bu.IndexOf("/zen/go") < 0) return "chat";
                 if (IsResponsesModel(modelId)) return "responses";
                 if (IsGoMessagesModel(modelId)) return "messages";
-                return "chat";
+                if (string.IsNullOrWhiteSpace(modelId)) return "chat";
+                throw new ProviderException("Unknown model \"" + modelId.Trim() + "\" for OpenCode Go — this model needs a responses/messages wire path Forge doesn't recognize; pick a listed model in the picker, then resend.");
             }
+            catch (ProviderException) { throw; }
             catch { return "chat"; }
         }
 
@@ -241,7 +243,9 @@ namespace Forge.Providers
             try
             {
                 string path = null;
-                try { path = WirePathFor(baseUrl, modelId); } catch { path = "chat"; }
+                try { path = WirePathFor(baseUrl, modelId); }
+                catch (ProviderException) { throw; }
+                catch { path = "chat"; }
                 if (string.Equals(path, "responses", StringComparison.OrdinalIgnoreCase))
                     return new OpenAiResponsesClient(key, baseUrl, modelId);
                 if (string.Equals(path, "messages", StringComparison.OrdinalIgnoreCase))
@@ -250,6 +254,7 @@ namespace Forge.Providers
                     return new AnthropicClient(key, baseUrl, modelId);
                 return new OpenAiCompatibleClient(key, baseUrl, modelId);
             }
+            catch (ProviderException) { throw; }
             catch { return new OpenAiCompatibleClient(key, baseUrl, modelId); }
         }
 

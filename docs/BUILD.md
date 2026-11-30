@@ -54,13 +54,7 @@ Settings resolve in this order: environment variable → `%APPDATA%\Forge\config
 
 Create `%APPDATA%\Forge\config.json` and choose one of two modes:
 
-**Hosted intent endpoint** — send intents to the Forge cloud endpoint with your API key:
-
-```json
-{ "apiKey": "sk-..." }
-```
-
-(Also honoured from the `FORGE_MCP_API_KEY` environment variable.)
+**Hosted intent endpoint** — send intents to the Forge cloud endpoint with your API key. Set `FORGE_MCP_API_KEY`, or let the panel store it once via DPAPI (`%APPDATA%\Forge\keys\forge-cloud.key`). A legacy plaintext `"apiKey"` in `config.json` is migrated to that DPAPI store on first load and then removed; it is no longer read at rest.
 
 **BYOK — your own provider.** Bring your own key and point Forge at any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, local servers, …):
 

@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace Forge.SolidWorks
 {
@@ -19,6 +21,9 @@ namespace Forge.SolidWorks
         private static readonly object Gate = new object();
         private static bool? _enabled;
         private static string _file;
+        private static string _stamp;
+        private static int _part;
+        private const long MaxBytes = 52428800;
 
         public static bool Enabled
         {
@@ -51,10 +56,25 @@ namespace Forge.SolidWorks
         private static string File_()
         {
             if (_file != null) return _file;
-            // one file per add-in session; UTC stamp so runs sort chronologically
             string stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+            _stamp = stamp;
+            _part = 1;
             _file = Path.Combine(Dir(), "panel-" + stamp + ".jsonl");
             return _file;
+        }
+
+        private static void RotateIfNeeded()
+        {
+            try
+            {
+                if (_file == null || _stamp == null) return;
+                FileInfo fi = new FileInfo(_file);
+                if (!fi.Exists || fi.Length < MaxBytes) return;
+                _part++;
+                string name = "panel-" + _stamp + "-" + _part.ToString() + ".jsonl";
+                _file = Path.Combine(Dir(), name);
+            }
+            catch { }
         }
 
         // kind: "in" (user msg) | "parse" (intent internals) | "out" (rendered panel msg) | "note"
@@ -72,9 +92,52 @@ namespace Forge.SolidWorks
                     data = ScrubSecrets(payload)
                 };
                 string line = JsonConvert.SerializeObject(row);
-                lock (Gate) { File.AppendAllText(File_(), line + Environment.NewLine); }
+                lock (Gate)
+                {
+                    string f = File_();
+                    RotateIfNeeded();
+                    f = _file;
+                    File.AppendAllText(f, line + Environment.NewLine);
+                }
             }
             catch { /* observability is best-effort — never disturb the panel */ }
+        }
+
+        private static bool IsSecretName(string n)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(n)) return false;
+                return string.Equals(n, "key", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "apiKey", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "api_key", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "accessToken", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "refreshToken", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "authorization", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "secret", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "token", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "password", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "passwd", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(n, "bearer", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        private static bool IsSecretValue(string s)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(s)) return false;
+                if (s.StartsWith("sk-", StringComparison.Ordinal)) return true;
+                if (s.IndexOf("xoxb-", StringComparison.Ordinal) >= 0) return true;
+                if (s.IndexOf("xoxa-", StringComparison.Ordinal) >= 0) return true;
+                if (s.IndexOf("xoxp-", StringComparison.Ordinal) >= 0) return true;
+                if (s.IndexOf("AKIA", StringComparison.Ordinal) >= 0) return true;
+                if (s.IndexOf("ghp_", StringComparison.Ordinal) >= 0) return true;
+                if (s.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            }
+            catch { return false; }
         }
 
         private static object ScrubSecrets(object payload)
@@ -83,10 +146,76 @@ namespace Forge.SolidWorks
             {
                 var jt = payload == null ? null : Newtonsoft.Json.Linq.JToken.FromObject(payload);
                 if (jt == null) return payload;
-                foreach (var t in jt.SelectTokens("$..key")) // matches at any depth
+                try
                 {
-                    try { t.Replace("***"); } catch { }
+                    var jv = jt as Newtonsoft.Json.Linq.JValue;
+                    if (jv != null)
+                    {
+                        try
+                        {
+                            if (jv.Type == Newtonsoft.Json.Linq.JTokenType.String && IsSecretValue(jv.Value as string))
+                                return new Newtonsoft.Json.Linq.JValue("***");
+                        }
+                        catch { }
+                        return jt;
+                    }
                 }
+                catch { }
+                try
+                {
+                    var jp = jt as Newtonsoft.Json.Linq.JProperty;
+                    if (jp != null)
+                    {
+                        try
+                        {
+                            if (IsSecretName(jp.Name))
+                            {
+                                try { jp.Value = new Newtonsoft.Json.Linq.JValue("***"); } catch { }
+                            }
+                            else
+                            {
+                                var vs = jp.Value as Newtonsoft.Json.Linq.JValue;
+                                if (vs != null && vs.Type == Newtonsoft.Json.Linq.JTokenType.String && IsSecretValue(vs.Value as string))
+                                {
+                                    try { jp.Value = new Newtonsoft.Json.Linq.JValue("***"); } catch { }
+                                }
+                            }
+                        }
+                        catch { }
+                        return jt;
+                    }
+                }
+                catch { }
+                try
+                {
+                    foreach (var p in ((Newtonsoft.Json.Linq.JContainer)jt).DescendantsAndSelf().OfType<Newtonsoft.Json.Linq.JProperty>())
+                    {
+                        try
+                        {
+                            if (IsSecretName(p.Name))
+                            {
+                                try { p.Value = new Newtonsoft.Json.Linq.JValue("***"); } catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                try
+                {
+                    foreach (var v in ((Newtonsoft.Json.Linq.JContainer)jt).DescendantsAndSelf().OfType<Newtonsoft.Json.Linq.JValue>())
+                    {
+                        try
+                        {
+                            if (v.Type == Newtonsoft.Json.Linq.JTokenType.String && IsSecretValue(v.Value as string))
+                            {
+                                try { v.Value = "***"; } catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
                 return jt;
             }
             catch { return "[unserializable]"; }

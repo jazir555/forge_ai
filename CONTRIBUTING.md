@@ -16,7 +16,7 @@ One PR = one focused change. A new command is exactly three things:
 - **GroundTruth.** Every mutation is independently re-measured after execution. If verification fails, the change is rolled back or reported — the user is never told it worked when it didn't.
 - **SolidWorks API landmines are documented** in [docs/SOLIDWORKS-GOTCHAS.md](docs/SOLIDWORKS-GOTCHAS.md). Read it before touching any SW API call — several documented APIs silently no-op or lie on current builds, and the gotchas file is the map of which.
 - **No new dependencies** without a note in the PR description justifying it.
-- **net48, C# 7.3.** COM objects (RCWs) are released in `finally` blocks. No async-over-sync deadlocks (`ConfigureAwait(false)` in library code).
+- **net48, LangVersion latest (keep syntax net48-compatible).** COM objects (RCWs) are released in `finally` blocks. No async-over-sync deadlocks (`ConfigureAwait(false)` in library code).
 - **Build must stay green:** `dotnet build solidworks/Forge.SolidWorks.csproj -c Release -p:Platform=x64` → 0 errors, 0 warnings.
 
 ## Process

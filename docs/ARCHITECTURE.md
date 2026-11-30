@@ -6,14 +6,15 @@ Forge is a SolidWorks add-in (net48 C#, COM interop, WebView2 panel) that takes 
 
 | Module | Owns | Never does |
 |---|---|---|
-| `Forge.Core` | route table, handler registry, intent pipeline | HTTP to LLM providers |
-| `Forge.Providers` | `IProviderClient` adapters, key storage (DPAPI) | knows about SolidWorks |
-| `Forge.Handlers` | one class per handler, `IForgeHandler` | static state, direct `SldWorks` refs (use `ISwAdapter`) |
-| `Forge.Sw` | `ISwAdapter` over the SW API, RCW discipline | intent logic |
-| `Forge.Telemetry` | trace schema, consent, buffer, upload | blocks or alters function |
-| `Forge.Ui` | WebView2 pane, settings UI | business logic |
+| `shared/Forge.Cad` | canonical CAD interfaces (`ICadAdapter`, op contracts), host/capability types | SolidWorks- or provider-specific code |
+| `shared/Forge.Providers` | `IProviderClient` adapters, key storage (DPAPI) | knows about SolidWorks |
+| `solidworks/*.cs` (flat) | one class per handler (`IForgeHandler`), `SwAddin`/COM registration, intent pipeline, telemetry, WebView2 panel host | static state, direct `SldWorks` refs in handlers (use the adapter); async-over-sync deadlocks |
+| `installer/` | WiX v4 MSI (`Product.wxs`), build/sign scripts | ships binaries (harvest output is gitignored) |
+| `docs/` | this architecture, build/install/gotcha notes | code (no behavior lives here) |
 
-The dependency direction runs downward: `Ui` → `Handlers` → `Sw`/`Providers`, with `Core` coordinating. `Providers` never touches SolidWorks; `Sw` never reasons about intent; `Telemetry` is opt-in and its uploader is never even instantiated when consent is `off`.
+Shared sources are compiled into `Forge.SolidWorks.csproj` via `..\shared\**\*.cs`, not referenced DLLs — a second regasm/manifest add-in (Inventor) can't rely on a sibling assembly resolving.
+
+The dependency direction runs downward: panel host → handlers → CAD adapter/`Providers`, with the intent pipeline coordinating. `Providers` never touches SolidWorks; the adapter never reasons about intent; `Telemetry` is opt-in and its uploader is never even instantiated when consent is `off`.
 
 ## Intent pipeline
 

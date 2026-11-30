@@ -145,13 +145,22 @@ namespace Forge.SolidWorks
                 if (ui != null)
                 {
                     var tcs = new TaskCompletionSource<RecipeResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-                    ui.Post(_ =>
+                    using (ct.Register(() => tcs.TrySetCanceled()))
                     {
-                        try { tcs.TrySetResult(RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.GetTempPath(), true)); }
-                        catch (OperationCanceledException) { tcs.TrySetCanceled(); }
-                        catch (Exception ex) { tcs.TrySetException(ex); }
-                    }, null);
-                    res = await tcs.Task;
+                        ui.Post(_ =>
+                        {
+                            try { tcs.TrySetResult(RecipeExecutor.Execute(app, Recipe.FromJObject(recipeJson), Path.GetTempPath(), true)); }
+                            catch (OperationCanceledException) { tcs.TrySetCanceled(); }
+                            catch (Exception ex) { tcs.TrySetException(ex); }
+                        }, null);
+                        var completed = await Task.WhenAny(tcs.Task, Task.Delay(TimeSpan.FromSeconds(300)));
+                        if (completed != tcs.Task)
+                        {
+                            outcome.Error = "The build timed out after 5 minutes — partial features may exist in the open model; simplify the request into smaller steps and try again.";
+                            return outcome;
+                        }
+                        res = await tcs.Task;
+                    }
                 }
                 else
                 {

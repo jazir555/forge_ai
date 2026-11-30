@@ -23,6 +23,14 @@ namespace Forge.SolidWorks
             public string Body;
         }
 
+        private sealed class SkillSnapshot
+        {
+            public string Name;
+            public string Path;
+            public string Body;
+            public bool Existed;
+        }
+
         private static string SkillsDir
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge", "skills"); }
@@ -184,12 +192,37 @@ namespace Forge.SolidWorks
                     error = "Too many skills (" + finalSet.Count + ", cap is 50) — remove some, then save again.";
                     return Payload();
                 }
+                bool skillsDirExisted = false;
+                try { skillsDirExisted = Directory.Exists(SkillsDir); } catch { skillsDirExisted = false; }
                 try { Directory.CreateDirectory(SkillsDir); }
                 catch (Exception ex)
                 {
                     error = "Couldn't save skills (" + Bound(ex.Message, 200) + ") — try again.";
                     return Payload();
                 }
+                Dictionary<string, SkillSnapshot> snapshots = new Dictionary<string, SkillSnapshot>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string d in deletes) affected.Add(d);
+                    foreach (PendingSkill p in pendings) affected.Add(p.Name);
+                    foreach (string name in affected)
+                    {
+                        string found = FindSkillFile(name);
+                        if (found != null)
+                        {
+                            string body = null;
+                            bool ok = false;
+                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
+                            snapshots[name] = new SkillSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                        }
+                        else
+                        {
+                            snapshots[name] = new SkillSnapshot { Name = name, Path = SkillFile(name), Body = null, Existed = false };
+                        }
+                    }
+                }
+                catch { }
                 try
                 {
                     foreach (string d in deletes) DeleteSkillDir(d);
@@ -197,6 +230,7 @@ namespace Forge.SolidWorks
                 }
                 catch (Exception ex)
                 {
+                    try { RollbackSkillWrites(snapshots, skillsDirExisted); } catch { }
                     error = "Couldn't save skills (" + Bound(ex.Message, 200) + ") — try again.";
                     return Payload();
                 }
@@ -331,17 +365,27 @@ namespace Forge.SolidWorks
                 string[] lines = t.Split('\n');
                 if (lines.Length >= 4 && lines[0].Trim() == "---")
                 {
-                    string dl = (lines[1] ?? "").Trim();
-                    string prefix = "description:";
-                    if (dl.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                        description = dl.Substring(prefix.Length).Trim();
                     int close = -1;
-                    for (int i = 2; i < lines.Length; i++)
+                    for (int i = 1; i < lines.Length; i++)
                     {
                         if (lines[i].Trim() == "---") { close = i; break; }
                     }
                     if (close >= 0)
                     {
+                        for (int i = 1; i < close; i++)
+                        {
+                            try
+                            {
+                                string line = lines[i] ?? "";
+                                if (line.Trim().Length == 0) continue;
+                                int colon = line.IndexOf(':');
+                                if (colon < 0) continue;
+                                string key = line.Substring(0, colon).Trim();
+                                if (!string.Equals(key, "description", StringComparison.OrdinalIgnoreCase)) continue;
+                                description = line.Substring(colon + 1).Trim();
+                            }
+                            catch { }
+                        }
                         StringBuilder sb = new StringBuilder();
                         for (int i = close + 1; i < lines.Length; i++)
                         {
@@ -364,6 +408,123 @@ namespace Forge.SolidWorks
         {
             try { return Path.Combine(SkillsDir, name, "SKILL.md"); }
             catch { return null; }
+        }
+
+        private static string FindSkillFile(string name)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(name)) return null;
+                string direct = SkillFile(name);
+                try { if (!string.IsNullOrEmpty(direct) && File.Exists(direct)) return direct; } catch { }
+                try
+                {
+                    if (string.IsNullOrEmpty(SkillsDir) || !Directory.Exists(SkillsDir)) return null;
+                    string[] dirs = Directory.GetDirectories(SkillsDir);
+                    foreach (string sub in dirs)
+                    {
+                        try
+                        {
+                            string baseName = Path.GetFileName(sub) ?? "";
+                            if (!string.Equals(SafeName(baseName), name, StringComparison.OrdinalIgnoreCase)) continue;
+                            string cand = Path.Combine(sub, "SKILL.md");
+                            try { if (File.Exists(cand)) return cand; } catch { }
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                return null;
+            }
+            catch { return null; }
+        }
+
+        private static void RollbackSkillWrites(Dictionary<string, SkillSnapshot> snapshots, bool dirExisted)
+        {
+            try
+            {
+                if (snapshots != null)
+                {
+                    foreach (KeyValuePair<string, SkillSnapshot> kv in snapshots)
+                    {
+                        try
+                        {
+                            SkillSnapshot s = kv.Value;
+                            if (s == null) continue;
+                            if (s.Existed)
+                            {
+                                if (s.Body != null && !string.IsNullOrEmpty(s.Path))
+                                {
+                                    try
+                                    {
+                                        string parent = null;
+                                        try { parent = Path.GetDirectoryName(s.Path); } catch { parent = null; }
+                                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                    }
+                                    catch { }
+                                    try { File.WriteAllText(s.Path, s.Body ?? ""); } catch { }
+                                }
+                            }
+                            else
+                            {
+                                try
+                                {
+                                    string cur = FindSkillFile(kv.Key);
+                                    if (cur != null)
+                                    {
+                                        string parent = null;
+                                        try { parent = Path.GetDirectoryName(cur); } catch { parent = null; }
+                                        if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                                        {
+                                            try
+                                            {
+                                                string[] leftovers = Directory.GetFiles(parent, "SKILL.md.*");
+                                                foreach (string f in leftovers)
+                                                {
+                                                    try { if (f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) File.Delete(f); } catch { }
+                                                }
+                                            }
+                                            catch { }
+                                            try { Directory.Delete(parent, true); } catch { }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        string expect = SkillFile(kv.Key);
+                                        if (!string.IsNullOrEmpty(expect))
+                                        {
+                                            string parent = null;
+                                            try { parent = Path.GetDirectoryName(expect); } catch { parent = null; }
+                                            if (!string.IsNullOrEmpty(parent) && Directory.Exists(parent))
+                                            {
+                                                try { Directory.Delete(parent, true); } catch { }
+                                            }
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                try
+                {
+                    if (!dirExisted && !string.IsNullOrEmpty(SkillsDir) && Directory.Exists(SkillsDir))
+                    {
+                        string[] files = null;
+                        string[] subdirs = null;
+                        try { files = Directory.GetFiles(SkillsDir); } catch { files = null; }
+                        try { subdirs = Directory.GetDirectories(SkillsDir); } catch { subdirs = null; }
+                        if ((files == null || files.Length == 0) && (subdirs == null || subdirs.Length == 0))
+                        {
+                            try { Directory.Delete(SkillsDir); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            catch { }
         }
 
         private static void DeleteSkillDir(string name)

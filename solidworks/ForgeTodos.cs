@@ -58,7 +58,23 @@ namespace Forge.SolidWorks
             try
             {
                 string p = TodosPath(sid);
-                if (string.IsNullOrEmpty(p) || !File.Exists(p)) return new JArray();
+                try
+                {
+                    if (string.IsNullOrEmpty(p) || !File.Exists(p))
+                    {
+                        string safe = null;
+                        try { safe = SafeSid(sid); } catch { safe = "nosid"; }
+                        if (string.Equals(safe, "nosid", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string alt = null;
+                            try { alt = Path.Combine(TodosDir, "default.todos.json"); } catch { alt = null; }
+                            if (!string.IsNullOrEmpty(alt) && !string.Equals(alt, p, StringComparison.OrdinalIgnoreCase) && File.Exists(alt)) p = alt;
+                            else return new JArray();
+                        }
+                        else return new JArray();
+                    }
+                }
+                catch { return new JArray(); }
                 JArray arr = null;
                 try { arr = JArray.Parse(File.ReadAllText(p)); }
                 catch { return new JArray(); }
@@ -214,7 +230,9 @@ namespace Forge.SolidWorks
                 {
                     JObject o = (JObject)arr[found];
                     string cur = NormalizeStatus(GetString(o, "status"), "pending");
-                    o["status"] = string.Equals(cur, "completed", StringComparison.OrdinalIgnoreCase) ? "pending" : "completed";
+                    if (string.Equals(cur, "completed", StringComparison.OrdinalIgnoreCase)) o["status"] = "pending";
+                    else if (string.Equals(cur, "cancelled", StringComparison.OrdinalIgnoreCase)) o["status"] = "cancelled";
+                    else o["status"] = "completed";
                 }
                 catch (Exception ex)
                 {

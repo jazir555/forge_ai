@@ -255,6 +255,7 @@ namespace Forge.SolidWorks
                 if (string.IsNullOrWhiteSpace(target)) target = serverName;
                 McpConn conn = null;
                 bool remote = false;
+                CancellationToken rootsCt = CancellationToken.None;
                 try
                 {
                     lock (Gate)
@@ -264,12 +265,13 @@ namespace Forge.SolidWorks
                             try { Conns.TryGetValue(target ?? "", out conn); } catch { conn = null; }
                         }
                         if (conn != null) remote = conn.IsHttp || conn.IsSse;
+                        try { if (conn != null && conn.SseCts != null) rootsCt = conn.SseCts.Token; } catch { rootsCt = CancellationToken.None; }
                     }
                 }
                 catch { conn = null; remote = false; }
                 if (remote)
                 {
-                    try { ObserveFault(PostRootsReplyAsync(target, body)); } catch { }
+                    try { ObserveFault(PostRootsReplyAsync(target, body, rootsCt)); } catch { }
                 }
                 else if (conn != null)
                 {
@@ -280,7 +282,7 @@ namespace Forge.SolidWorks
             catch { return false; }
         }
 
-        private static async Task PostRootsReplyAsync(string name, string body)
+        private static async Task PostRootsReplyAsync(string name, string body, CancellationToken ct)
         {
             HttpClient http = null;
             string url = null;
@@ -302,10 +304,11 @@ namespace Forge.SolidWorks
             catch { return; }
             if (http == null || string.IsNullOrWhiteSpace(url) || string.IsNullOrEmpty(body)) return;
             string bearer = null;
-            try { bearer = await GetOAuthBearerAsync(name, CancellationToken.None).ConfigureAwait(false); } catch { bearer = null; }
+            try { bearer = await GetOAuthBearerAsync(name, ct).ConfigureAwait(false); } catch { bearer = null; }
             try
             {
                 using (var cts = new CancellationTokenSource(15000))
+                using (var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, cts.Token))
                 using (var req = new HttpRequestMessage(HttpMethod.Post, url))
                 {
                     req.Content = new StringContent(body, Encoding.UTF8);
@@ -329,7 +332,7 @@ namespace Forge.SolidWorks
                     }
                     if (!hasAuth && !string.IsNullOrEmpty(bearer)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + bearer);
                     if (!string.IsNullOrEmpty(sid)) req.Headers.TryAddWithoutValidation("Mcp-Session-Id", sid);
-                    using (var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false))
+                    using (var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false))
                     {
                         try
                         {
@@ -1865,6 +1868,7 @@ namespace Forge.SolidWorks
             conn.CachedPrompts = null;
             conn.Instructions = "";
             try { if (conn.SseCts != null) conn.SseCts.Cancel(); } catch { }
+            try { if (conn.SseCts != null) conn.SseCts.Dispose(); } catch { }
             conn.SseCts = null;
             conn.SseThread = null;
             try { if (conn.SseResponse != null) conn.SseResponse.Dispose(); } catch { }
@@ -1892,13 +1896,18 @@ namespace Forge.SolidWorks
                 }
                 if (!inFlight) { try { oldHttp.Dispose(); } catch { } }
             }
-            foreach (var kv in conn.Pending)
+            while (!conn.Pending.IsEmpty)
             {
-                TaskCompletionSource<string> tcs;
-                if (conn.Pending.TryRemove(kv.Key, out tcs))
-                    // Fail with a real error, not TaskCanceledException: waiters report
-                    // "server stopped" instead of a bare "a task was canceled".
-                    try { tcs.TrySetException(new McpException("MCP server stopped.")); } catch { }
+                int[] keys;
+                try { keys = new System.Collections.Generic.List<int>(conn.Pending.Keys).ToArray(); }
+                catch { break; }
+                if (keys == null || keys.Length == 0) break;
+                foreach (int key in keys)
+                {
+                    TaskCompletionSource<string> tcs;
+                    if (conn.Pending.TryRemove(key, out tcs))
+                        try { tcs.TrySetException(new McpException("MCP server stopped.")); } catch { }
+                }
             }
             try { if (conn.Stdin != null) conn.Stdin.Close(); } catch { }
             conn.Stdin = null;
@@ -2165,6 +2174,8 @@ namespace Forge.SolidWorks
 
         private static async Task<JObject> HttpPostAsync(string name, string method, string body, int timeoutMs, CancellationToken ct)
         {
+            if (timeoutMs < 1000) timeoutMs = 1000;
+            else if (timeoutMs > 300000) timeoutMs = 300000;
             McpConn conn;
             HttpClient http;
             string url;
@@ -2508,6 +2519,7 @@ namespace Forge.SolidWorks
                 if (!string.IsNullOrEmpty(conn.SsePostUrl) && !conn.HttpFailed && conn.SseThread != null && conn.SseThread.IsAlive)
                     return conn.SsePostUrl;
                 try { if (conn.SseCts != null) conn.SseCts.Cancel(); } catch { }
+                try { if (conn.SseCts != null) conn.SseCts.Dispose(); } catch { }
                 conn.SseCts = null;
                 conn.SseThread = null;
                 try { if (conn.SseResponse != null) conn.SseResponse.Dispose(); } catch { }

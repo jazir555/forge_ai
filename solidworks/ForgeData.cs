@@ -72,6 +72,18 @@ namespace Forge.SolidWorks
 
         // ---- NAME MASKING: replace any real component name (and file-name-looking tokens) with <part>. Applied
         //      before a prompt is ever logged or sent. Longer names first so substrings don't leak. ----
+        public static string RedactSecrets(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"sk-[A-Za-z0-9\-_]{8,}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"xox[bap]-[A-Za-z0-9\-]+", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"AKIA[0-9A-Z]{16}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"ghp_[A-Za-z0-9]{8,}", "[REDACTED]"); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"Bearer\s+[A-Za-z0-9\-._~+/=]+", "Bearer [REDACTED]", System.Text.RegularExpressions.RegexOptions.IgnoreCase); } catch { }
+            try { s = System.Text.RegularExpressions.Regex.Replace(s, @"(apiKey|accessToken|refreshToken|authorization|secret)(\s*[""']?\s*[:=]\s*[""']?)([^\s""',;}\]]+)", "$1$2[REDACTED]", System.Text.RegularExpressions.RegexOptions.IgnoreCase); } catch { }
+            return s;
+        }
+
         public static string Mask(string prompt, IEnumerable<string> componentNames)
         {
             if (string.IsNullOrEmpty(prompt)) return prompt ?? "";
@@ -86,6 +98,7 @@ namespace Forge.SolidWorks
                     s = System.Text.RegularExpressions.Regex.Replace(s, System.Text.RegularExpressions.Regex.Escape(n), "<part>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
                 // strip anything that looks like a file name
                 s = System.Text.RegularExpressions.Regex.Replace(s, @"[\w\-]+\.(sldprt|sldasm|slddrw|step|stp|iges|igs|x_t)", "<file>", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                try { s = RedactSecrets(s); } catch { }
             }
             catch { }
             return s;
@@ -317,14 +330,31 @@ namespace Forge.SolidWorks
         private static System.Net.Http.HttpClient Make()
         {
             var c = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-            c.DefaultRequestHeaders.Add("Authorization", "Bearer " + ForgeConfig.ApiKey);
             return c;
         }
-        public static Task PostAsync(string url, string json) => Http.PostAsync(url, new System.Net.Http.StringContent(json, Encoding.UTF8, "application/json"));
+        private static void ApplyAuth(System.Net.Http.HttpRequestMessage req)
+        {
+            string key = null;
+            try { key = ForgeConfig.ApiKey; } catch { key = null; }
+            if (!string.IsNullOrEmpty(key)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+        }
+        public static async Task PostAsync(string url, string json)
+        {
+            using (var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Post, url))
+            {
+                ApplyAuth(req);
+                req.Content = new System.Net.Http.StringContent(json, Encoding.UTF8, "application/json");
+                using (await Http.SendAsync(req)) { }
+            }
+        }
         public static async Task<JObject> GetJsonAsync(string url)
         {
-            var resp = await Http.GetAsync(url);
-            return JObject.Parse(await resp.Content.ReadAsStringAsync());
+            using (var req = new System.Net.Http.HttpRequestMessage(System.Net.Http.HttpMethod.Get, url))
+            {
+                ApplyAuth(req);
+                using (var resp = await Http.SendAsync(req))
+                    return JObject.Parse(await resp.Content.ReadAsStringAsync());
+            }
         }
     }
 }

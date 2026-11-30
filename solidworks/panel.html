@@ -729,7 +729,7 @@
         <button class="gear" id="histbtn" title="Chat history" aria-expanded="false" aria-controls="history">🕘</button>
         <button class="gear" id="shortcutbtn" title="Keyboard shortcuts (?)">?</button>
         <button class="gear" id="gearbtn" title="Settings" aria-expanded="false" aria-controls="settings">⚙</button>
-        <button class="clearbtn" id="clearbtn" title="Clear the panel for a fresh recording take" aria-label="Clear">Clear</button>
+        <button class="clearbtn" id="clearbtn" title="Clear chat — start fresh (/clear)" aria-label="Clear">Clear</button>
       </div>
     </div>
     <div class="know" id="know">Looking for your part…</div>
@@ -1078,7 +1078,7 @@
       </div>
     </div>
     <div class="mchips" id="mchips" style="display:none"></div>
-    <div class="hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> interrupts · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>/</kbd> commands</div>
+    <div class="hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> closes popups / stops run · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>/</kbd> commands</div>
     <div class="fb" id="fb">
       <span>Useful so far?</span>
       <button class="fbbtn" id="fbup" title="Yes">👍</button>
@@ -1154,7 +1154,7 @@
         const sid = TODOS_SID || sessionId;
         try {
           const cur = TODOS_ITEMS.find(x => String(x.id) === String(id));
-          if (cur) { cur.status = (cur.status === "completed") ? "pending" : "completed"; renderTodos(); }
+          if (cur) { cur.status = (cur.status === "completed") ? "pending" : (cur.status === "cancelled" ? "cancelled" : "completed"); renderTodos(); }
         } catch (er) {}
         try { post({ action: "todosSet", sid: sid, id: id }); } catch (ep) {}
       });
@@ -1262,7 +1262,7 @@
   let workStyle = null, reasoningEffort = null, reasoningEffortSupported = false, reasoningEffortCapability = null;
   let modelMetaMap = {}, freeOnly = false;
   let runInterrupted = false, continuation = false;
-  const turnPrompts = new WeakMap();
+  const turnPrompts = new Map();
   let agentRoles = [], agentCustom = [];
   const AGENT_BUILTINS = ["general", "explore", "verifier"];
   const agentNodes = {};
@@ -1271,7 +1271,7 @@
   try { const ar = JSON.parse(safeGet("forge_agents")); if (Array.isArray(ar)) agentRoles = ar; } catch (e) {}
   // custom slash commands (host-owned): map name -> { name, description, argumentHint, body, model }
   let CUSTOM_COMMANDS = {}, BUILTIN_COMMANDS = [], cmdDeleted = {};
-  let RULES_GLOBAL = [], RULES_PROJECT = [], RULES_PROJECT_KEY = "";
+  let RULES_GLOBAL = [], RULES_PROJECT = [], RULES_PROJECT_KEY = "", RULES_PROJECT_NAME = "";
   let ruleDeleted = { global: {}, project: {} };
   let ruleScope = "global";
   let ruleEditIdx = -1;
@@ -2019,6 +2019,9 @@
     ctx = { used: 0, window: 0, out: 0, turns: 0, approx: true }; // fresh chat: context resets with the session
     pendingCompact = null; lastReverted = null; lastNoKeyPrompt = null;
     try { Object.keys(agentNodes).forEach(k => { try { delete agentNodes[k]; } catch (e2) {} }); } catch (e3) {}
+    try { Object.keys(subagentTraceBySid).forEach(k => { try { delete subagentTraceBySid[k]; } catch (e2) {} }); } catch (e3) {}
+    try { turnPrompts.clear(); } catch (e4) {}
+    try { queue.length = 0; queueRender(); } catch (e5) {}
     try { post({ action: "reset" }); } catch (e) {}
     clearFind(); closePops();
     transcript.innerHTML = '<div class="empty" id="empty">Forge <b>knows</b> your part.<br>' +
@@ -2351,7 +2354,7 @@
       persistAgentCustom(); closeAgentEditor(); renderAgentSettings(); renderAgentRoster(); postAgentsSave();
     } catch (e) {}
   });
-  $("agentmanage").addEventListener("click", (e) => { try { e.preventDefault(); } catch (x) {} closeModels(false); showPop("settings"); try { renderAgentSettings(); post({ action: "agents" }); } catch (x2) {} });
+  $("agentmanage").addEventListener("click", (e) => { try { e.preventDefault(); } catch (x) {} closeModels(false); showPop("settings"); try { renderAgentSettings(); post({ action: "agents" }); } catch (x2) {} try { const al = $("agentlist"); if (al) { al.scrollIntoView({ block: "nearest" }); const ab = $("agentadd"); if (ab) ab.focus({ preventScroll: true }); } } catch (x3) {} });
   $("provadd").addEventListener("click", () => {
     const sgEl = $("provslug"), lbEl = $("provlabel"), kdEl = $("provkind"), urEl = $("provurl");
     const slug = sgEl ? sgEl.value.trim().toLowerCase() : "", url = urEl ? urEl.value.trim() : "";
@@ -2438,6 +2441,7 @@
   function syncCompactRow() {
     const on = $("compacttgl").checked;
     ["compactatrow", "compactreservedrow", "tailturnsrow"].forEach(id => { const r = $(id); if (r) r.style.opacity = on ? "" : ".4"; });
+    ["compactat", "compactreserved", "tailturns"].forEach(id => { const el = $(id); if (el) el.disabled = !on; });
   }
   function pushCompactCfg() {
     let at = parseInt($("compactat").value, 10); if (isNaN(at) || at <= 0) at = 60; else { if (at < 1) at = 1; if (at > 100) at = 100; }
@@ -2504,7 +2508,7 @@
     }
     if (e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const t = e.target;
-      if (t && t.closest && t.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      if (t && t.closest && t.closest("input, textarea, select, [contenteditable]")) return;
       e.preventDefault(); openShortcuts(); return;
     }
     if (e.key === "Escape") {
@@ -2550,7 +2554,8 @@
       if (e.key === "End") { e.preventDefault(); if (menItems.length) { menIdx = menItems.length - 1; renderMenList(); } return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); menClose(); return; }
     }
-    if (e.shiftKey && e.key === "Tab" && reasoningEffortSupported) {
+    if (e.shiftKey && e.key === "Tab") {
+      if (!reasoningEffortSupported) return;
       e.preventDefault();
       const idx = EFFORTS.indexOf(reasoningEffort || "none");
       setEffort(EFFORTS[(idx + 1) % EFFORTS.length]);
@@ -2813,29 +2818,44 @@
 
   const SLASH_CMDS = [
     ["new", "start a fresh chat · /clear"],
+    ["clear", "start a fresh chat · alias of /new"],
     ["compact", "summarize older turns · /summarize /smol /condense"],
+    ["summarize", "summarize older turns · alias of /compact"],
+    ["smol", "summarize older turns · alias of /compact"],
+    ["condense", "summarize older turns · alias of /compact"],
     ["undo", "revert the last turn"],
     ["redo", "restore the last reverted turn"],
     ["regen", "re-run the last prompt · /regenerate"],
+    ["regenerate", "re-run the last prompt · alias of /regen"],
     ["copy", "copy the last answer · /copy-session copies all"],
     ["export", "save the transcript as markdown"],
     ["model", "switch model · /models"],
+    ["models", "switch model · alias of /model"],
     ["provider", "switch provider · /connect"],
+    ["connect", "open provider settings · alias of /provider"],
     ["mcps", "MCP servers: list, enable, disable, start, stop, timeout"],
     ["roots", "list workspace roots shared with MCP servers"],
     ["agents", "list subagent roles"],
     ["settings", "open settings"],
     ["history", "search and restore chats · /sessions /resume · /continue resumes the interrupted turn (or opens history)"],
+    ["sessions", "search and restore chats · alias of /history"],
+    ["resume", "search and restore chats · alias of /history"],
+    ["continue", "resume the interrupted turn · opens history when idle"],
     ["tree", "show history as a tree · /history for the flat list"],
     ["rename", "rename the current chat"],
     ["thinking", "show or hide thinking blocks · /toggle-thinking"],
+    ["toggle-thinking", "show or hide thinking blocks · alias of /thinking"],
     ["status", "live context and usage"],
     ["review", "design review of the active model"],
     ["about", "panel and provider info"],
     ["help", "list all commands"],
     ["allow", "always allow a tool"],
     ["deny", "block a tool · /undeny lifts it"],
+    ["undeny", "unblock a tool · alias of /deny"],
     ["auto-approve", "master switch · /autoapprove /approve-all"],
+    ["autoapprove", "master switch · alias of /auto-approve"],
+    ["approve-all", "master switch · alias of /auto-approve"],
+    ["approveall", "master switch · alias of /auto-approve"],
     ["unrevert", "restore the last reverted turns"],
     ["diff", "show the change diff for this session"],
     ["timeline", "show the session event timeline"],
@@ -2893,7 +2913,7 @@
     slashItems.forEach((c, i) => {
       const row = document.createElement("div");
       row.className = "mrow" + (i === slashIdx ? " kb" : "");
-      row.innerHTML = `<span class="mname"><span class="mcmd">/${c.name}</span><span class="mdesc">${c.desc.replace(/</g, "&lt;")}</span></span>`;
+      row.innerHTML = `<span class="mname"><span class="mcmd">/${escHtml(c.name)}</span><span class="mdesc">${escHtml(c.desc)}</span></span>`;
       row.addEventListener("mousedown", (e) => { e.preventDefault(); slashAccept(i); });
       list.appendChild(row);
     });
@@ -3002,7 +3022,7 @@
   try { histView = safeGet("forge_history_view") === "tree" ? "tree" : "list"; } catch (eHV) { histView = "list"; }
   const loadSessions = () => { try { const v = JSON.parse(safeGet(sessKey)); if (!Array.isArray(v)) return []; const seen = {}; return v.filter(s => s && typeof s === "object").map(s => {
       let turns = Array.isArray(s.turns) ? s.turns : (Array.isArray(s.messages) ? s.messages : []);
-      turns = turns.slice(-100).map(t => typeof t === "string" ? { q: t, a: "" } : (t && typeof t === "object" ? { q: String(t.q ?? t.prompt ?? ""), a: String(t.a ?? t.html ?? t.answer ?? "") } : { q: "", a: "" }));
+      turns = turns.slice(-100).map(t => typeof t === "string" ? { q: t, a: "", raw: "" } : (t && typeof t === "object" ? { q: String(t.q ?? t.prompt ?? ""), a: String(t.a ?? t.html ?? t.answer ?? ""), raw: String(t.raw ?? t.md ?? t.text ?? "") } : { q: "", a: "", raw: "" }));
       const started = Number(s.started) || 0;
       const updatedAt = Math.max(Number(s.updatedAt) || 0, Number(s.updated) || 0, started) || 0;
       const rawPar = s.parentSid != null ? s.parentSid : (s.sourceSid != null ? s.sourceSid : "");
@@ -3016,13 +3036,13 @@
   const saveSessions = (s) => { try { safeSet(sessKey, JSON.stringify(s.slice(0, 30))); } catch (e) {} };
   const ago = (t) => { if (!Number.isFinite(t) || t <= 0) return "—"; const m = Math.floor((Date.now() - t) / 60000); if (m < 1) return "just now"; if (m < 60) return m + "m ago"; const h = Math.floor(m / 60); if (h < 24) return h + "h ago"; const d = Math.floor(h / 24); if (d < 7) return d + "d ago"; try { return new Date(t).toLocaleDateString(); } catch (e) { return d + "d ago"; } };
   const shortModel = (id) => String(id || "").split("/").pop();
-  function recordTurn(html) {
+  function recordTurn(html, raw) {
     if (!lastPrompt) return;
     const all = loadSessions();
     let s = all.find(x => x.id === sessionId);
     if (!s) { sessionId = "s" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); s = { id: sessionId, title: lastPrompt.slice(0, 60), started: Date.now(), turns: [], parentSid: "", forkTurn: null, subParentSid: "" }; const pf = PENDING_FORK[sessionId]; if (pf) { if (pf.parentSid) s.parentSid = String(pf.parentSid); if (pf.forkTurn !== undefined) s.forkTurn = pf.forkTurn; try { delete PENDING_FORK[sessionId]; } catch (ePF) {} } all.unshift(s); }
     else { all.splice(all.indexOf(s), 1); all.unshift(s); const pf2 = PENDING_FORK[s.id]; if (pf2) { if (pf2.parentSid) s.parentSid = String(pf2.parentSid); if (pf2.forkTurn !== undefined) s.forkTurn = pf2.forkTurn; try { delete PENDING_FORK[s.id]; } catch (ePF2) {} } }
-    s.turns.push({ q: lastPrompt, a: html || "" });
+    s.turns.push({ q: lastPrompt, a: html || "", raw: raw || "" });
     if (s.turns.length > 100) s.turns = s.turns.slice(-100);
     s.updatedAt = Date.now(); s.turnCount = s.turns.length; s.model = shortModel(curModel); s.prov = curSlug || s.prov || "";
     saveSessions(all);
@@ -3172,7 +3192,10 @@
     (Array.isArray(turns) ? turns : []).forEach(t => {
       const d = document.createElement("div"); d.className = "turn";
       const u = document.createElement("div"); u.className = "bubble user"; u.textContent = (t && t.q) || "";
-      const f = document.createElement("div"); f.className = "forge"; f.innerHTML = (t && t.a) || "";
+      const f = document.createElement("div"); f.className = "forge";
+      const raw = (t && (t.raw ?? t.md ?? t.text)) || "";
+      if (raw) { f.innerHTML = renderMarkdown(raw); try { f.dataset.raw = raw; } catch (e2) {} }
+      else { f.textContent = String((t && t.a) || "").replace(/<[^>]*>/g, ""); }
       try { const act = f.querySelector(".turnact"); if (act && t && t.q) turnPrompts.set(act, t.q); } catch (e) {}
       d.append(u, f);
       if (!f.querySelector(".turnact")) {
@@ -3190,6 +3213,9 @@
     clearFind(); closePops();
     transcript.innerHTML = "";
     try { Object.keys(agentNodes).forEach(k => { try { delete agentNodes[k]; } catch (e2) {} }); } catch (e3) {}
+    try { Object.keys(subagentTraceBySid).forEach(k => { try { delete subagentTraceBySid[k]; } catch (e2) {} }); } catch (e3) {}
+    try { turnPrompts.clear(); } catch (e4) {}
+    try { queue.length = 0; queueRender(); } catch (e5) {}
     renderTurnNodes(s.turns);
     try {
       if (s.subagent) {
@@ -3558,7 +3584,7 @@
       if (!pane) return;
       const empty = pane.querySelector(".aempty");
       if (empty) empty.remove();
-      while (pane.children.length >= AGENT_TRACE_CAP) { try { pane.firstChild.remove(); } catch (e) { break; } }
+      try { const tp = agentPane(card, "transcript"), ap = agentPane(card, "actions"); while (((tp ? tp.children.length : 0) + (ap ? ap.children.length : 0)) >= AGENT_TRACE_CAP) { const fuller = (ap && tp && ap.children.length > tp.children.length) ? ap : ((tp && ap && tp.children.length > ap.children.length) ? tp : pane); if (!fuller || !fuller.firstChild) break; try { fuller.firstChild.remove(); } catch (e) { break; } } } catch (e) { while (pane.children.length >= AGENT_TRACE_CAP) { try { pane.firstChild.remove(); } catch (e2) { break; } } }
       const row = document.createElement("div");
       row.className = "atrace" + (k === "error" ? " err" : "");
       const kk = document.createElement("div"); kk.className = "akind"; kk.textContent = k;
@@ -3675,7 +3701,7 @@
       if (!pane) return true;
       const empty = pane.querySelector(".aempty");
       if (empty) empty.remove();
-      while (pane.children.length >= AGENT_TRACE_CAP) { try { pane.firstChild.remove(); } catch (e) { break; } }
+      try { const tp = agentPane(card, "transcript"), ap = agentPane(card, "actions"); while (((tp ? tp.children.length : 0) + (ap ? ap.children.length : 0)) >= AGENT_TRACE_CAP) { const fuller = (ap && tp && ap.children.length > tp.children.length) ? ap : ((tp && ap && tp.children.length > ap.children.length) ? tp : pane); if (!fuller || !fuller.firstChild) break; try { fuller.firstChild.remove(); } catch (e) { break; } } } catch (e) { while (pane.children.length >= AGENT_TRACE_CAP) { try { pane.firstChild.remove(); } catch (e2) { break; } } }
       const box = document.createElement("div");
       box.className = "appr";
       box.dataset.apprId = m.id || "";
@@ -3846,7 +3872,9 @@
         const pick = scopeAll ? turns : turns.slice(-1);
         const md = pick.map(t => {
           const q = (t.querySelector(".bubble.user") || {}).textContent || "";
-          const a = (t.querySelector(".forge") || {}).textContent || "";
+          const rs = t.querySelector(".result");
+          const fg = t.querySelector(".forge");
+          const a = ((rs && rs.dataset && rs.dataset.raw) || (fg && fg.dataset && fg.dataset.raw) || (fg || {}).textContent || "");
           return scopeAll ? `## You\n${q}\n\n## Forge\n${a}` : a;
         }).join(scopeAll ? "\n\n---\n\n" : "");
         const done = (ok) => systemCard(ok ? (scopeAll ? "Chat copied to the clipboard." : "Last answer copied to the clipboard.") : "Copy failed — select the text manually.");
@@ -3860,7 +3888,9 @@
         if (!turns.length) { systemCard("Nothing to export yet — send a prompt first."); break; }
         const md = `# Forge chat export\n\n` + turns.map((t, i) => {
           const q = ((t.querySelector(".bubble.user") || {}).textContent || "").trim();
-          const a = ((t.querySelector(".forge") || {}).textContent || "").trim();
+          const rs = t.querySelector(".result");
+          const fg = t.querySelector(".forge");
+          const a = (((rs && rs.dataset && rs.dataset.raw) || (fg && fg.dataset && fg.dataset.raw) || (fg || {}).textContent || "")).trim();
           return `## Turn ${i + 1} — You\n${q}\n\n### Forge\n${a}`;
         }).join("\n\n---\n\n");
         const blob = new Blob([md], { type: "text/markdown" });
@@ -3914,7 +3944,7 @@
         const pR = Array.isArray(RULES_PROJECT) ? RULES_PROJECT : [];
         const nm = (r) => "<b>" + escR(r.name) + "</b>";
         const gList = gR.length ? gR.slice(0, 20).map(nm).join(", ") + (gR.length > 20 ? " <span class=\"sub\">+" + (gR.length - 20) + " more</span>" : "") : "none";
-        const pLabel = RULES_PROJECT_KEY ? "Project (" + escR(RULES_PROJECT_KEY) + ")" : "Project (no project active — global only)";
+        const pLabel = RULES_PROJECT_KEY ? "Project (" + escR(RULES_PROJECT_NAME || RULES_PROJECT_KEY) + ")" : "Project (no project active — global only)";
         const pList = pR.length ? pR.slice(0, 20).map(nm).join(", ") + (pR.length > 20 ? " <span class=\"sub\">+" + (pR.length - 20) + " more</span>" : "") : "none";
         if (!gR.length && !pR.length) systemCard("<div class=\"card\"><div class=\"top\"><span class=\"name\">Rules</span><span class=\"tag\">always-loaded</span></div><div class=\"sub\">No rules yet — they are injected into the system prompt on every run. Add some in Settings → Rules.</div></div>");
         else systemCard("<div class=\"card\"><div class=\"top\"><span class=\"name\">Rules</span><span class=\"tag\">always-loaded</span></div><div class=\"sub\">Global: " + gList + "<br>" + pLabel + ": " + pList + "</div><div class=\"sub\">Injected into the system prompt on every run. Manage in Settings → Rules.</div></div>");
@@ -4068,20 +4098,25 @@
   // a named-crew step line — running, then resolved
   function stepLine(agent, gloss, state, result) {
     if (!turn) return;
-    let el = agent ? turn.steps.querySelector(`[data-agent="${agent}"]`) : null;
+    let el = null;
+    if (agent) {
+      const key = String(agent);
+      const kids = turn.steps.children;
+      for (let si = 0; si < kids.length; si++) { if (kids[si].dataset && kids[si].dataset.agent === key) { el = kids[si]; break; } }
+    }
     const wasBottom = nearBottom();
     if (!el) {
       el = document.createElement("div");
-      if (agent) el.dataset.agent = agent;
+      if (agent) el.dataset.agent = String(agent);
       turn.steps.append(el);
     }
     if (state === "done") {
       el.className = "step done";
-      el.innerHTML = `<span class="glyph">✓</span><span>${agent ? `<span class="agent">${agent}</span> · ` : ""}${(result || gloss || "").replace(/</g,"&lt;")}</span>`;
+      el.innerHTML = `<span class="glyph">✓</span><span>${agent ? `<span class="agent">${escHtml(agent)}</span> · ` : ""}${escHtml(result || gloss || "")}</span>`;
       try { el.title = (result || gloss || "").slice(0, 500); } catch (e) {}
     } else {
       el.className = "step run";
-      el.innerHTML = `<span class="glyph">◆</span><span>${agent ? `Deploying <span class="agent">${agent}</span> · ` : ""}${(gloss || "").replace(/</g,"&lt;")}</span>`;
+      el.innerHTML = `<span class="glyph">◆</span><span>${agent ? `Deploying <span class="agent">${escHtml(agent)}</span> · ` : ""}${escHtml(gloss || "")}</span>`;
       try { el.title = (gloss || "").slice(0, 500); } catch (e2) {}
     }
     // Long-run flood guard: past K step lines, older ones collapse behind a summary line.
@@ -4182,6 +4217,7 @@
       thinkEl = null;
     }
     let persistHtml = html;
+    let persistRaw = (turn && turn._raw) || "";
     if (turn) {
       const hadFocus = turn.thinking.contains(document.activeElement);
       turn.thinking.remove();
@@ -4193,6 +4229,7 @@
           if (th && !/class="[^"]*\bthink\b[^"]*"/.test(out)) out = th + out;
         } catch (e) {}
         turn.result.innerHTML = out;
+        try { if (persistRaw) turn.result.dataset.raw = persistRaw; } catch (e2) {}
       }
       if (runInterrupted && turn.el) turn.el.dataset.interrupted = "1";
       const act = buildTurnActions(lastPrompt, runInterrupted);
@@ -4201,7 +4238,7 @@
     } else if (html) {
       systemCard(html);
     }
-    if (wasTurn && !continuation) recordTurn(persistHtml);
+    if (wasTurn && !continuation) recordTurn(persistHtml, persistRaw);
     try { if ($("findbar") && $("findbar").style.display !== "none" && $("findinput").value) runFind(); } catch (e) {}
     working = false; turn = null; continuation = false; setWorking();
     scroll(); renderCtx();
@@ -4253,14 +4290,14 @@
 
   // FDL 4.7 ShareLink — the Drop card
   function renderShare(m) {
+    const hasLink = /^https?:\/\//i.test(String((m && m.link) || ""));
     return `<div class="card share">
-      <div class="top"><span class="name">${String(m.name||"File dropped").replace(/</g,"&lt;")}</span><span class="tag">done</span></div>
-      <div class="link">${String(m.link||"").replace(/</g,"&lt;")}</div>
+      <div class="top"><span class="name">${escHtml((m && m.name) || "File dropped")}</span><span class="tag">done</span></div>
+      <div class="link">${escHtml((m && (m.link || m.path)) || "")}</div>
       <div class="top" style="margin-top:6px">
-        <div class="sub">view link · expires in 7 days · ${m.downloads||0} downloads</div>
-        <div><button class="mini" data-copy="1">copy</button><button class="mini" data-revoke="1">revoke</button></div>
+        <div class="sub">saved locally</div>
+        <div><button class="mini" data-copy="1">Copy path</button>${hasLink ? `<button class="mini" data-revoke="1">revoke</button>` : ``}</div>
       </div>
-      <div class="stats"><span><b>${m.views||0}</b> views</span><span><b>${m.pulls||0}</b> pulls</span><span><b>${m.joined||0}</b> joined</span></div>
     </div>`;
   }
 
@@ -4270,13 +4307,14 @@
     out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
     out = out.replace(/(^|[^_])_([^_\n]+)_/g, "$1<em>$2</em>");
-    out = out.replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, (all, text, url) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`);
+    out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (all, text, url) => `<a href="${url}" target="_blank" rel="noopener">${text}</a>`);
+    out = out.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, `$1<a href="$2" target="_blank" rel="noopener">$2</a>`);
     return out;
   }
   function renderMarkdown(text) {
     const src = String(text == null ? "" : text).replace(/\r\n?/g, "\n");
     if (!src.trim()) return "";
-    if (!/^\s*(#{1,6}\s|>|[-*]\s|\d+\.\s|```|\|)/m.test(src) && !/\*\*|[`]|\[[^\]]+\]\(https:/.test(src)) return `<div class="mdplain">${escHtml(src)}</div>`;
+    if (!/^\s*(#{1,6}\s|>|[-*]\s|\d+\.\s|```|\|)/m.test(src) && !/\*\*|[`]|\[[^\]]+\]\(https?:|https?:\/\//.test(src)) return `<div class="mdplain">${escHtml(src)}</div>`;
     const lines = src.split("\n"), out = [];
     let i = 0;
     while (i < lines.length) {
@@ -4404,7 +4442,7 @@
     if (m.type === "model") {
       if (m.title) {
         const n = (m.dimensions || []).length;
-        $("know").innerHTML = `<span class="dot">●</span> Working on <span class="part">${m.title}</span> — I see ${n} dimension${n===1?"":"s"} I can drive.`;
+        $("know").innerHTML = `<span class="dot">●</span> Working on <span class="part">${escHtml(String(m.title))}</span> — I see ${n} dimension${n===1?"":"s"} I can drive.`;
       } else {
         $("know").innerHTML = `Open a part and I'll get to work.`;
       }
@@ -4549,6 +4587,7 @@
           Object.keys(ruleDeleted.project).forEach(n => { if (!RULES_PROJECT.some(r => r.name === n)) delete ruleDeleted.project[n]; });
         }
         if (m.projectKey !== undefined) RULES_PROJECT_KEY = String(m.projectKey || "");
+        if (m.projectName !== undefined) RULES_PROJECT_NAME = String(m.projectName || "");
         renderRuleSettings();
       } else {
         if (Array.isArray(m.allow)) { try { safeSet(allowKey, JSON.stringify(m.allow.slice(0, 30))); } catch (e) {} }
@@ -4756,7 +4795,8 @@
     }
 
     else if (m.type === "answer") {
-      if (working && turn && /^MCP server[ :]/.test(m.answer || "")) { systemCard(`<div class="card"><div class="answer">${(m.answer || "").replace(/</g,"&lt;")}</div></div>`); return; } // settings echo: never finish the active run
+      if (working && turn && /^MCP server[ :]/.test(m.answer || "")) { systemCard(`<div class="card"><div class="answer">${(m.answer || "").replace(/</g,"&lt;")}</div></div>`); return; }
+      try { if (turn) turn._raw = String(m.answer || ""); } catch (e2) {}
       const thumbs = m.runId ? `<div class="fb" data-run="${m.runId}" data-handler="${m.handler||''}">
           <button class="tup" title="worked">👍</button><button class="tdn" title="not right">👎</button>
           <span class="reasons" style="display:none">
@@ -4978,7 +5018,7 @@
       } catch (e) {}
     }
     else if (m.type === "plan") { try { if (m.sid && sessionId && m.sid !== sessionId) return; renderPlan(m); } catch (e) {} }
-    else if (working && !INFORMATIONAL_TYPES.has(String(m.type || ""))) { finish(m.info ? `<div class="card ok"><div class="sub">${String(m.info).replace(/</g,"<")}</div></div>` : ""); }
+    else if (working && !INFORMATIONAL_TYPES.has(String(m.type || ""))) { finish(m.info ? `<div class="card ok"><div class="sub">${escHtml(String(m.info))}</div></div>` : ""); }
   }
 
   function systemCard(html) {
@@ -5000,9 +5040,20 @@
     }
     const people = (m.people || []).slice(0, 4);
     const more = (m.people || []).length - people.length;
-    host.innerHTML = people.map((p, i) =>
-      `<div class="avatar ${p.editing ? "editing" : ""}" title="${String(p.name||"").replace(/"/g,"&quot;")}">${String((p.name||"?")[0]).toUpperCase()}</div>`
-    ).join("") + (more > 0 ? `<div class="avatar more">+${more}</div>` : "");
+    host.innerHTML = "";
+    people.forEach((p) => {
+      const d = document.createElement("div");
+      d.className = "avatar" + (p.editing ? " editing" : "");
+      d.title = String(p.name || "");
+      d.textContent = String((p.name || "?")[0]).toUpperCase();
+      host.appendChild(d);
+    });
+    if (more > 0) {
+      const d = document.createElement("div");
+      d.className = "avatar more";
+      d.textContent = "+" + more;
+      host.appendChild(d);
+    }
   }
 
   // FDL 3-page onboarding (trap.md LOCKED 08-12): welcome+key / trust / try-it. Skip on every page.
@@ -5240,7 +5291,12 @@
     const cp = e.target.closest("[data-copy]");
     if (cp) { const link = cp.closest(".share").querySelector(".link").textContent; try { navigator.clipboard.writeText(link); cp.textContent = "copied"; } catch {} return; }
     const rv = e.target.closest("[data-revoke]");
-    if (rv) { rv.disabled = true; rv.textContent = "revoke requested"; post({ action: "revokeShare" }); return; }
+    if (rv) {
+      let link = "";
+      try { link = (rv.closest(".share").querySelector(".link") || {}).textContent || ""; } catch (e2) {}
+      if (!/^https?:\/\//i.test(link.trim())) return;
+      rv.disabled = true; rv.textContent = "revoke requested"; post({ action: "revokeShare" }); return;
+    }
   });
 
   // per-run thumbs: tags feedback to the exact run trace (correction data)
@@ -5255,12 +5311,13 @@
   // attach affordance: hand Forge a file (the other version to compare, etc.) without typing a path
   function showChip(name) {
     const chip = $("chip");
-    chip.innerHTML = `📎 ${(name||"file").replace(/</g,"&lt;")} <button class="x" id="chipx" title="remove">✕</button>`;
+    chip.innerHTML = `📎 ${escHtml(name || "file")} <button class="x" id="chipx" title="remove">✕</button>`;
     chip.style.display = "inline-flex";
     $("chipx").addEventListener("click", () => post({ action: "clearAttach" }));
   }
   function hideChip() { const chip = $("chip"); chip.style.display = "none"; chip.innerHTML = ""; }
   $("attach").addEventListener("click", () => {
+    if (working) { systemCard("Still working — wait for this run (or Esc to stop it), then attach."); return; }
     if (!hasBridge) { systemCard(needBridgeMsg("Attaching files")); return; }
     post({ action: "attach" });
   });
@@ -5761,8 +5818,9 @@
       if (seg) Array.prototype.forEach.call(seg.querySelectorAll("button"), b => { b.classList.toggle("on", (b.getAttribute("data-scope") || "") === ruleScope); });
       const sub = $("rulesub");
       if (sub) {
-        if (ruleScope === "project") sub.textContent = RULES_PROJECT_KEY ? "Active assembly project: " + RULES_PROJECT_KEY : "No project active — showing project rules (global only applies).";
-        else sub.textContent = RULES_PROJECT_KEY ? "Global — applies to every project (active: " + RULES_PROJECT_KEY + ")." : "Global — applies to every project.";
+        const projLabel = RULES_PROJECT_NAME || RULES_PROJECT_KEY;
+        if (ruleScope === "project") sub.textContent = projLabel ? "Active assembly project: " + projLabel : "No project active — showing project rules (global only applies).";
+        else sub.textContent = projLabel ? "Global — applies to every project (active: " + projLabel + ")." : "Global — applies to every project.";
       }
       const host = $("rulelist");
       if (!host) return;
@@ -5899,8 +5957,12 @@
   }
   let cmpOpen = false, cmpItems = [], cmpIdx = 0;
   function cmdAll() {
-    const built = SLASH_CMDS.map(c => ({ name: c[0], desc: c[1], kind: "built-in", hint: "" }));
-    const customs = Object.values(CUSTOM_COMMANDS).map(c => ({ name: c.name, desc: c.description || "custom command", kind: "custom", hint: c.argumentHint || "", body: c.body || "" }));
+    const src = (Array.isArray(BUILTIN_COMMANDS) && BUILTIN_COMMANDS.length ? BUILTIN_COMMANDS.map(b => ({ name: String(b.name), desc: String(b.description || "") })) : SLASH_CMDS.map(c => ({ name: c[0], desc: c[1] })));
+    const seen = new Set();
+    const built = [];
+    src.forEach(c => { const k = String(c.name || "").toLowerCase(); if (!c.name || seen.has(k)) return; seen.add(k); built.push({ name: c.name, desc: c.desc, kind: "built-in", hint: "" }); });
+    const customs = [];
+    Object.values(CUSTOM_COMMANDS).forEach(c => { const k = String(c.name || "").toLowerCase(); if (!c.name || seen.has(k)) return; seen.add(k); customs.push({ name: c.name, desc: c.description || "custom command", kind: "custom", hint: c.argumentHint || "", body: c.body || "" }); });
     return built.concat(customs);
   }
   function cmpFilter() {
@@ -5933,7 +5995,7 @@
       const row = document.createElement("div");
       row.className = "mrow" + (i === cmpIdx ? " kb" : "");
       const label = (c.kind === "custom" && c.hint) ? c.desc + " [" + c.hint + "]" : c.desc;
-      row.innerHTML = `<span class="mname"><span class="mcmd">/${c.name.replace(/</g, "&lt;")}</span><span class="mdesc">${String(label).replace(/</g, "&lt;")}</span></span><span class="mtag">${c.kind}</span>`;
+      row.innerHTML = `<span class="mname"><span class="mcmd">/${escHtml(c.name)}</span><span class="mdesc">${escHtml(String(label))}</span></span><span class="mtag">${escHtml(c.kind)}</span>`;
       row.addEventListener("mousedown", (e) => { e.preventDefault(); cmpAccept(i); });
       list.appendChild(row);
     });
@@ -5963,11 +6025,11 @@
     { g: "Search", k: ["Ctrl/Cmd+K"], d: "Command palette" },
     { g: "Search", k: ["Esc"], d: "Close popover, then stop run, then dismiss approval" },
     { g: "Search", k: ["?"], d: "Show this shortcut list outside text fields" },
-    { g: "Editing", k: ["Ctrl/Cmd+Z"], d: "Restore draft from before Enhance" },
+    { g: "Editing", k: ["Ctrl/Cmd+Z"], d: "Restore draft from before Enhance (only right after Enhance)" },
     { g: "Editing", k: ["Shift+Tab"], d: "Cycle reasoning effort on supported models" },
     { g: "Commands", k: ["/"], d: "Slash commands: Enter or Tab accepts, Up and Down move, Esc closes" },
     { g: "Commands", k: ["@"], d: "Mention a file: Enter or Tab accepts, Up and Down move, Esc closes" },
-    { g: "Commands", k: ["Ctrl+V"], d: "Paste files to attach them" },
+    { g: "Commands", k: ["Ctrl+V"], d: "Paste image/file to attach (text pastes normally)" },
     { g: "Commands", k: ["/shortcuts", "/keys"], d: "Show this shortcut list" },
     { g: "Turn actions", k: ["revert"], d: "Revert to here, edit and resend, per-turn click" },
     { g: "Turn actions", k: ["resend"], d: "Re-run this turn, per-turn click" },
@@ -5980,6 +6042,7 @@
     const box = $("shortcutlist"); box.innerHTML = "";
     let lastG = "";
     SHORTCUTS.forEach(s => {
+      if (!reasoningEffortSupported && s.k.length === 1 && s.k[0] === "Shift+Tab") return;
       const hay = (s.k.join(" ") + " " + s.d + " " + s.g).toLowerCase();
       if (q && hay.indexOf(q) < 0) return;
       if (s.g !== lastG) { lastG = s.g; const gh = document.createElement("div"); gh.className = "sgroup"; gh.textContent = s.g; box.appendChild(gh); }

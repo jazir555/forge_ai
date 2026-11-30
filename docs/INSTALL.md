@@ -29,6 +29,10 @@ $sig.SignerCertificate.Subject
 
 `Status` must report `Valid`. An unsigned local build reports `NotSigned` at the same command.
 
+### Inventor MSI (draft scaffold, not built)
+
+`installer/Product.Inventor.wxs` + `installer/Forge.Inventor.Setup.wixproj` are a draft/not-built scaffold for a future Inventor package. Neither `installer/build-msi.ps1` nor `.github/workflows/msi.yml` builds them — no build step exists on purpose; do not add one until the Inventor add-in builds green.
+
 ## From source (current path)
 
 Build, register, and configure the SolidWorks add-in from source.
@@ -64,6 +68,8 @@ If your SolidWorks install is not under the default path, add `-p:SwInteropRoot=
 2. In SolidWorks: **Tools → Add-ins** → check **Forge**.
 
 The Forge panel appears as a task pane inside SolidWorks.
+
+> **Startup-key scope.** The MSI registers per-machine `HKLM\...\AddInsStartup` (`installer/Product.wxs`), while the add-in self-registers `HKCU\...\AddInsStartup` for the current user (`SwAddin.cs`). Registry semantics are unchanged: machine-wide install vs per-user self-registration.
 
 > **Panel never appears?** Windows Smart App Control blocks unsigned code from loading regardless of file-unblocking or Defender exclusions. A locally built (unsigned) MSI requires Smart App Control off (Windows Security → App & browser control); on some builds that switch is one-way — it can't be re-enabled without reinstalling Windows. Signed release MSIs (see above) are trusted with Smart App Control on.
 
@@ -233,7 +239,7 @@ Sending while a run is active adds the message to a per-chat follow-up queue ins
 
 ### Task list / todos
 
-The agent-maintained task list (the Kilo analogue is the agent task/todo list shown in the UI). Each session keeps its own list in `%APPDATA%\Forge\agent\<safe-sid>.todos.json`. Items are `{id, content, status, priority}` with `status` one of `pending` / `in_progress` / `completed` / `cancelled` and `priority` one of `high` / `medium` / `low`. Limits: max 50 items, `id` must match `^[A-Za-z0-9_-]{1,64}$`, `content` 1–240 chars; writes replace the whole list atomically and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
+The agent-maintained task list (the Kilo analogue is the agent task/todo list shown in the UI). Each session keeps its own list in `%APPDATA%\Forge\agent\<safe-sid>.todos.json` (legacy `default.todos.json` is read as a fallback when the session sid is invalid). Items are `{id, content, status, priority}` with `status` one of `pending` / `in_progress` / `completed` / `cancelled` and `priority` one of `high` / `medium` / `low`. Limits: max 50 items, `id` must match `^[A-Za-z0-9_-]{1,64}$`, `content` 1–240 chars; writes replace the whole list atomically and validation failures arrive as non-terminal `{type:"status"}` messages that never interrupt a run.
 
 Agent tools (in both plan and agent-loop catalogs): `list_todos` (no args) reads the current list, `write_todos {todos:[...]}` replaces it; both emit `{type:"todos", sid, todos:[...]}` to the panel. Host actions: `todosGet {sid?}` (request the list), `todosSet {sid, id}` (toggle one item) and optional `todosReplace {sid, todos}` (whole-list replace); the host sends the `todos` payload on request, after every toggle/replace, and on session restore.
 
@@ -305,7 +311,7 @@ Settings holds `Auto-approve` (master) plus `Read tools`, `Build tools`, `Destru
 
 **Settings → Subagents** manages custom roles: built-ins (`general`, `explore`, `verifier`) render as read-only rows (`built-in`, or `overridden` when a same-named custom exists); `+ Add` creates a custom role (name, description, systemPrompt, tools one-per-line, optional model override) with inline edit (`✎`) and delete (`✕`). Every add/edit/delete posts the full custom array (`agentsSave`); the host validates, reconfigures the agent core, persists to `config.json`, and replies with the merged roster. The roster reply carries each role's `systemPrompt`, so edited roles round-trip without destroying prompts. Roles added outside the panel (hand-edited `config.json`) are adopted into the panel list once on the first roster reply, prompts included.
 
-**Settings → Subagents → Subagent limits** holds Max depth, Max fan-out, Child turns and Result cap (characters; 8192 ≈ 8 KB): numeric fields with an Unlimited toggle each. Unlimited sends `0`; any other positive integer sends that cap. Every change posts `{action:"agentLimitsSave", maxDepth, maxFanout, maxChildTurns, maxResultCap}`; the host replies `{type:"agentLimits", ... comSerialized:true}` (sent at startup and after every save) and the panel repopulates the fields from that echo. The host clamps values to its hard ceilings. COM serialization shows as a locked ON field: SolidWorks COM access is always serialized — not configurable.
+**Settings → Subagents → Subagent limits** holds Max depth, Max fan-out, Child turns and Result cap (characters; 8192 ≈ 8 KB): numeric fields with an Unlimited toggle each. Unlimited sends `0`, and `0 = use ceiling`. Hard ceilings enforced host-side: depth 8, fan-out 32, child turns 500, result cap 65536 chars; the host clamps larger values to these ceilings. Every change posts `{action:"agentLimitsSave", maxDepth, maxFanout, maxChildTurns, maxResultCap}`; the host replies `{type:"agentLimits", ... comSerialized:true}` (sent at startup and after every save) and the panel repopulates the fields from that echo. COM serialization shows as a locked ON field: SolidWorks COM access is always serialized — not configurable.
 
 `config.json` shape (optional; at most 12 roles, names unique case-insensitively):
 
@@ -348,9 +354,9 @@ Summarize $ARGUMENTS for a design review, listing materials and key features.
 Always-loaded instructions (the Kilo analogue is `AGENTS.md` / `.kilo/rules/*.md`). Forge stores global rules in `%APPDATA%\Forge\rules\*.md` and project rules in `%APPDATA%\Forge\rules-projects\<assembly-key>\*.md`, plain markdown files.
 
 - File naming/validation limits: name `^[a-z0-9][a-z0-9-_]{0,39}$`, case-insensitive unique, max 20 per scope, body <=4096 chars, total <=24000 chars per scope, atomic whole-save.
-- Host actions `rulesGet` / `rulesSave {scope, rules}`; host→panel `{type:"rules", global, project, projectKey}` sent at startup/navigation/after saves/on request.
+- Host actions `rulesGet` / `rulesSave {scope, rules}`; host→panel `{type:"rules", global, project, projectKey, projectName}` sent at startup/navigation/after saves/on request.
 - `McpBuild.ContextSection()` injects at most 8192 chars into the system prompt on each run (global first, then project), with honest truncation.
-- Settings → Rules workflow: Global / Active project scopes editor; `/rules` lists loaded rule names; `rules` is informational and never ends a live turn; Settings changes apply to the next run without restart.
+- Settings → Rules workflow: Global / Active project scopes editor (Active scope subtitle shows the assembly name from `projectName`, falling back to the hashed `projectKey`); `/rules` lists loaded rule names; `rules` is informational and never ends a live turn; Settings changes apply to the next run without restart.
 - Validation failures and other rule errors arrive as non-terminal `{type:"status"}` messages and never interrupt a run.
 
 ### Skills
@@ -419,3 +425,7 @@ Windows balloon toasts (`NotifyIcon.ShowBalloonTip`) fire for approval-card arri
 - **MCP project scope surprises.** With a SolidWorks document open, MCP server edits are saved per assembly under `%APPDATA%\Forge\mcp-projects\<hash>.json` and merged over the global `mcp.json`; with no document open, edits go to the global file. If a server you added "disappears", open the same document again (or check the global file). Changing `watchPaths` triggers requires the server to be enabled.
 - **MCP server won't start.** A disabled server reports its name and asks you to re-enable it in Settings → MCP servers. Stdio stderr is captured in the bounded server log (per-server `mcpLog` viewer); chat shows only curated error text. Timeouts default to 300 s stdio / 15 s HTTP with a 1 s config minimum; the initialize handshake gets 60 s when the configured value is ≤ 30 s.
 - **Panel never appears** — see the Smart App Control note under Install.
+
+### Harness gate (dev-only)
+
+The test harness is opt-in and off by default: set `FORGE_HARNESS=1` to enable it. Leave it unset for normal use.

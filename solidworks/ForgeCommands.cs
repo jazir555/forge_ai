@@ -94,6 +94,14 @@ namespace Forge.SolidWorks
             public string Model;
         }
 
+        private sealed class CommandSnapshot
+        {
+            public string Name;
+            public string Path;
+            public string Body;
+            public bool Existed;
+        }
+
         private static string CommandsDir
         {
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Forge", "commands"); }
@@ -206,6 +214,8 @@ namespace Forge.SolidWorks
                 foreach (PendingSave p in pendings) finalSet.Add(p.Name);
                 if (finalSet.Count > MaxFiles)
                     return "Too many custom commands (" + finalSet.Count + ", cap is 50) — remove some, then save again.";
+                bool commandsDirExisted = false;
+                try { commandsDirExisted = Directory.Exists(CommandsDir); } catch { commandsDirExisted = false; }
                 try
                 {
                     Directory.CreateDirectory(CommandsDir);
@@ -214,6 +224,29 @@ namespace Forge.SolidWorks
                 {
                     return "Couldn't save custom commands (" + Bound(ex.Message, 200) + ") — try again.";
                 }
+                Dictionary<string, CommandSnapshot> snapshots = new Dictionary<string, CommandSnapshot>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string d in deletes) affected.Add(d);
+                    foreach (PendingSave p in pendings) affected.Add(p.Name);
+                    foreach (string name in affected)
+                    {
+                        string found = FindCommandFile(CommandsDir, name);
+                        if (found != null)
+                        {
+                            string body = null;
+                            bool ok = false;
+                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
+                            snapshots[name] = new CommandSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                        }
+                        else
+                        {
+                            snapshots[name] = new CommandSnapshot { Name = name, Path = Path.Combine(CommandsDir, name + ".md"), Body = null, Existed = false };
+                        }
+                    }
+                }
+                catch { }
                 try
                 {
                     foreach (string d in deletes) DeleteCommandFile(d);
@@ -221,6 +254,7 @@ namespace Forge.SolidWorks
                 }
                 catch (Exception ex)
                 {
+                    try { RollbackCommandWrites(CommandsDir, snapshots, commandsDirExisted); } catch { }
                     return "Couldn't save custom commands (" + Bound(ex.Message, 200) + ") — try again.";
                 }
                 payload = BuildPayload();
@@ -345,6 +379,108 @@ namespace Forge.SolidWorks
                 }
             }
             catch { throw; }
+        }
+
+        private static string FindCommandFile(string dir, string name)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(name)) return null;
+                string direct = Path.Combine(dir, name + ".md");
+                try { if (File.Exists(direct)) return direct; } catch { }
+                try
+                {
+                    if (!Directory.Exists(dir)) return null;
+                    string[] files = Directory.GetFiles(dir, "*.md");
+                    foreach (string f in files)
+                    {
+                        try
+                        {
+                            string baseName = Path.GetFileNameWithoutExtension(f) ?? "";
+                            if (string.Equals(NormalizeName(baseName), name, StringComparison.OrdinalIgnoreCase)) return f;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                return null;
+            }
+            catch { return null; }
+        }
+
+        private static void RollbackCommandWrites(string dir, Dictionary<string, CommandSnapshot> snapshots, bool dirExisted)
+        {
+            try
+            {
+                if (snapshots != null)
+                {
+                    foreach (KeyValuePair<string, CommandSnapshot> kv in snapshots)
+                    {
+                        try
+                        {
+                            CommandSnapshot s = kv.Value;
+                            if (s == null) continue;
+                            if (s.Existed)
+                            {
+                                if (s.Body != null && !string.IsNullOrEmpty(s.Path))
+                                {
+                                    try
+                                    {
+                                        string parent = null;
+                                        try { parent = Path.GetDirectoryName(s.Path); } catch { parent = null; }
+                                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                    }
+                                    catch { }
+                                    try { File.WriteAllText(s.Path, s.Body ?? ""); } catch { }
+                                }
+                            }
+                            else
+                            {
+                                try
+                                {
+                                    string cur = FindCommandFile(dir, kv.Key);
+                                    if (cur != null) { try { File.Delete(cur); } catch { } }
+                                    else
+                                    {
+                                        string direct = Path.Combine(dir, kv.Key + ".md");
+                                        try { if (File.Exists(direct)) File.Delete(direct); } catch { }
+                                    }
+                                }
+                                catch { }
+                                try
+                                {
+                                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                                    {
+                                        string[] leftovers = Directory.GetFiles(dir, kv.Key + ".md.*");
+                                        foreach (string f in leftovers)
+                                        {
+                                            try { if (f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) File.Delete(f); } catch { }
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                try
+                {
+                    if (!dirExisted && !string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    {
+                        string[] files = null;
+                        string[] subdirs = null;
+                        try { files = Directory.GetFiles(dir); } catch { files = null; }
+                        try { subdirs = Directory.GetDirectories(dir); } catch { subdirs = null; }
+                        if ((files == null || files.Length == 0) && (subdirs == null || subdirs.Length == 0))
+                        {
+                            try { Directory.Delete(dir); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            catch { }
         }
 
         private static void WriteCommandFileAtomic(PendingSave p)

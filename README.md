@@ -14,7 +14,7 @@
 "fillet all sharp edges 2mm"  → rounds found, applied, counted
 ```
 
-283 tools across parts, assemblies, and drawings: dimensions, materials, colors, mates, patterns, shells, holes, equations, DXF export, health audits, and more.
+~240+ handlers across parts, assemblies, and drawings: dimensions, materials, colors, mates, patterns, shells, holes, equations, DXF export, health audits, and more.
 
 **If Forge saves you an afternoon, star it — stars are how power users find it.**
 

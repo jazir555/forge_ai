@@ -766,12 +766,12 @@ namespace Forge.SolidWorks
 
         private static bool IsApproved(string tool)
         {
+            if (!ApproveMaster) return false;
             if (ApprovalFor(tool) == "deny") return false;
             if (ApprovalFor(tool) == "allow") return true;
             // Per-tool "ask" must force a card even when the master switch + category
             // toggles would otherwise auto-approve (acceptance: ask + master ON -> card).
             try { if (PolicyFor(tool) == "ask") return false; } catch { }
-            if (!ApproveMaster) return false;
             switch (ToolCategory(tool))
             {
                 case "read": return ApproveRead;

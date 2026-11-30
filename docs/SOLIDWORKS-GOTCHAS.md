@@ -10,12 +10,13 @@
 From the `solidworks/` folder:
 
 ```powershell
-dotnet build Forge.SolidWorks.csproj -c Release
+dotnet build Forge.SolidWorks.csproj -c Release -p:Platform=x64
 ```
 
-If the build can't find `SolidWorks.Interop.*`, fix the `<HintPath>` lines in
-`Forge.SolidWorks.csproj` to point at your install's
-`...\SOLIDWORKS Corp\SOLIDWORKS\api\redist\` folder.
+If the build can't find `SolidWorks.Interop.*`, do NOT edit the csproj — pass
+`-p:SwInteropRoot` pointing at your install's `...\SOLIDWORKS\api\redist\` folder,
+or run `installer/fetch-interop.ps1` on a SolidWorks machine and build against the
+committed `lib/sw-interop` copies (`-p:SwInteropRoot="..\lib\sw-interop"`, see `docs/BUILD.md`).
 
 Register as an Administrator, from `bin\x64\Release\`:
 
@@ -114,7 +115,7 @@ Exceptions exist and matter:
   `ModifyDefinition` returns True. Verify with an immediate read-back before concluding an
   API is dead.
 - To dump any enum rather than trust memory:
-  `[Reflection.Assembly]::LoadFrom('solidworks/bin/Release/SolidWorks.Interop.swconst.dll')`
+  `[Reflection.Assembly]::LoadFrom('solidworks/bin/x64/Release/SolidWorks.Interop.swconst.dll')`
   then `[Enum]::GetNames($t)` / `[int][Enum]::Parse(...)`.
 
 ## Writes that silently no-op on this build

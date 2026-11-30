@@ -80,8 +80,14 @@ namespace Forge.SolidWorks
         {
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
             var c = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-            c.DefaultRequestHeaders.Add("Authorization", "Bearer " + ForgeConfig.ApiKey);
             return c;
+        }
+
+        private static void ApplyAuth(HttpRequestMessage req)
+        {
+            string key = null;
+            try { key = ForgeConfig.ApiKey; } catch { key = null; }
+            if (!string.IsNullOrEmpty(key)) req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
         }
 
         // Labtec bug #2: the router is an LLM and can return a SCALAR where an object or array was expected
@@ -120,7 +126,13 @@ namespace Forge.SolidWorks
 
             var content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
             HttpResponseMessage resp;
-            try { resp = await Http.PostAsync(BaseUrl + "/api/act", content); }
+            try
+            {
+                var req = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/act");
+                ApplyAuth(req);
+                req.Content = content;
+                using (req) { resp = await Http.SendAsync(req); }
+            }
             catch (HttpRequestException) { throw new Exception("Forge needs an internet connection to think — check your connection and try again."); }
             catch (TaskCanceledException) { throw new Exception("Forge couldn't reach the cloud (timed out) — check your connection and try again."); }
             string text = await resp.Content.ReadAsStringAsync();
@@ -196,41 +208,46 @@ namespace Forge.SolidWorks
             string url = BaseUrl + "/api/bifrost/feed?project=" + Uri.EscapeDataString(project);
             if (!string.IsNullOrEmpty(since)) url += "&since=" + Uri.EscapeDataString(since);
 
-            var resp = await Http.GetAsync(url);
-            if (!resp.IsSuccessStatusCode) return list;
-            string text = await resp.Content.ReadAsStringAsync();
-
-            JObject j = JObject.Parse(text);
-            var events = Arr(j["events"]);   // feed is newest-first; emit oldest-first
-            for (int i = events.Count - 1; i >= 0; i--)
+            var req = new HttpRequestMessage(HttpMethod.Get, url);
+            ApplyAuth(req);
+            using (req)
+            using (var resp = await Http.SendAsync(req))
             {
-                var ej = events[i] as JObject;
-                if (ej == null) continue;   // scalar event (LLM slip) -> skip
-                var bev = new BifrostEvent
+                if (!resp.IsSuccessStatusCode) return list;
+                string text = await resp.Content.ReadAsStringAsync();
+
+                JObject j = JObject.Parse(text);
+                var events = Arr(j["events"]);   // feed is newest-first; emit oldest-first
+                for (int i = events.Count - 1; i >= 0; i--)
                 {
-                    Id = Str(ej, "id"),
-                    Source = Str(ej, "source"),
-                    Summary = Str(ej, "summary"),
-                    CreatedAt = Str(ej, "created_at"),
-                };
-                var payload = ej["payload"] as JObject;   // a scalar payload can never carry dims
-                if (payload != null)
-                {
-                    var dimsArr = Arr(payload["dims"]);
-                    if (dimsArr.Count > 0)
+                    var ej = events[i] as JObject;
+                    if (ej == null) continue;   // scalar event (LLM slip) -> skip
+                    var bev = new BifrostEvent
                     {
-                        bev.Dims = new List<DimSnap>();
-                        foreach (var d in dimsArr)
+                        Id = Str(ej, "id"),
+                        Source = Str(ej, "source"),
+                        Summary = Str(ej, "summary"),
+                        CreatedAt = Str(ej, "created_at"),
+                    };
+                    var payload = ej["payload"] as JObject;   // a scalar payload can never carry dims
+                    if (payload != null)
+                    {
+                        var dimsArr = Arr(payload["dims"]);
+                        if (dimsArr.Count > 0)
                         {
-                            var dj = d as JObject;
-                            if (dj == null) continue;
-                            bev.Dims.Add(new DimSnap { Name = Str(dj, "name"), ValueMm = Num(dj, "valueMm") ?? 0 });
+                            bev.Dims = new List<DimSnap>();
+                            foreach (var d in dimsArr)
+                            {
+                                var dj = d as JObject;
+                                if (dj == null) continue;
+                                bev.Dims.Add(new DimSnap { Name = Str(dj, "name"), ValueMm = Num(dj, "valueMm") ?? 0 });
+                            }
                         }
                     }
+                    list.Add(bev);
                 }
-                list.Add(bev);
+                return list;
             }
-            return list;
         }
 
         // CAD git: share the current part's dimensions to the project channel so teammates can pull.
@@ -244,7 +261,11 @@ namespace Forge.SolidWorks
                 payload = new { by, dims = dims.ConvertAll(d => new { name = d.Name, valueMm = Math.Round(d.ValueMm, 4) }) }
             };
             var content = new StringContent(JsonConvert.SerializeObject(body), Encoding.UTF8, "application/json");
-            await Http.PostAsync(BaseUrl + "/api/bifrost/push", content);
+            var pushReq = new HttpRequestMessage(HttpMethod.Post, BaseUrl + "/api/bifrost/push");
+            ApplyAuth(pushReq);
+            pushReq.Content = content;
+            using (pushReq)
+            using (await Http.SendAsync(pushReq)) { }
         }
 
         private static VariantPlan ParsePlan(JObject j)

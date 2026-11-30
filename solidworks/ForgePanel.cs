@@ -38,20 +38,28 @@ namespace Forge.SolidWorks
         private static extern bool DestroyIcon(IntPtr hIcon);
         private string _bifrostSince;  // poll cursor (newest event seen)
         private readonly System.Collections.Generic.HashSet<string> _bifrostSeen = new System.Collections.Generic.HashSet<string>();
+        private bool _bifrostBusy;
         private string _lastBoardChange; // most recent cross-tool board change (for impact follow-ups)
         private System.Collections.Generic.List<EditChange> _pendingIncoming; // a teammate's change awaiting "apply"
         // Session memory of the last change_impact run so a follow-up ("show me the pattern", "highlight it") resolves
         // to the named dependent and SHOWS it, instead of hedging (Demo 3, RULE #2 on follow-ups).
         private string _lastImpactTarget;
-        private string _lastImpactPrimary;   // the dependent to "show" (usually the pattern)
+        private string _lastImpactPrimary;
         private System.Collections.Generic.List<string> _lastImpactDependents;
+        private static readonly object RunCtsLock = new object();
+        private readonly System.Collections.Generic.Queue<string> _bifrostOrder = new System.Collections.Generic.Queue<string>();
+        private System.EventHandler<CoreWebView2WebMessageReceivedEventArgs> _webMessageHandler;
+        private System.EventHandler<CoreWebView2NavigationCompletedEventArgs> _navCompletedHandler;
+        private System.Action<string> _serverToolsChangedHandler;
+        private System.EventHandler _disposedHandler;
+        private System.EventHandler _balloonClickedHandler;
 
         public ForgePanel()
         {
             _web = new WebView2 { Dock = DockStyle.Fill };
             Controls.Add(_web);
             OpenAiCompatibleClient.SessionIdProvider = CurrentChatSid;
-            _ = InitAsync();
+            _ = InitAsync().ContinueWith(t => { try { Send(new { type = "error", message = "Panel failed to initialize (" + BoundDetail(t.Exception != null ? t.Exception.GetBaseException().Message : "unknown", 200) + ") — reload the panel and try again." }); } catch { } }, System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted);
         }
 
         // OpenCode Go (zen/go) requires a stable x-opencode-session per conversation. Read
@@ -75,11 +83,14 @@ namespace Forge.SolidWorks
 
         private async Task InitAsync()
         {
+            try
+            {
             string userData = Path.Combine(Path.GetTempPath(), "ForgeSW_WebView2");
             var env = await CoreWebView2Environment.CreateAsync(null, userData);
             await _web.EnsureCoreWebView2Async(env);
 
-            _web.CoreWebView2.WebMessageReceived += OnWebMessage;
+            _webMessageHandler = OnWebMessage;
+            _web.CoreWebView2.WebMessageReceived += _webMessageHandler;
 
             string dir = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
             string html = Path.Combine(dir, "panel.html");
@@ -87,7 +98,7 @@ namespace Forge.SolidWorks
 
             // Tell the panel what's real once the page is up: first-run onboarding + the current usage-data
             // state so the Settings toggle reflects Telemetry.Enabled (host = source of truth, persisted).
-            _web.CoreWebView2.NavigationCompleted += (s, e) =>
+            _navCompletedHandler = (s, e) =>
             {
                 Send(new { type = "telemetryState", on = Telemetry.Enabled });
                 try { Send(AgentLimitsPayload()); } catch { }
@@ -97,16 +108,19 @@ namespace Forge.SolidWorks
                 try { SendMcpRootsBestEffort(); } catch { }
                 if (!_firstrunShown) { _firstrunShown = true; Send(new { type = "firstrun" }); }
             };
+            _web.CoreWebView2.NavigationCompleted += _navCompletedHandler;
 
             // Bifrost: watch for board changes pushed from KiCad/Altium to this part's project.
             _bifrost = new Timer { Interval = 15000 };
             _bifrost.Tick += BifrostTick;
             _bifrost.Start();
 
-            // Headless test harness: watch for a request file the external orchestrator drops, run it in-process.
-            _harness = new Timer { Interval = 2000 };
-            _harness.Tick += HarnessTick;
-            _harness.Start();
+            if (HarnessOptIn())
+            {
+                _harness = new Timer { Interval = 2000 };
+                _harness.Tick += HarnessTick;
+                _harness.Start();
+            }
 
             // OS desktop toasts (approval arrival, run completion, teammate updates). Best-effort:
             // a missing icon or torn-down handle must never break the panel.
@@ -114,7 +128,21 @@ namespace Forge.SolidWorks
             LoadAutoApprove();
             LoadHostPreferences();
             try { McpBuild.NotifyHook = (tool, args) => { try { NotifyToast("Forge approval needed", tool); } catch { } }; } catch { }
-            try { McpBridge.ServerToolsChanged += name => { try { Send(new { type = "mcpToolsChanged", name }); } catch { } }; } catch { }
+            try { _serverToolsChangedHandler = name => { try { Send(new { type = "mcpToolsChanged", name }); } catch { } }; McpBridge.ServerToolsChanged += _serverToolsChangedHandler; } catch { }
+            }
+            catch (Exception ex) { try { Send(new { type = "error", message = "Panel failed to initialize (" + BoundDetail(ex.Message, 200) + ") — reload the panel and try again." }); } catch { } }
+        }
+
+        private static bool HarnessOptIn()
+        {
+            try
+            {
+                string v = System.Environment.GetEnvironmentVariable("FORGE_HARNESS");
+                if (v == null) return false;
+                v = v.Trim();
+                return string.Equals(v, "1", System.StringComparison.Ordinal) || string.Equals(v, "true", System.StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
         }
 
         private Timer _harness;
@@ -127,6 +155,43 @@ namespace Forge.SolidWorks
         private static System.Threading.CancellationTokenSource _enhanceCts; // current Enhance call (Esc/stop cancels it)
         private static System.Threading.CancellationTokenSource _compactCts; // current Compact call: own token, linked to the run's cancel, never cancels the run
         private static int _activeRuns;                                    // >0 while a Generate await chain is in flight (loadHistory guard)
+
+        private static System.Threading.CancellationToken RunTokenSnapshot()
+        {
+            lock (RunCtsLock)
+            {
+                try
+                {
+                    var r = _runCts;
+                    if (r != null) return r.Token;
+                }
+                catch (System.ObjectDisposedException) { }
+                catch { }
+                return System.Threading.CancellationToken.None;
+            }
+        }
+
+        private static System.Threading.CancellationToken RenewRunCts()
+        {
+            lock (RunCtsLock)
+            {
+                try { if (_runCts != null) _runCts.Cancel(); } catch { }
+                var old = _runCts;
+                _runCts = new System.Threading.CancellationTokenSource();
+                System.Threading.CancellationToken tok = System.Threading.CancellationToken.None;
+                try { tok = _runCts.Token; } catch { }
+                try { if (old != null) old.Dispose(); } catch { }
+                return tok;
+            }
+        }
+
+        private static void CancelRunCts()
+        {
+            lock (RunCtsLock)
+            {
+                try { if (_runCts != null) _runCts.Cancel(); } catch { }
+            }
+        }
 
         private class QueuedFollowUp
         {
@@ -193,9 +258,8 @@ namespace Forge.SolidWorks
                 string req = Path.Combine(dir, "request.json");
                 if (!File.Exists(req)) return;
                 _harnessBusy = true;
-                // claim the request so we run it exactly once
-                string claimed = Path.Combine(dir, "request.running.json");
-                try { if (File.Exists(claimed)) File.Delete(claimed); File.Move(req, claimed); } catch { _harnessBusy = false; return; }
+                string claimed = Path.Combine(dir, "request.running." + Guid.NewGuid().ToString("N") + ".json");
+                try { File.Move(req, claimed); } catch { _harnessBusy = false; return; }
                 SyncMcpProjectScope();
                 if (SwAddin.SwApp != null) await Harness.RunFromRequest(SwAddin.SwApp, claimed);
                 try { File.Delete(claimed); } catch { }
@@ -273,6 +337,10 @@ namespace Forge.SolidWorks
 
         private async void BifrostTick(object sender, EventArgs e)
         {
+            if (_bifrostBusy) return;
+            _bifrostBusy = true;
+            try
+            {
             try
             {
                 if (!Telemetry.Enabled) return;   // usage sharing OFF: no background poll — nothing leaves this machine
@@ -284,7 +352,12 @@ namespace Forge.SolidWorks
                 foreach (var ev in events)
                 {
                     _bifrostSince = ev.CreatedAt;
-                    if (!string.IsNullOrEmpty(ev.Id) && !_bifrostSeen.Add(ev.Id)) continue; // already shown
+                    if (!string.IsNullOrEmpty(ev.Id))
+                    {
+                        if (!_bifrostSeen.Add(ev.Id)) continue;
+                        _bifrostOrder.Enqueue(ev.Id);
+                        while (_bifrostSeen.Count > 500 && _bifrostOrder.Count > 0) _bifrostSeen.Remove(_bifrostOrder.Dequeue());
+                    }
 
                     if (ev.Dims != null)
                     {
@@ -320,6 +393,8 @@ namespace Forge.SolidWorks
                 }
             }
             catch { /* polling is best-effort */ }
+            }
+            finally { _bifrostBusy = false; }
         }
 
         private async void OnWebMessage(object sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -695,6 +770,7 @@ namespace Forge.SolidWorks
                     string newSid;
                     try { newSid = ForkSession(fsid, fTurn >= 0 ? (int?)fTurn : null); }
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't fork that chat (" + BoundDetail(ex.Message, 200) + ") — try again." }); return; }
+                    ClearPerChatEphemeral();
                     Send(new { type = "forked", sid = newSid, sourceSid = fsid, turnIndex = (fTurn >= 0 ? (int?)fTurn : null) });
                 }
                 else if (action == "share")
@@ -749,8 +825,7 @@ namespace Forge.SolidWorks
                         // cancellation, but none of this ever cancels the run itself (compact is host-invoked).
                         try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
                         try { if (_compactCts != null) _compactCts.Dispose(); } catch { }
-                        System.Threading.CancellationToken runLink = System.Threading.CancellationToken.None;
-                        try { if (_runCts != null) runLink = _runCts.Token; } catch { }
+                        System.Threading.CancellationToken runLink = RunTokenSnapshot();
                         _compactCts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(runLink);
                         var compactCt = _compactCts.Token;
                         // A hostile/pasted transcript must not become a token blowup: summarize the
@@ -1052,9 +1127,9 @@ namespace Forge.SolidWorks
                     }
                     catch (Exception ex) { Send(new { type = "error", message = "File search failed (" + BoundDetail(ex.Message, 200) + ") — try again or type the file name." }); }
                 }
-                else if (action == "stop")   // Kilo-style interrupt: cancel the in-flight run/enhance/compact; partial CoT stays
+                else if (action == "stop")
                 {
-                    try { if (_runCts != null) _runCts.Cancel(); } catch { }
+                    CancelRunCts();
                     try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
                     try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
                     try
@@ -1068,7 +1143,7 @@ namespace Forge.SolidWorks
                 else if (action == "revert")   // Kilo-style revert: drop the pending thread + truncate the agent chat so the resent prompt starts clean
                 {
                     // Stop the in-flight run first: otherwise it keeps appending answers after the truncate.
-                    try { if (_runCts != null) _runCts.Cancel(); } catch { }
+                    CancelRunCts();
                     _pendingIntent = null; _pendingConfirm = null;
                     _lastImpactTarget = null; _lastImpactPrimary = null; _lastImpactDependents = null;
                     try
@@ -1116,12 +1191,14 @@ namespace Forge.SolidWorks
                         if (!string.IsNullOrWhiteSpace(lsid))
                         {
                             McpBuild.EnsureSessionPublic(lsid);
+                            ClearPerChatEphemeral();
                             var turnsData = BuildHostTurns(lsid);
                             JArray subagents = new JArray();
                             try { subagents = McpBuild.SubagentSessionsFor(lsid) as JArray ?? new JArray(); } catch { subagents = new JArray(); }
                             Send(new { type = "historyLoaded", turns = McpBuild.HistoryCount(), sid = lsid, turns_data = turnsData, subagents = subagents });
                             try { Send(ForgeTodosPayload(lsid)); } catch { }
                             try { Send(ForgeSkillsPayload(lsid)); } catch { }
+                            try { var plan = ForgePlans.PendingPlan(lsid) ?? ForgePlans.LastPlan(lsid); if (plan != null) Send(plan); } catch { }
                         }
                     }
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't load chat history (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
@@ -1275,7 +1352,10 @@ namespace Forge.SolidWorks
                         try
                         {
                             bool ok = false;
-                            using (var oats = new System.Threading.CancellationTokenSource(System.TimeSpan.FromMinutes(6)))
+                            System.Threading.CancellationToken runTok = RunTokenSnapshot();
+                            try { if (runTok.IsCancellationRequested) runTok = System.Threading.CancellationToken.None; } catch { runTok = System.Threading.CancellationToken.None; }
+                            using (var otimeout = new System.Threading.CancellationTokenSource(System.TimeSpan.FromMinutes(6)))
+                            using (var oats = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(otimeout.Token, runTok))
                             { try { ok = await McpBridge.StartOAuthAsync(resolved, oats.Token); } catch (System.OperationCanceledException) { ok = false; } }
                             try { st = McpBridge.OAuthStatus(resolved) ?? "none"; } catch { st = "none"; }
                             Send(new { type = "mcpAuthStatus", name = resolved, status = st, needsAuth = McpBridge.IsOAuthRequired(resolved) });
@@ -1337,9 +1417,9 @@ namespace Forge.SolidWorks
                     }
                     catch { try { Send(new { type = "mcpPing", name = pingName, ok = false, rttMs = 0, hint = "Ping failed before a reply — check Settings → MCP servers, then try again." }); } catch { } }
                 }
-                else if (action == "reset")   // rehearsal/recording: wipe the panel + every pending thread for a clean take
+                else if (action == "reset")
                 {
-                    try { if (_runCts != null) _runCts.Cancel(); } catch { }
+                    CancelRunCts();
                     try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
                     try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
                     _currentRunId = null; // superseded runs go silent: late answers + think deltas must not land in the clean take
@@ -3772,10 +3852,7 @@ namespace Forge.SolidWorks
             if (string.IsNullOrWhiteSpace(sid)) sid = null; // McpBuild falls back to "default"
             // Cancel the in-flight run BEFORE minting the new id: a stale run's last-gasp
             // Send then carries its own (dead) id instead of the new run's.
-            try { if (_runCts != null) _runCts.Cancel(); } catch { }
-            try { if (_runCts != null) _runCts.Dispose(); } catch { }
-            _runCts = new System.Threading.CancellationTokenSource();
-            var runCt = _runCts.Token;
+            var runCt = RenewRunCts();
             // A run supersedes any in-flight Enhance: cancel its call and invalidate its visuals so a
             // late "enhanced"/think delta can't clobber the composer after this run starts.
             try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
@@ -4475,9 +4552,9 @@ namespace Forge.SolidWorks
                 if (n.Icon == null) { try { n.Icon = System.Drawing.SystemIcons.Information; } catch { } }
                 try { n.Text = "Forge"; } catch { }
                 n.Visible = true;
-                try { n.BalloonTipClicked += (s, e) => { try { _web.Focus(); } catch { } }; } catch { }
+                try { _balloonClickedHandler = (s, e) => { try { _web.Focus(); } catch { } }; n.BalloonTipClicked += _balloonClickedHandler; } catch { }
                 _notify = n;
-                try { Disposed += (s, e) => { try { Shutdown(); } catch { } }; } catch { }
+                try { _disposedHandler = (s, e) => { try { Shutdown(); } catch { } }; Disposed += _disposedHandler; } catch { }
             }
             catch { }
         }
@@ -4494,10 +4571,46 @@ namespace Forge.SolidWorks
             {
                 var old = _notify; _notify = null;
                 IntPtr h = _notifyHicon; _notifyHicon = IntPtr.Zero;
-                try { if (old != null) { old.Visible = false; old.Dispose(); } } catch { }
+                try { if (old != null) { old.Visible = false; try { if (_balloonClickedHandler != null) old.BalloonTipClicked -= _balloonClickedHandler; } catch { } old.Dispose(); } } catch { }
                 try { if (h != IntPtr.Zero) DestroyIcon(h); } catch { }
             }
             catch { }
+            try { if (_bifrost != null) _bifrost.Stop(); } catch { }
+            try { if (_harness != null) _harness.Stop(); } catch { }
+            try { if (_bifrost != null) _bifrost.Dispose(); } catch { }
+            try { if (_harness != null) _harness.Dispose(); } catch { }
+            try
+            {
+                var w = _web;
+                if (w != null)
+                {
+                    try { if (_webMessageHandler != null) { try { w.CoreWebView2.WebMessageReceived -= _webMessageHandler; } catch { } } } catch { }
+                    try { if (_navCompletedHandler != null) { try { w.CoreWebView2.NavigationCompleted -= _navCompletedHandler; } catch { } } } catch { }
+                }
+            }
+            catch { }
+            try { if (_serverToolsChangedHandler != null) McpBridge.ServerToolsChanged -= _serverToolsChangedHandler; } catch { }
+            _serverToolsChangedHandler = null;
+            _webMessageHandler = null;
+            _navCompletedHandler = null;
+            try { if (_disposedHandler != null) Disposed -= _disposedHandler; } catch { }
+            _disposedHandler = null;
+            _balloonClickedHandler = null;
+            lock (RunCtsLock)
+            {
+                try { if (_runCts != null) _runCts.Cancel(); } catch { }
+                try { if (_runCts != null) _runCts.Dispose(); } catch { }
+                _runCts = null;
+            }
+            try { if (_enhanceCts != null) _enhanceCts.Cancel(); } catch { }
+            try { if (_compactCts != null) _compactCts.Cancel(); } catch { }
+            try { if (_enhanceCts != null) _enhanceCts.Dispose(); } catch { }
+            try { if (_compactCts != null) _compactCts.Dispose(); } catch { }
+            try { var w = _web; _web = null; if (w != null) { try { w.Dispose(); } catch { } } } catch { }
+            _bifrost = null;
+            _harness = null;
+            _enhanceCts = null;
+            _compactCts = null;
         }
 
         // OS desktop toast: approval arrival, run completion, teammate updates. Guards the
@@ -4527,6 +4640,22 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        private void ClearPerChatEphemeral()
+        {
+            try
+            {
+                _attachedFile = null;
+                lock (_mentionedFiles) { _mentionedFiles.Clear(); }
+                try { _pendingConfirm = null; } catch { }
+                _pendingIncoming = null;
+                _lastBoardChange = null;
+                _lastImpactTarget = null;
+                _lastImpactPrimary = null;
+                _lastImpactDependents = null;
+            }
+            catch { }
+        }
+
         private string QueueActiveSid()
         {
             if (!string.IsNullOrWhiteSpace(_lastRunSid)) return SafeSidLocal(_lastRunSid);
@@ -4540,7 +4669,17 @@ namespace Forge.SolidWorks
             if (s.Length == 0) return "default";
             try { s = Path.GetFileName(s); } catch { }
             foreach (char c in Path.GetInvalidFileNameChars()) s = s.Replace(c.ToString(), "_");
+            s = s.TrimEnd('.', ' ');
             if (s.Length == 0 || s == "." || s == "..") return "default";
+            string b = s;
+            int dot = s.IndexOf('.');
+            if (dot >= 0) b = s.Substring(0, dot);
+            string u = null;
+            try { u = b.ToUpperInvariant(); } catch { u = b; }
+            if (u == "CON" || u == "PRN" || u == "AUX" || u == "NUL" || u == "COM1" || u == "COM2" || u == "COM3" || u == "COM4" || u == "COM5" || u == "COM6" || u == "COM7" || u == "COM8" || u == "COM9" || u == "LPT1" || u == "LPT2" || u == "LPT3" || u == "LPT4" || u == "LPT5" || u == "LPT6" || u == "LPT7" || u == "LPT8" || u == "LPT9") return "default";
+            if (s.Length > 128) s = s.Substring(0, 128);
+            s = s.TrimEnd('.', ' ');
+            if (s.Length == 0) return "default";
             return s;
         }
 
@@ -5137,8 +5276,14 @@ namespace Forge.SolidWorks
                 if (dispatchOwner) lock (QueueLock) { Dispatching.Remove(sid); }
                 try { SendQueued(sid); } catch { }
                 if (autoDispatch && !force)
-                { try { var _ = DispatchNextQueued(sid); } catch { } }
+                { try { var t = DispatchNextQueued(sid); try { ObserveDispatchFault(t); } catch { } } catch { } }
             }
+        }
+
+        private static void ObserveDispatchFault(Task t)
+        {
+            try { if (t == null) return; } catch { return; }
+            try { t.ContinueWith(x => { var ignored = x.Exception; }, TaskContinuationOptions.OnlyOnFaulted); } catch { }
         }
 
         private async Task DispatchNextQueued(string sid)

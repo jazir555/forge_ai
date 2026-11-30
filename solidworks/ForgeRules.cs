@@ -23,6 +23,14 @@ namespace Forge.SolidWorks
             public string Body;
         }
 
+        private sealed class RuleSnapshot
+        {
+            public string Name;
+            public string Path;
+            public string Body;
+            public bool Existed;
+        }
+
         private static string GlobalDir
         {
             get { return Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData), "Forge", "rules"); }
@@ -102,7 +110,7 @@ namespace Forge.SolidWorks
             }
             catch
             {
-                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = "no-project" }; }
+                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = "no-project", ["projectName"] = "" }; }
                 catch { return new JObject { ["type"] = "rules" }; }
             }
         }
@@ -113,13 +121,68 @@ namespace Forge.SolidWorks
             {
                 JArray g = ReadScopeArray(GlobalDir);
                 JArray p = ReadScopeArray(ProjectDir(projectKey));
-                return new JObject { ["type"] = "rules", ["global"] = g, ["project"] = p, ["projectKey"] = SafeProjectDirKey(projectKey) };
+                string projectName = "";
+                try { projectName = CurrentProjectName(); } catch { projectName = ""; }
+                return new JObject { ["type"] = "rules", ["global"] = g, ["project"] = p, ["projectKey"] = SafeProjectDirKey(projectKey), ["projectName"] = (projectName ?? "") };
             }
             catch
             {
-                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = SafeProjectDirKey(projectKey) }; }
+                try { return new JObject { ["type"] = "rules", ["global"] = new JArray(), ["project"] = new JArray(), ["projectKey"] = SafeProjectDirKey(projectKey), ["projectName"] = "" }; }
                 catch { return new JObject { ["type"] = "rules" }; }
             }
+        }
+
+        private static string ResolveActiveAssemblyPath()
+        {
+            try
+            {
+                try
+                {
+                    var app = SwAddin.SwApp;
+                    var doc = app != null ? app.ActiveDoc as IModelDoc2 : null;
+                    if (doc != null) return doc.GetPathName();
+                }
+                catch { }
+                return null;
+            }
+            catch { return null; }
+        }
+
+        private static string ProjectNameForPath(string path)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(path)) return "";
+                string p = path.Trim();
+                string file = null;
+                try { file = Path.GetFileNameWithoutExtension(p); } catch { file = null; }
+                if (!string.IsNullOrWhiteSpace(file)) return file.Trim();
+                string t = p;
+                try { t = p.Replace('/', '\\').TrimEnd('\\'); } catch { t = p; }
+                if (string.IsNullOrWhiteSpace(t)) return "";
+                string d = null;
+                try { d = Path.GetFileName(t); } catch { d = null; }
+                if (!string.IsNullOrWhiteSpace(d)) return d.Trim();
+                try
+                {
+                    string n = new DirectoryInfo(t).Name;
+                    if (!string.IsNullOrWhiteSpace(n)) return n.Trim();
+                }
+                catch { }
+                return "";
+            }
+            catch { return ""; }
+        }
+
+        private static string CurrentProjectName()
+        {
+            try
+            {
+                string path = ResolveActiveAssemblyPath();
+                string n = ProjectNameForPath(path);
+                return n ?? "";
+            }
+            catch { return ""; }
         }
 
         public static string TrySave(string scope, JToken rulesToken, out JObject payload)
@@ -189,6 +252,8 @@ namespace Forge.SolidWorks
                 foreach (KeyValuePair<string, string> kv in finalSet) total += (kv.Value ?? "").Length;
                 if (total > MaxTotalChars)
                     return "Rules total " + total + " chars, cap is 24000 per scope — shorten or remove some, then save again.";
+                bool dirExisted = false;
+                try { dirExisted = Directory.Exists(dir); } catch { dirExisted = false; }
                 try
                 {
                     Directory.CreateDirectory(dir);
@@ -197,6 +262,29 @@ namespace Forge.SolidWorks
                 {
                     return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
                 }
+                Dictionary<string, RuleSnapshot> snapshots = new Dictionary<string, RuleSnapshot>(StringComparer.OrdinalIgnoreCase);
+                try
+                {
+                    HashSet<string> affected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string d in deletes) affected.Add(d);
+                    foreach (PendingRule p in pendings) affected.Add(p.Name);
+                    foreach (string name in affected)
+                    {
+                        string found = FindRuleFile(dir, name);
+                        if (found != null)
+                        {
+                            string body = null;
+                            bool ok = false;
+                            try { body = File.ReadAllText(found); ok = true; } catch { body = null; ok = false; }
+                            snapshots[name] = new RuleSnapshot { Name = name, Path = found, Body = ok ? body : null, Existed = true };
+                        }
+                        else
+                        {
+                            snapshots[name] = new RuleSnapshot { Name = name, Path = Path.Combine(dir, name + ".md"), Body = null, Existed = false };
+                        }
+                    }
+                }
+                catch { }
                 try
                 {
                     foreach (string d in deletes) DeleteRuleFile(dir, d);
@@ -204,6 +292,7 @@ namespace Forge.SolidWorks
                 }
                 catch (Exception ex)
                 {
+                    try { RollbackRuleWrites(dir, snapshots, dirExisted); } catch { }
                     return "Couldn't save rules (" + Bound(ex.Message, 200) + ") — try again.";
                 }
                 payload = BuildPayloadFor(projectKey);
@@ -292,6 +381,108 @@ namespace Forge.SolidWorks
             }
             catch { }
             return map;
+        }
+
+        private static string FindRuleFile(string dir, string name)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(name)) return null;
+                string direct = Path.Combine(dir, name + ".md");
+                try { if (File.Exists(direct)) return direct; } catch { }
+                try
+                {
+                    if (!Directory.Exists(dir)) return null;
+                    string[] files = Directory.GetFiles(dir, "*.md");
+                    foreach (string f in files)
+                    {
+                        try
+                        {
+                            string baseName = Path.GetFileNameWithoutExtension(f) ?? "";
+                            if (string.Equals(NormalizeName(baseName), name, StringComparison.OrdinalIgnoreCase)) return f;
+                        }
+                        catch { }
+                    }
+                }
+                catch { }
+                return null;
+            }
+            catch { return null; }
+        }
+
+        private static void RollbackRuleWrites(string dir, Dictionary<string, RuleSnapshot> snapshots, bool dirExisted)
+        {
+            try
+            {
+                if (snapshots != null)
+                {
+                    foreach (KeyValuePair<string, RuleSnapshot> kv in snapshots)
+                    {
+                        try
+                        {
+                            RuleSnapshot s = kv.Value;
+                            if (s == null) continue;
+                            if (s.Existed)
+                            {
+                                if (s.Body != null && !string.IsNullOrEmpty(s.Path))
+                                {
+                                    try
+                                    {
+                                        string parent = null;
+                                        try { parent = Path.GetDirectoryName(s.Path); } catch { parent = null; }
+                                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                                    }
+                                    catch { }
+                                    try { File.WriteAllText(s.Path, s.Body ?? ""); } catch { }
+                                }
+                            }
+                            else
+                            {
+                                try
+                                {
+                                    string cur = FindRuleFile(dir, kv.Key);
+                                    if (cur != null) { try { File.Delete(cur); } catch { } }
+                                    else
+                                    {
+                                        string direct = Path.Combine(dir, kv.Key + ".md");
+                                        try { if (File.Exists(direct)) File.Delete(direct); } catch { }
+                                    }
+                                }
+                                catch { }
+                                try
+                                {
+                                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                                    {
+                                        string[] leftovers = Directory.GetFiles(dir, kv.Key + ".md.*");
+                                        foreach (string f in leftovers)
+                                        {
+                                            try { if (f.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) File.Delete(f); } catch { }
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
+                        catch { }
+                    }
+                }
+                try
+                {
+                    if (!dirExisted && !string.IsNullOrEmpty(dir) && Directory.Exists(dir))
+                    {
+                        string[] files = null;
+                        string[] subdirs = null;
+                        try { files = Directory.GetFiles(dir); } catch { files = null; }
+                        try { subdirs = Directory.GetDirectories(dir); } catch { subdirs = null; }
+                        if ((files == null || files.Length == 0) && (subdirs == null || subdirs.Length == 0))
+                        {
+                            try { Directory.Delete(dir); } catch { }
+                        }
+                    }
+                }
+                catch { }
+            }
+            catch { }
         }
 
         private static void DeleteRuleFile(string dir, string name)

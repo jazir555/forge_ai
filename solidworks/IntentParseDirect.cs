@@ -23,13 +23,14 @@ namespace Forge.SolidWorks
         private static string _systemPrompt; // lazy-loaded once
 
         /// <summary>Returns the plan JObject on success, null to fall back to the hosted parser.</summary>
-        public static async Task<JObject> TryParse(string prompt, JObject ctxObj)
+        public static async Task<JObject> TryParse(string prompt, JObject ctxObj, CancellationToken ct = default(CancellationToken))
         {
             IProviderClient client;
+            string parseModel;
             string system;
             try
             {
-                client = ProviderFactory.Resolve();
+                client = ProviderFactory.Resolve(out parseModel);
                 if (client == null) return null;
                 system = LoadSystemPrompt();
                 if (string.IsNullOrEmpty(system)) return null;
@@ -40,7 +41,6 @@ namespace Forge.SolidWorks
             if (ctxText.Length > 12000) ctxText = ctxText.Substring(0, 12000);
             string user = "Context:\n" + ctxText + "\n\nUser said: \"" + (prompt ?? "").Trim() + "\"\n\nReturn the parse JSON.";
 
-            string parseModel = ProviderFactory.CurrentModel();
             var opts = new ProviderOptions { MaxTokens = 1500, Model = parseModel, ReasoningEffort = ForgePanel.ConfiguredReasoningEffortFor(parseModel), Headers = ForgePanel.ExpandedProviderHeadersFor(ForgePanel.CurrentProviderSlug()) };
             for (int attempt = 0; attempt < 2; attempt++) // one JSON-repair retry, then give up
             {
@@ -51,7 +51,7 @@ namespace Forge.SolidWorks
                         new ChatMessage { Role = "system", Content = system },
                         new ChatMessage { Role = "user", Content = attempt == 0 ? user : user + "\n\nOutput ONLY the JSON object. No markdown fences, no commentary." }
                     };
-                    var res = await client.CompleteAsync(msgs, opts, CancellationToken.None).ConfigureAwait(false);
+                    var res = await client.CompleteAsync(msgs, opts, ct).ConfigureAwait(false);
                     try { if (res != null) IntentRate.Note(res.TokIn, res.TokOut); } catch { } // every response spends tokens, even garbage ones
                     var plan = ExtractJson(res != null ? res.Text : null);
                     if (plan == null) continue; // repair retry
