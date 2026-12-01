@@ -2235,7 +2235,8 @@ namespace Forge.SolidWorks
                     if (string.IsNullOrWhiteSpace(key)) key = StoredProviderKeyForSlug(fslug, preset.Provider);
                     if (string.IsNullOrWhiteSpace(key) && !flocal)
                     { Send(new { type = "models", models = new string[0], modelMeta = new JArray(), error = "nokey" }); return; }
-                    if (string.Equals(fslug, "opencode", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(key)) key = "public";
+                    // Always force "public" for keyless OpenCode Zen — a stale stored key would 401.
+                    if (string.Equals(fslug, "opencode", StringComparison.OrdinalIgnoreCase)) key = "public";
                     try
                     {
                         var ids = await FetchServableModels(preset.BaseUrl, (key ?? "").Trim(), fslug);
@@ -2323,8 +2324,10 @@ namespace Forge.SolidWorks
                         bool rlocal = !string.IsNullOrWhiteSpace(rslug) && string.Equals(rslug.Trim(), "ollama", StringComparison.OrdinalIgnoreCase);
                         string key = StoredProviderKeyForSlug(PresetSlugFor(p, baseUrl), p);
                         // OpenCode Zen keyless path: GET /models also uses "public" (free models).
+                        // Always force "public" — a stale stored key (e.g. a legacy nvidia key
+                        // under the openai-compatible client-id file) would 401 and read as nokey.
                         bool ropencode = string.Equals(rslug, "opencode", StringComparison.OrdinalIgnoreCase);
-                        if (ropencode && string.IsNullOrWhiteSpace(key)) key = "public";
+                        if (ropencode) key = "public";
                         if (string.IsNullOrWhiteSpace(key) && !rlocal && !ropencode) throw new Exception("No key saved for " + (rslug ?? p) + " — save one in Settings → API key (or set " + (Forge.Providers.ProviderFactory.EnvSlug(rslug) == null ? "FORGE_PROVIDER_KEY" : "FORGE_PROVIDER_KEY_" + Forge.Providers.ProviderFactory.EnvSlug(rslug)) + "), then Refresh.");
                         var ids = await FetchServableModels(baseUrl, (key ?? "").Trim(), rslug);
                         var rawMap = await FetchRawMapAsync(baseUrl, (key ?? "").Trim());
@@ -4111,7 +4114,10 @@ namespace Forge.SolidWorks
 
         private static bool IsDynamicProvider(string provider)
         {
-            return string.Equals((provider ?? "").Trim(), "openai-compatible", StringComparison.OrdinalIgnoreCase);
+            string p = (provider ?? "").Trim().ToLowerInvariant();
+            return p == "openai-compatible" || p == "openai" || p == "deepseek" || p == "openrouter"
+                || p == "nvidia" || p == "ollama" || p == "opencode" || p == "opencode-go"
+                || p == "anthropic" || p == "xai" || p == "grok";
         }
 
         // Map a stored provider/baseUrl back to the onboarding slug so settings can show it

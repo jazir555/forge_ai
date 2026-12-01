@@ -48,12 +48,12 @@
   }
 
   /* header — top bar: single-row flex, pill absorbs narrowing, icons never shrink */
-  .head { padding:14px 18px 10px; border-bottom:1px solid var(--line); position:relative; min-width:0; }
+  .head { padding:14px 18px 10px; border-bottom:1px solid var(--line); position:relative; min-width:0; container-type:inline-size; container-name:head; }
   .headtop { display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:nowrap; overflow:hidden; min-width:0; }
   .clearbtn { flex:0 0 auto; white-space:nowrap; background:var(--raised); border:1px solid var(--line); border-radius:8px; color:var(--soft);
     font:inherit; font-size:11px; padding:2px 9px; cursor:pointer; }
   .clearbtn:hover { border-color:var(--accent); color:var(--ink); }
-  .brand { flex:0 0 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; letter-spacing:.3px; color:var(--soft); }
+  .brand { flex:0 0 auto; min-width:0; white-space:nowrap; font-size:13px; letter-spacing:.3px; color:var(--soft); }
   .brand b { color:var(--ink); font-weight:600; }
   .brand b span { color:var(--accent); }
   .know { margin-top:5px; font-size:12px; color:var(--soft); min-height:16px; }
@@ -267,6 +267,17 @@
     .ask textarea { padding:10px 12px 4px; }
     .attachbtn { padding:2px 6px; font-size:11px; }
     .attachbtn .lbl { display:none; }
+  }
+  @container head (max-width:340px) {
+    .brand .bn { display:none; }
+    #compactbtn, #histbtn { display:none; }
+    .gear, .ctxarrow { width:26px; height:26px; }
+  }
+  @container head (max-width:240px) {
+    .brand { display:none; }
+  }
+  @container head (max-width:180px) {
+    #ctxnum { display:none; }
   }
   @media (max-width:260px) {
     .composer { padding:10px 8px 6px; }
@@ -500,7 +511,7 @@
   .settings .tgroup .card { margin:2px 0; }
 
   /* top-bar context pill + usage dropdown (Kilo-style) — pill absorbs narrowing, arrow stays square */
-  .ctxpill { flex:0 1 auto; min-width:42px; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  .ctxpill { flex:0 0 auto; min-width:42px; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     background:var(--raised); border:1px solid var(--line); border-right:none; border-radius:8px 0 0 8px;
     color:var(--soft); font:inherit; font-size:11.5px; padding:0 4px 0 9px; height:28px; line-height:28px; cursor:pointer; }
   .ctxpill:hover { color:var(--ink); }
@@ -743,9 +754,9 @@
 <body>
   <div class="head">
     <div class="headtop" id="headtop">
-      <div class="brand"><b><span>◆</span> Forge</b></div>
+      <div class="brand"><b><span>◆</span><span class="bn"> Forge</span></b></div>
       <div class="headacts">
-        <button class="ctxpill" id="ctxpill" title="Context used — click for exact usage" aria-label="Context usage details" aria-expanded="false" aria-controls="ctxpop">0%</button><button class="gear ctxarrow" id="ctxarrow" title="Usage details" aria-expanded="false" aria-label="Usage details">▾</button>
+        <button class="ctxpill" id="ctxpill" title="Context used — click for exact usage" aria-label="Context usage details" aria-expanded="false" aria-controls="ctxpop"><span id="ctxnum">0</span>%</button><button class="gear ctxarrow" id="ctxarrow" title="Usage details" aria-expanded="false" aria-label="Usage details">▾</button>
         <button class="gear" id="searchbtn" title="Search this chat" aria-expanded="false" aria-controls="findbar">🔍</button>
         <button class="gear" id="compactbtn" title="Compact older turns">🗜</button>
         <button class="gear" id="histbtn" title="Chat history" aria-expanded="false" aria-controls="history">🕘</button>
@@ -2034,16 +2045,16 @@
       wrap.appendChild(tmo);
       const unit = document.createElement("span"); unit.style.fontSize = "11px"; unit.style.color = "var(--soft)"; unit.textContent = "sec";
       wrap.appendChild(unit);
-      const rs = document.createElement("button"); rs.textContent = "restart"; rs.title = "Restart " + name;
+      const rs = document.createElement("button"); rs.textContent = "↻"; rs.title = "Restart " + name;
       rs.addEventListener("click", () => { post({ action: "mcpStop", name: name }); post({ action: "mcpStart", name: name }); });
       wrap.appendChild(rs);
       const ed = document.createElement("button"); ed.textContent = "✎"; ed.title = "Edit " + name;
       ed.addEventListener("click", () => { const f = box.querySelector('[data-mcpedit="' + name.replace(/"/g, "") + '"]'); if (f) f.style.display = f.style.display === "none" ? "" : "none"; });
       wrap.appendChild(ed);
-      const lg = document.createElement("button"); lg.textContent = "log"; lg.title = "View recent stderr from " + name;
+      const lg = document.createElement("button"); lg.textContent = "≡"; lg.title = "View recent stderr from " + name;
       lg.addEventListener("click", () => post({ action: "mcpLog", name: name }));
       wrap.appendChild(lg);
-      const pg = document.createElement("button"); pg.textContent = "Ping"; pg.title = "Ping " + name;
+      const pg = document.createElement("button"); pg.textContent = "◎"; pg.title = "Ping " + name;
       pg.addEventListener("click", () => { post({ action: "mcpPing", name: name }); try { const b = wrap.querySelector('[data-mcpping="' + String(name).replace(/"/g, "") + '"]'); if (b) { b.textContent = "…"; b.style.color = "var(--soft)"; } } catch (e) {} });
       wrap.appendChild(pg);
       const pb = document.createElement("span"); pb.setAttribute("data-mcpping", name); pb.style.fontSize = "10.5px"; pb.style.minWidth = "34px"; pb.style.color = "var(--soft)"; try { const prior = mcpPingCache[name]; if (prior) { pb.textContent = prior.text; pb.style.color = prior.color; } } catch (e) {}
@@ -2054,10 +2065,10 @@
         ab.className = "mbadge"; ab.textContent = astat; ab.title = "OAuth status for " + name;
         try { ab.style.color = astat === "authenticated" ? "var(--mint)" : "var(--amber)"; } catch (e) {}
         wrap.appendChild(ab);
-        const si = document.createElement("button"); si.textContent = "Sign in"; si.title = "OAuth sign-in for " + name;
+        const si = document.createElement("button"); si.textContent = "→"; si.title = "OAuth sign-in for " + name;
         si.addEventListener("click", () => { post({ action: "mcpOAuthStart", name: name }); });
         wrap.appendChild(si);
-        const so = document.createElement("button"); so.textContent = "Sign out"; so.title = "Clear the OAuth token for " + name;
+        const so = document.createElement("button"); so.textContent = "←"; so.title = "Clear the OAuth token for " + name;
         so.addEventListener("click", () => { post({ action: "mcpOAuthClear", name: name }); });
         wrap.appendChild(so);
         if (mcpAuthNeedsHint(s)) {
@@ -2067,7 +2078,7 @@
           wrap.appendChild(ah);
         }
       }
-      const del = document.createElement("button"); del.textContent = "delete"; del.title = "Remove " + name;
+      const del = document.createElement("button"); del.textContent = "✕"; del.title = "Remove " + name;
       del.addEventListener("click", () => { post({ action: "mcpRemove", name: name }); });
       wrap.appendChild(del);
       row.appendChild(wrap);
@@ -2202,7 +2213,8 @@
     const res = Math.max(0, Math.min(Number(ctx.out || 0), wlabel - used));
     const rpct = wlabel > 0 ? Math.min(100 - pct, Math.floor(res / wlabel * 100)) : 0;
     const modelName = shortModel(curModel) || ctx.model || "–";
-    $("ctxpill").textContent = busyUnknown ? "…" : pct + "%";
+    $("ctxnum").textContent = busyUnknown ? "…" : String(pct);
+    $("ctxpill").style.background = busyUnknown ? "" : "linear-gradient(to right, var(--accent-soft) " + pct + "%, transparent " + pct + "%)";
     $("ctxpill").classList.toggle("hot", pct >= 50);
     $("ctxpill").classList.toggle("skel", !!busyUnknown);
     $("ctxpill").title = `Context ${fmtTok(used)} / ${fmtTok(wlabel)} tokens (~${pct}%)${res > 0 ? ` · ${fmtTok(res)} reserved for output` : ""}${approx ? " · window approx" : ""} · ${modelName} — click for details`;
@@ -5269,7 +5281,7 @@
         // Late provider reply for a configured host while untouched onboarding shows: dismiss it —
         // firstrun can win the race, but a stored provider means this user is configured, never fresh.
         if (m.slug && document.getElementById("onboard")) { const ob = document.getElementById("onboard"); const okf = ob.querySelector("#obkey"); if (!ob.dataset.saved && !ob.dataset.prov && (!okf || !okf.value.trim())) { try { safeSet("forge_onboarded", "1"); } catch (eob2) {} ob.remove(); refresh(); try { intent.focus(); } catch (eob3) {} } }
-        if (curDynamic && !chatModels.some(id => !isCustom(id))) post({ action: "refreshModels" });
+        if ((curDynamic || curSlug) && !chatModels.some(id => !isCustom(id))) post({ action: "refreshModels" });
       } else if (m.error === "nokey") {
         lastHasKey = false;
         chatModels = []; renderModelList($("msearch") ? $("msearch").value : "");
@@ -6313,7 +6325,7 @@
   function openModels() {
     if (!hasBridge) { systemCard(needBridgeMsg("The model picker")); return; }
     if (needsKey()) { if (lastNoKeyPrompt !== curSlug) { lastNoKeyPrompt = curSlug; systemCard(`No key saved for <b>${curSlug ? escHtml(provLabel(curSlug)) : "this provider"}</b> — paste it in Settings → API key, hit Save, then Refresh.`); } showPop("settings"); return; }
-    if (curDynamic && !chatModels.some(id => !isCustom(id))) { if ($("mcount")) $("mcount").textContent = "Loading…"; post({ action: "refreshModels" }); }
+    if ((curDynamic || curSlug) && !chatModels.some(id => !isCustom(id))) { if ($("mcount")) $("mcount").textContent = "Loading…"; post({ action: "refreshModels" }); }
     try { rememberInvoker("modelpop"); } catch (x) {}
     closeOthers("modelpop");
     $("modelpop").style.display = "flex"; setExpanded("modelpick", true);
@@ -6367,7 +6379,7 @@
         if (meta && meta.free) return true;
         // Every NVIDIA NIM model is free; the host doesn't tag them, so treat the
         // nvidia provider (current or by id prefix) as free.
-        if (curSlug === "nvidia") return true;
+        if (curSlug === "nvidia" || curSlug === "opencode") return true;
         if (vendorFor(id).toLowerCase() === "nvidia") return true;
       } catch (e) {}
       return false;
