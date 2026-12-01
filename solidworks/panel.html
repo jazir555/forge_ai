@@ -3535,17 +3535,48 @@
     renderCtx();
   }
 
-  function nearBottom() { return transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 60; }
-  function scroll(force) { if (force || pinned) transcript.scrollTop = transcript.scrollHeight; }
+  // Kilo 1:1 createAutoScroll (packages/ui/src/hooks/create-auto-scroll.tsx): the
+  // thinking block stays locked to the bottom while streaming — new text stays in
+  // the viewport, existing content is pushed up. A self-scroll race guard (markAuto/
+  // isAuto) stops our own scrollTop writes from being read as a user scroll; a
+  // pre-paint re-pin keeps the bottom from "jumping up then catching up".
+  const _as = { userScrolled: false, auto: null, autoTimer: null };
+  function _asDist(el) { return el.scrollHeight - el.clientHeight - el.scrollTop; }
+  function _asCan(el) { return el.scrollHeight - el.clientHeight > 1; }
+  function _asMark(el) { _as.auto = { top: Math.max(0, el.scrollHeight - el.clientHeight), time: Date.now() }; if (_as.autoTimer) clearTimeout(_as.autoTimer); _as.autoTimer = setTimeout(() => { _as.auto = null; _as.autoTimer = null; }, 1500); }
+  function _asIsAuto(el) { const a = _as.auto; if (!a) return false; if (Date.now() - a.time > 1500) { _as.auto = null; return false; } return Math.abs(el.scrollTop - a.top) < 2; }
+  function _asNow(behavior) { const el = transcript; if (!el) return; _asMark(el); if (behavior === "smooth") { try { el.scrollTo({ top: el.scrollHeight, behavior }); return; } catch (e) {} } el.scrollTop = el.scrollHeight; }
+  function _asToBottom(force) { if (!force && !working) return; if (force && _as.userScrolled) { _as.userScrolled = false; pinned = true; } const el = transcript; if (!el) return; if (!force && _as.userScrolled) return; if (_asDist(el) < 2) { _asMark(el); return; } _asNow("auto"); }
+  function _asStop() { const el = transcript; if (!el) return; if (!_asCan(el)) { _as.userScrolled = false; pinned = true; return; } if (_as.userScrolled) return; _as.userScrolled = true; pinned = false; }
+  function nearBottom() { return transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 10; }
+  function scroll(force) { _asToBottom(force); }
 
-  // Kilo-style pinned follow: track whether the user is at the bottom; streamed content
-  // only auto-follows while pinned, and a ↓ button appears when they've scrolled up to read.
+  // Kilo-style pinned follow: a ↓ button appears when the user has scrolled up to read.
   let pinned = true;
   transcript.addEventListener("scroll", () => {
-    pinned = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 60;
+    if (!_asCan(transcript)) { _as.userScrolled = false; pinned = true; }
+    else if (_asDist(transcript) < 10) { _as.userScrolled = false; pinned = true; }
+    else if (!_as.userScrolled && _asIsAuto(transcript)) { _asToBottom(false); }
+    else { _asStop(); }
     const sd = $("scrolldown");
     if (sd) sd.style.display = pinned ? "none" : "";
   });
+  // Kilo: only wheel-up leaves follow mode; nested [data-scrollable] regions opt out.
+  transcript.addEventListener("wheel", (e) => {
+    if (e.deltaY >= 0) return;
+    const t = e.target instanceof Element ? e.target : undefined;
+    const nested = t ? t.closest("[data-scrollable]") : null;
+    if (nested && nested !== transcript) return;
+    _asStop();
+    const sd = $("scrolldown"); if (sd) sd.style.display = pinned ? "none" : "";
+  }, { passive: true });
+  // Kilo: keep the bottom locked before paint while content grows (no "jump up then
+  // catch up"). The panel appends turns directly to the scroller, so a childList +
+  // characterData observer is the content-change signal.
+  try {
+    const _asRO = new MutationObserver(() => { if (!working || _as.userScrolled) return; _asToBottom(false); });
+    _asRO.observe(transcript, { childList: true, subtree: true, characterData: true });
+  } catch (e) {}
 
   function run(text, fromExpansion) {
     if (typeof text === "string" && text.startsWith("/")) {
@@ -3589,6 +3620,7 @@
     // CLEAR the input — like any chat
     intent.value = ""; grow(); draftClear();
     preEnhance = null; $("enhanceUndo").style.display = "none";
+    setWorking(true); // re-morph now the input is empty: Send (➤) -> Stop (■)
 
     const mpaths = mentionPaths.map(p => p.path).filter(p => {
       const nm = (mentionPaths.find(q => q.path === p) || {}).name || "";
@@ -3621,6 +3653,7 @@
     scroll(true); startWords();
     intent.value = ""; grow();
     preEnhance = null; $("enhanceUndo").style.display = "none";
+    setWorking(true); // re-morph now the input is empty: Send (➤) -> Stop (■)
   }
 
   // ---- slash commands (Kilo-style: local, instant, no LLM round-trip) ----

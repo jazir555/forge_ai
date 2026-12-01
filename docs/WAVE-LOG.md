@@ -281,6 +281,43 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
   their doc-required messages — only the general fall-through changed.
 - **Regressions introduced:** 0.
 
+### wave-13 — 2026-12-01
+
+- **Scope:** send/stop morph 1:1 from Kilo — button must flip to ■ while
+  generating, back to ➤ on stop.
+- **Root cause:** `run()` called `setWorking(true)` (line 3556) BEFORE the
+  textarea was cleared (line 3590). `setWorking` computes
+  `hasInput = intent.value.trim()`; with the text still present,
+  `stopping = working && !hasInput` was false, so the button stayed on
+  send (greyed ➤) for the whole run. The wave-5a hasInput gate was
+  correct; the ordering was the bug.
+- **Fix (`panel.html` only):** re-call `setWorking(true)` immediately
+  after the input clear in both `run()` and `beginContinuation()`, so the
+  morph recomputes with empty input → red ■. Typing during a run still
+  flips back to ➤ (queue), matching Kilo's `showStop = working && !hasInput`.
+- **Verifier verdict:** node --check pass, gate 9/9 on real bins (hash
+  sweep confirms all 6 panel copies synced).
+- **Regressions introduced:** 0.
+
+### wave-14 — 2026-12-01
+
+- **Scope:** thinking block locked to the bottom 1:1 from Kilo —
+  new text stays in the viewport, existing content pushed up.
+- **Root cause:** the panel's follow used a 60px threshold and no
+  self-scroll race guard, so (a) it unpinned too eagerly and (b) its
+  own `scrollTop` writes could be misread as a user scroll, dropping
+  follow mid-stream. Kilo's `createAutoScroll`
+  (`packages/ui/src/hooks/create-auto-scroll.tsx`) is the reference.
+- **Fix (`panel.html` only):** ported `createAutoScroll` 1:1 —
+  10px threshold, `markAuto`/`isAuto` 1500ms/2px self-scroll guard,
+  `overflowAnchor` left at browser default while following, wheel-up-only
+  stop (nested `[data-scrollable]` opts out), and a pre-paint re-pin via
+  MutationObserver (childList+characterData) so the bottom never
+  "jumps up then catches up". `scroll(force)` and `pinned` kept as the
+  public surface; force-on-working already wired via `scroll(true)`.
+- **Verifier verdict:** node --check pass, gate 9/9 on real bins.
+- **Regressions introduced:** 0.
+
 ### wave-8 — 2026-12-01
 
 - **Scope:** wire `hjbaard/SolidWorks-MCP` into Forge (user-supplied URL).
