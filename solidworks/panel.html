@@ -53,7 +53,7 @@
   .clearbtn { flex:0 0 auto; white-space:nowrap; background:var(--raised); border:1px solid var(--line); border-radius:8px; color:var(--soft);
     font:inherit; font-size:11px; padding:2px 9px; cursor:pointer; }
   .clearbtn:hover { border-color:var(--accent); color:var(--ink); }
-  .brand { flex:0 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; letter-spacing:.3px; color:var(--soft); }
+  .brand { flex:0 0 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; letter-spacing:.3px; color:var(--soft); }
   .brand b { color:var(--ink); font-weight:600; }
   .brand b span { color:var(--accent); }
   .know { margin-top:5px; font-size:12px; color:var(--soft); min-height:16px; }
@@ -287,7 +287,7 @@
   /* model picker popover (Kilo-style: search on top, grouped rows, opens upward) */
   .modelwrap { position:relative; display:inline-flex; }
   .modelpick .chev { color:var(--soft); font-size:10px; margin-right:2px; }
-  .modelpop { position:absolute; bottom:calc(100% + 8px); left:0; z-index:70; width:300px; max-width:92vw;
+  .modelpop { position:fixed; z-index:70; width:300px; max-width:calc(100vw - 16px);
     max-height:min(70vh, calc(100vh - 120px)); overflow-y:auto;
     background:var(--raised); border:1px solid var(--line); border-radius:12px;
     display:flex; flex-direction:column; overflow-x:hidden; overflow-y:auto; box-shadow:0 12px 40px rgba(0,0,0,.5); }
@@ -500,7 +500,7 @@
   .settings .tgroup .card { margin:2px 0; }
 
   /* top-bar context pill + usage dropdown (Kilo-style) — pill absorbs narrowing, arrow stays square */
-  .ctxpill { flex:1 1 auto; min-width:0; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  .ctxpill { flex:0 1 auto; min-width:42px; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
     background:var(--raised); border:1px solid var(--line); border-right:none; border-radius:8px 0 0 8px;
     color:var(--soft); font:inherit; font-size:11.5px; padding:0 4px 0 9px; height:28px; line-height:28px; cursor:pointer; }
   .ctxpill:hover { color:var(--ink); }
@@ -6317,6 +6317,13 @@
     try { rememberInvoker("modelpop"); } catch (x) {}
     closeOthers("modelpop");
     $("modelpop").style.display = "flex"; setExpanded("modelpick", true);
+    try {
+      const pop = $("modelpop"), btn = $("modelpick").getBoundingClientRect();
+      const w = Math.min(300, window.innerWidth - 16);
+      pop.style.width = w + "px";
+      pop.style.left = Math.max(8, Math.min(btn.left, window.innerWidth - w - 8)) + "px";
+      pop.style.bottom = Math.max(8, window.innerHeight - btn.top + 8) + "px";
+    } catch (x3) {}
     try { updateInert(); } catch (x2) {}
     $("msearch").value = "";
     renderModelList("");
