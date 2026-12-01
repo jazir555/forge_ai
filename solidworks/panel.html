@@ -296,8 +296,11 @@
   .chip .x:hover { opacity:1; }
 
   /* model picker popover (Kilo-style: search on top, grouped rows, opens upward) */
-  .modelwrap { position:relative; display:inline-flex; }
+  .modelwrap { position:relative; display:inline-flex; min-width:0; }
+  .modelpick { max-width:120px; min-width:0; }
+  .modelpick #modelname { display:inline-block; max-width:80px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
   .modelpick .chev { color:var(--soft); font-size:10px; margin-right:2px; }
+  .attachbtn .lbl { display:none; }
   .modelpop { position:fixed; z-index:70; width:300px; max-width:calc(100vw - 16px);
     max-height:min(70vh, calc(100vh - 120px)); overflow-y:auto;
     background:var(--raised); border:1px solid var(--line); border-radius:12px;
