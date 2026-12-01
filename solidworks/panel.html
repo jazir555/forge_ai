@@ -222,7 +222,7 @@
   .err  { font-size:13px; color:var(--red); }
 
   /* composer pinned to the bottom */
-  .composer { border-top:1px solid var(--line); padding:12px 14px 8px; background:var(--bg); position:relative; }
+  .composer { border-top:1px solid var(--line); padding:8px 12px 6px; background:var(--bg); position:relative; }
   .scrolldown { position:absolute; right:12px; top:-42px; z-index:60; width:32px; height:32px;
     border-radius:50%; border:1px solid var(--line); background:var(--raised); color:var(--soft);
     font-size:15px; cursor:pointer; box-shadow:0 4px 16px rgba(0,0,0,.4); }
@@ -231,13 +231,13 @@
     transition:border-color .15s, box-shadow .15s; }
   .ask:focus-within { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
   .ask textarea {
-    display:block; width:100%; resize:none; overflow-x:hidden; overflow-y:auto; min-height:50px; max-height:50vh;
+    display:block; width:100%; resize:none; overflow-x:hidden; overflow-y:auto; min-height:34px; max-height:50vh;
     white-space:pre-wrap; word-wrap:break-word;
     background:transparent; border:none; border-radius:14px 14px 0 0;
     padding:12px 14px 4px; font:inherit; color:var(--ink); outline:none;
   }
   .ask textarea::placeholder { color:var(--soft); }
-  .askrow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:4px 8px 6px; position:relative; }
+  .askrow { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:3px 8px 5px; position:relative; }
   .tools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; min-width:0; }
   .tools.left { flex:1 1 auto; }
   .tools.right { flex:0 0 auto; margin-left:auto; }
@@ -265,6 +265,8 @@
   @media (max-width:340px) {
     .askrow, .tools { gap:4px; }
     .ask textarea { padding:10px 12px 4px; }
+    .attachbtn { padding:2px 6px; font-size:11px; }
+    .attachbtn .lbl { display:none; }
   }
   @media (max-width:260px) {
     .composer { padding:10px 8px 6px; }
@@ -273,8 +275,8 @@
   }
 
   /* attach affordance — hand Forge a file (e.g. the other version) without typing a path */
-  .attachbtn { background:var(--raised); border:1px solid var(--line); border-radius:9px; padding:4px 10px;
-    cursor:pointer; font:inherit; font-size:12px; color:var(--soft); }
+  .attachbtn { background:var(--raised); border:1px solid var(--line); border-radius:9px; padding:3px 8px;
+    cursor:pointer; font:inherit; font-size:11.5px; color:var(--soft); white-space:nowrap; }
   .attachbtn:hover { border-color:var(--accent); color:var(--ink); }
   .attachbtn#shield[data-on="1"] { color:var(--mint); border-color:rgba(126,211,160,.40); background:var(--mint-soft); }
   .chip { display:inline-flex; align-items:center; gap:6px; background:var(--amber-soft); border:1px solid rgba(245,193,105,.30);
@@ -1066,8 +1068,8 @@
       <div class="askrow">
         <div class="tools left">
           <button class="attachbtn" id="shield" data-on="1" title="Auto-approve ON — destructive tools still ask" aria-pressed="true">🛡</button>
-          <button class="attachbtn" id="attach" title="Attach a file — e.g. the other version to compare against">📎 Attach a file</button>
-          <button class="attachbtn" id="enhance" title="Enhance prompt — rewrite this draft into a concrete build spec">✨ Enhance</button>
+          <button class="attachbtn" id="attach" title="Attach a file — e.g. the other version to compare against">📎<span class="lbl"> Attach</span></button>
+          <button class="attachbtn" id="enhance" title="Enhance prompt — rewrite this draft into a concrete build spec">✨<span class="lbl"> Enhance</span></button>
           <button class="attachbtn" id="enhanceUndo" title="Restore the draft from before enhancing" style="display:none">↩</button>
           <span class="modelwrap">
             <button class="attachbtn modelpick" id="modelpick" title="Switch model" aria-expanded="false" aria-controls="modelpop"><span class="chev">▲</span><span id="modelname">model</span><span class="effort" id="effortpill" style="display:none"></span></button>
@@ -1105,13 +1107,6 @@
     </div>
     <div class="mchips" id="mchips" style="display:none"></div>
     <div class="hint"><kbd>Enter</kbd> to run · <kbd>Shift</kbd>+<kbd>Enter</kbd> new line · <kbd>Esc</kbd> closes popups / stops run / dismisses approval · <kbd>↑</kbd><kbd>↓</kbd> history · <kbd>/</kbd> commands</div>
-    <div class="fb" id="fb">
-      <span>Useful so far?</span>
-      <button class="fbbtn" id="fbup" title="Yes">👍</button>
-      <button class="fbbtn" id="fbdown" title="Not really">👎</button>
-      <input class="fbtxt" id="fbtxt" placeholder="tell us more (optional)" />
-      <span class="fbthx" id="fbthx"></span>
-    </div>
   </div>
   <div id="shortcuthelp" style="display:none" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
     <div class="card scard">
@@ -1338,7 +1333,7 @@
   let modelMetaMap = {}, freeOnly = false;
   let runInterrupted = false, continuation = false;
   let turnPrompts = new WeakMap();
-  let agentRoles = [], agentCustom = [];
+  let agentRoles = [], agentCustom = [], agentsWantCard = false;
   const AGENT_BUILTINS = ["general", "explore", "verifier"];
   const agentNodes = {};
   let agentEditIdx = -1, agentReconciled = false;
@@ -4286,7 +4281,7 @@
       case "compact": case "summarize": case "smol": case "condense": compactTranscript(false); break;
       case "agents":
         if (!hasBridge) { systemCard(needBridgeMsg("Listing subagents")); break; }
-        post({ action: "agents" }); break;
+        agentsWantCard = true; post({ action: "agents" }); break;
       case "settings": showPop("settings"); break;
       case "undo": {
         const turns = [...transcript.querySelectorAll(":scope > .turn")];
@@ -5615,14 +5610,17 @@
         renderAgentRoster();
         renderAgentSettings();
       } catch (e) {}
-      const rows = (agentRoles || []).map(r => {
-        const nm = escHtml((r && r.name) || "role");
-        const ds = escHtml((r && r.description) || "no description");
-        const tc = (r && Array.isArray(r.tools)) ? r.tools.length : 0;
-        const md = escHtml((r && r.model) || "default model");
-        return `<div class="bucket"><span class="n">${tc}</span><span class="t"><b>${nm}</b> — ${ds}<br><span style="color:var(--soft)">${tc ? tc + " tool" + (tc === 1 ? "" : "s") : "all tools"} · ${md}</span></span></div>`;
-      }).join("");
-      systemCard(`<div class="card report"><div class="top"><span class="name">Subagents</span><span class="tag">${(agentRoles || []).length} roles</span></div><div class="report">${rows || '<div class="sub">No roles reported — the host owns the roster.</div>'}</div><div class="sub">Manage in Settings → Subagents. Stop cancels child sessions too.</div></div>`);
+      if (agentsWantCard) {
+        agentsWantCard = false;
+        const rows = (agentRoles || []).map(r => {
+          const nm = escHtml((r && r.name) || "role");
+          const ds = escHtml((r && r.description) || "no description");
+          const tc = (r && Array.isArray(r.tools)) ? r.tools.length : 0;
+          const md = escHtml((r && r.model) || "default model");
+          return `<div class="bucket"><span class="n">${tc}</span><span class="t"><b>${nm}</b> — ${ds}<br><span style="color:var(--soft)">${tc ? tc + " tool" + (tc === 1 ? "" : "s") : "all tools"} · ${md}</span></span></div>`;
+        }).join("");
+        systemCard(`<div class="card report"><div class="top"><span class="name">Subagents</span><span class="tag">${(agentRoles || []).length} roles</span></div><div class="report">${rows || '<div class="sub">No roles reported — the host owns the roster.</div>'}</div><div class="sub">Manage in Settings → Subagents. Stop cancels child sessions too.</div></div>`);
+      }
     }
     else if (m.type === "agentLimits") { try { renderAgentLimits(m); } catch (e) {} }
     else if (m.type === "agentTrace") { try { renderAgentTrace(m); } catch (e) {} }
@@ -7035,13 +7033,6 @@
   document.addEventListener("click", (e) => { if (cmpOpen && !e.target.closest("#cmdpalette")) cmpCloseFn(); });
   renderCmdSettings();
 
-  // feedback
-  function fbThanks() { $("fbthx").textContent = "thanks!"; }
-  $("fbup").addEventListener("click", () => { post({ action:"feedback", sentiment:1 }); fbThanks(); });
-  $("fbdown").addEventListener("click", () => { post({ action:"feedback", sentiment:0 }); fbThanks(); });
-  $("fbtxt").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { const t = $("fbtxt").value.trim(); if (t) { post({ action:"feedback", text:t }); $("fbtxt").value=""; fbThanks(); } }
-  });
 </script>
 </body>
 </html>
