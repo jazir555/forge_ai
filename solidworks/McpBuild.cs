@@ -2431,7 +2431,7 @@ namespace Forge.SolidWorks
                 return outcome;
             }
 
-            // Compact catalog: name + first line of description (88 tools fit the prompt easily).
+            // Compact catalog: name + first line of description (183 tools + resources across the two-server union, MaxCatalogTools 256 cap).
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var lines = new List<string>();
             foreach (var t in tools)
@@ -2454,8 +2454,10 @@ namespace Forge.SolidWorks
             AppendDiscoveryPlanLines(lines, names);
             bool hideInstructions = AllToolsDenied(route, tools);
             await emit("Builder", "planning " + lines.Count + " available modelling tools", "run", null);
+            string extraPlanSections = "";
+            try { extraPlanSections = hideInstructions ? "" : await ExtraPromptSectionsAsync(ct).ConfigureAwait(false); } catch { extraPlanSections = ""; }
             Tuple<JObject, string> authored;
-            try { authored = await AuthorPlan(client, intent, planModel, lines, hideInstructions ? "" : ServerInstructionsSection(route), ct, onThink, effort); }
+            try { authored = await AuthorPlan(client, intent, planModel, lines, (hideInstructions ? "" : ServerInstructionsSection(route)) + extraPlanSections, ct, onThink, effort); }
             catch (OperationCanceledException) { outcome.Error = "INTERRUPTED"; return outcome; }
             catch (Exception ex)
             {
@@ -2690,7 +2692,10 @@ namespace Forge.SolidWorks
                 try { rulesCtx = ContextSection(); } catch { rulesCtx = null; }
                 string skillsCtx = null;
                 try { skillsCtx = ForgeSkills.LoadedSection(sid); } catch { skillsCtx = null; }
-                string sysContent = AgentSystemPrompt + (AllToolsDenied(route, tools) ? "" : ServerInstructionsSection(route))
+                bool hideAgentInstructions = AllToolsDenied(route, tools);
+                string extraAgentSections = "";
+                try { extraAgentSections = hideAgentInstructions ? "" : await ExtraPromptSectionsAsync(ct).ConfigureAwait(false); } catch { extraAgentSections = ""; }
+                string sysContent = AgentSystemPrompt + (hideAgentInstructions ? "" : ServerInstructionsSection(route)) + extraAgentSections
                     + (string.IsNullOrWhiteSpace(cadCtx) ? "" : "\n\nCAD context for this session: " + cadCtx)
                     + (string.IsNullOrWhiteSpace(rulesCtx) ? "" : "\n\n" + rulesCtx)
                     + (string.IsNullOrWhiteSpace(skillsCtx) ? "" : "\n\n" + skillsCtx);
@@ -3304,6 +3309,36 @@ namespace Forge.SolidWorks
             }
             if (kept.Count == 0) return "";
             return "\n\n" + header + string.Join("\n", kept.ToArray());
+        }
+
+        private static async Task<string> ExtraPromptSectionsAsync(System.Threading.CancellationToken ct)
+        {
+            string extra = "";
+            try
+            {
+                string all = null;
+                try { all = await McpBridge.AllServerInstructionsAsync(ct).ConfigureAwait(false); } catch { all = null; }
+                if (!string.IsNullOrWhiteSpace(all))
+                {
+                    string t = all.Trim();
+                    if (t.Length > 3000) t = t.Substring(0, 3000);
+                    extra += "\n\n## All MCP servers\n" + t;
+                }
+            }
+            catch { }
+            try
+            {
+                string routing = null;
+                try { routing = McpBridge.ForgeRoutingSection(); } catch { routing = null; }
+                if (!string.IsNullOrWhiteSpace(routing))
+                {
+                    string r = routing.Trim();
+                    if (r.Length > 2000) r = r.Substring(0, 2000);
+                    extra += "\n\n## Forge routing\n" + r;
+                }
+            }
+            catch { }
+            return extra;
         }
 
         private const string AgentSystemPrompt =

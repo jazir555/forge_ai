@@ -141,9 +141,10 @@ namespace Forge.SolidWorks
             return closed;
         }
 
-        private static string HarnessSaveAndCloseNew(ISldWorks app, HashSet<string> before, string resultPath)
+        private static string HarnessSaveAndCloseNew(ISldWorks app, HashSet<string> before, string resultPath, out int closed)
         {
             string saved = null;
+            closed = 0;
             try
             {
                 var docs = app.GetDocuments() as object[];
@@ -170,7 +171,7 @@ namespace Forge.SolidWorks
                             if (string.IsNullOrEmpty(t)) continue;
                         }
                         else if (!IsHarnessPath(p)) continue;
-                        try { app.CloseDoc(t); } catch { }
+                        try { app.CloseDoc(t); closed++; } catch { }
                     }
                     catch { }
                 }
@@ -563,8 +564,10 @@ namespace Forge.SolidWorks
                         };
                     }
 
-                    string harnessSaved = HarnessSaveAndCloseNew(app, harnessBeforeCreate, resultPath); // persist the fresh unsaved doc beside the result, then close it
+                    int harnessClosed = 0;
+                    string harnessSaved = HarnessSaveAndCloseNew(app, harnessBeforeCreate, resultPath, out harnessClosed); // persist the fresh unsaved doc beside the result, then close it
                     if (harnessSaved != null) res["savedPath"] = harnessSaved;
+                    res["docsClosed"] = harnessClosed;
                     res["openDocs"] = HarnessOpenCount(app);
                     res["createLog"] = new JArray(clog);
                     res["ok"] = true;

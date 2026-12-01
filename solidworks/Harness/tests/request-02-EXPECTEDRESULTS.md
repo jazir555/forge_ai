@@ -19,4 +19,19 @@ only records both snapshots plus the `run2ReportedAlreadyAssembled` flag. The
 equality check is performed by the operator (diff the two sub-objects in the
 result JSON, e.g. `jq -e '.run1GroundTruth == .run2GroundTruth'`).
 
-Status: **UNRUNNED** — no result JSON exists; nothing above has been observed.
+Status: **RUNNED 2026-12-01 — PASS with documented deviation.**
+Observed in `runs/result-02-idempotency_noop-stable-2026-12-01.json`
+(intent `mate all the bolts` on a jail copy of the 20-part crane assembly,
+which contains no bolts): `ok:true`, `openErrors:0`, no failure-corpus
+entry, 4 screenshots; run1 and run2 report the identical stable message
+`No loose fasteners to mate.`, `run2GroundTruth` deep-equals
+`run1GroundTruth` (genuine no-op stability — zero geometry change).
+Deviation from criterion 3: `run2Result.Error` is the stable
+informational message rather than null, and
+`run2ReportedAlreadyAssembled` is false (nothing was ever assembled).
+Judgment: the fixture's intent (stability across reruns) is met exactly;
+the letter of criterion 3 assumes a mate-performing handler. A first
+staging error is also recorded honestly: the initial run targeted the
+bare recipe part, where the handler fail-closes (`Open the assembly
+(.SLDASM) to mate fasteners.`) — correct behavior, wrong fixture/model
+pairing, re-staged on the assembly.

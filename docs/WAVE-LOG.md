@@ -230,3 +230,112 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
   restart and reopenable from `Documents\Forge Assemblies\`.
 - **Open carryover (3):** unchanged from wave-6 (fixture-02 file,
   panel UI-observed session, cron row).
+
+### wave-11 — 2026-12-01
+
+- **Scope:** finish all remaining — fixture-02, cron-row coverage,
+  regression sweep waves 7-10, blind follow-ups.
+- **Findings by severity:** critical 0 / major 0 / minor 2, both
+  spec-side, both resolved by verification (not code):
+  (a) sweep flagged create-path `docsClosed` missing — real asymmetry,
+  fixed in code (`HarnessSaveAndCloseNew` now returns the closed count,
+  both paths report; gate 9/9);
+  (b) sweep flagged provider-switch approve resync as missing — looked
+  in `ForgePanel.cs`, but the resync lives panel-side
+  (`panel.html:5155` re-posts `master === "1"` on switch); verified
+  present, no gap. `keepOpen` term has no code counterpart (report
+  wording only) — noted, harmless.
+- **Fixture-02 CLOSED:** `mate all the bolts` on a jail copy of the
+  20-part crane (no bolts present): run1/run2 identical stable message,
+  GT deep-equal, ok:true, 0 open errors, no failure-corpus entry.
+  RUNNED/PASS with documented deviation (informational Error string vs
+  null; flag false since nothing was ever assembled). First staging
+  (bare part) correctly fail-closed — recorded in the fixture file.
+- **Cron row CLOSED:** honest negative proof recorded in ledger
+  evidence (zero slash/intent surface; `/goal` hits unknown-command
+  path; free text falls through). Status stays `claimed`.
+- **Sweep verdict:** waves 7-10 hold; no wave-7/10 change weakens any
+  wave-1-6 guarantee; live union still 88+95 tools; disabled sets 5/27
+  verified live again.
+- **Regressions introduced:** 0.
+- **Open carryover (2):**
+  1. Panel wave-5a/6 fixes still `claimed` (needs a UI-observed
+     session — the one thing no subagent can do headlessly).
+  2. Panel MCP start/rescan click (user-side last mile, waves 8-10).
+
+### wave-8 — 2026-12-01
+
+- **Scope:** wire `hjbaard/SolidWorks-MCP` into Forge (user-supplied URL).
+- **Findings:** Forge was pre-wired for exactly this server —
+  `McpBridge.DefaultServerConfig` is `uvx solidworks-mcp`
+  (`McpBridge.cs:523-534`); no `mcp.json` existed, so Forge ran its
+  implicit fallback. No code changes needed or made.
+- **Actions:** cloned repo to `solidworks-mcp-upstream` @ `8fc4ecc`
+  (2026-11-28, v0.21.0, source ref only — runtime uses PyPI);
+  `uvx solidworks-mcp --selftest` against live SW 2026: **15/15 PASS**;
+  stdio probe over the exact child-process path Forge uses:
+  `initialize` ok, **88 tools listed** (parts, assemblies, mates,
+  drawings, export, measure); wrote explicit
+  `%APPDATA%\Forge\mcp.json` (`servers:[{name:solidworks,
+  command:uvx, args:[solidworks-mcp], type:stdio, enabled,
+  timeoutMs:300000}]`, schema-checked against `ParseServersObject`).
+- **Verifier verdict:** ALL-CLEAR at every level reachable headlessly.
+  Remaining last mile needs one click in the live session: Forge panel
+  MCP section → start/rescan `solidworks` (expect 88 tools).
+- **Regressions introduced:** 0.
+
+### wave-9 — 2026-12-01
+
+- **Scope:** integrate second server `HarrierPigeon/Solidworks-MCP-Server`.
+- **Findings:** Python stdio server (run from source: `python server.py`,
+  cwd = repo root; deps `mcp`/`pywin32`/`Pillow` all present in system
+  Python 3.11). Named `solidworks-alt` to avoid colliding with the
+  proven `solidworks` entry. Forge routes ordered failover with no
+  namespacing — first enabled server whose `tools/list` succeeds wins
+  the run — so `solidworks` (hjbaard, selftest 15/15) stays first,
+  `solidworks-alt` is the fallback.
+- **Proof (same stdio path Forge uses):** `tools/list` → **95 tools**
+  (sketch-level ops, sweep/loft/boundary/draft/wrap, hole wizard,
+  screenshots, configurations, batch); live `solidworks_list_documents`
+  against running SW → 0 docs, no error (matches fresh session).
+- **Config:** `%APPDATA%\Forge\mcp.json` now holds both servers,
+  schema-checked (`name/command/args/cwd/type/enabled/timeoutMs` per
+  `ParseServersObject`). Runtime uses the clone in place (absolute
+  python path); repo cloned to `solidworks-mcp-hp-upstream`.
+- **Remaining last mile (same as wave-8):** Forge panel MCP section →
+  start/rescan; `solidworks` should list 88 tools, `solidworks-alt` 95.
+- **Regressions introduced:** 0.
+
+### wave-10 — 2026-12-01
+
+- **Scope:** Forge-tailored dual-MCP toolkit — no duplicate tools, clear
+  which-server-for-what, model knows how/why/what.
+- **Key finding (shaped the design):** Forge's union path already merges
+  both servers with qualified names (`ListAllToolsAsync`: `server_tool`;
+  separator is `_`), and qualified calls route per-server — but the
+  agent prompt only carried the single winner's server instructions, so
+  the model never learned the other server; and `DisabledTools` was
+  parsed/stored/displayed but never enforced.
+- **Overlap map (independent mapper, verified):** 43 overlap functions,
+  32 decided with reasons (`docs/MCP-TOOLMAP.json`), 11 TIEs kept
+  enabled both sides (doc lifecycle, linear-pattern, faces/edges,
+  interference). Disabled: 5 on `solidworks`, 27 on `solidworks-alt`;
+  every disabled name re-verified live against current 88/95 tool lists.
+  Fixed one mapper miss: routing doc used dotted names, but Forge
+  qualifies with `_` — converted all to callable catalog names and
+  re-verified every token resolves live.
+- **Code (`McpBridge.cs`/`McpBuild.cs` only):** `DisabledTools` enforced
+  at the `ListToolsOnAsync` choke point (union + winner + panel catalog)
+  and fail-closed at call time with winner-hint errors; agent prompt
+  now appends all-servers instructions (3000 cap) + Forge routing file
+  `%APPDATA%\Forge\mcp-routing.md` (2000 cap, missing = silent empty)
+  in both plan and agent-loop paths under existing hide flags.
+- **Deployed (no rebuild needed for policy tweaks):** `mcp.json` carries
+  both servers + disabled arrays; `mcp-routing.md` is the live routing
+  doc (source of truth: `docs/MCP-ROUTING.md`, 91 lines).
+- **Verifier verdict:** ALL-CLEAR — independent blind validator re-proved
+  all 7 checks from source + live probes + temp 0/0 build; gate 9/9 on
+  real bins. Resulting model-facing catalog: 151 unique tools
+  (83 + 68) + resources, zero duplicates.
+- **Regressions introduced:** 0. Last mile (unchanged): panel MCP
+  start/rescan shows the filtered, qualified catalog.

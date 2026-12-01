@@ -1,0 +1,6266 @@
+{
+  "startedUtc": "2026-12-01T01:00:09.0083093Z",
+  "assemblyPath": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/asm-idem/crane20-tower-crane.SLDASM",
+  "handlerIntent": "mate all the bolts",
+  "openErrors": 0,
+  "openWarnings": 32,
+  "run0GroundTruth": {
+    "fasteners": [],
+    "forgeMatedComps": 0,
+    "totalMateFeatures": 15,
+    "forgeMateFeatures": 0,
+    "overDefined": 0,
+    "totalComponents": 20,
+    "topLevelComponents": 20,
+    "fastenerCount": 0,
+    "overDefinedComponents": 0,
+    "rebuildErrors": 0,
+    "rebuildErrorList": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0
+    },
+    "fileHealth": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0,
+      "unknownTypes": 0,
+      "frozen": 0,
+      "expectedVerdict": "safe"
+    },
+    "lockedFiles": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedReadOnly": false,
+      "expectedStatus": "ok"
+    },
+    "inContextWrites": {
+      "expectedFeaturesScanned": 57,
+      "expectedInContextFeatureCount": 0,
+      "expectedAffectedFileCount": 0,
+      "expectedAffectedFiles": []
+    },
+    "unknownFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedUnknownFeatureCount": 0
+    },
+    "asmFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedAssemblyFeatureCount": 0,
+      "expectedAssemblyFeatureNames": []
+    },
+    "derivedChain": {
+      "expectedChainDepth": 0,
+      "expectedChainFiles": []
+    },
+    "autosaveRecovery": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedCandidateCount": 0,
+      "expectedRecoverable": false
+    },
+    "configExplosion": {
+      "expectedConfigCount": 1,
+      "expectedExploded": false
+    },
+    "simArtifacts": {
+      "expectedTotalFeatures": 57,
+      "expectedWeldBeads": 0,
+      "expectedBeltChains": 0,
+      "expectedArtifactCount": 0
+    },
+    "quarantineFile": {
+      "expectedPassCount": 0,
+      "expectedFailCount": 0,
+      "expectedQuarantined": false,
+      "expectedMarkerExists": false
+    },
+    "rebuildDoc": {
+      "whatsWrongCount": 0,
+      "clean": true,
+      "featureCount": 36
+    },
+    "components": [
+      {
+        "name": "crane20-padBL-1",
+        "cx": -450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padBR-1",
+        "cx": 450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padFR-1",
+        "cx": 450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "cx": 0.0,
+        "cy": -299.99999999999972,
+        "cz": -129.99999999999989
+      },
+      {
+        "name": "crane20-slew-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": -10.000000000000002
+      },
+      {
+        "name": "crane20-padFL-1",
+        "cx": -450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-base-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 0.0
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "cx": -525.0,
+        "cy": 0.0,
+        "cz": -104.99999999999999
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "cx": 3000.0,
+        "cy": 0.0,
+        "cz": -70.000000000000142
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "cx": 49.999999999999936,
+        "cy": 0.0,
+        "cz": 220.00000000000009
+      },
+      {
+        "name": "crane20-roof-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 10.0
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "cx": 274.99999999999977,
+        "cy": 0.0,
+        "cz": 145.00000000000003
+      },
+      {
+        "name": "crane20-cab-1",
+        "cx": 25.00000000000005,
+        "cy": 0.0,
+        "cz": 169.99999999999994
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "cx": 1500.0,
+        "cy": -3.3306690738754696E-13,
+        "cz": 140.00000000000011
+      },
+      {
+        "name": "crane20-cweight-1",
+        "cx": 0.0,
+        "cy": 100.00000000000009,
+        "cz": 170.00000000000037
+      },
+      {
+        "name": "crane20-cable-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 1200.0
+      },
+      {
+        "name": "crane20-cjib-1",
+        "cx": 0.0,
+        "cy": -259.99999999999966,
+        "cz": -109.99999999999987
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 2200.0
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      }
+    ],
+    "mirror": {
+      "featurePresent": false,
+      "mirrorFound": false
+    },
+    "batchSimplify": {
+      "uniqueParts": 20,
+      "partsWithConfig": 0,
+      "totalSuppressed": 0
+    },
+    "partMaterials": [
+      {
+        "name": "crane20-padBL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padBR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-slew-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-base-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-roof-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cab-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cweight-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cable-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cjib-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "material": "",
+        "kind": "other"
+      }
+    ],
+    "batchCustomProp": {
+      "parts": [],
+      "propName": null
+    },
+    "mirrorSkip": {
+      "featurePresent": false,
+      "topLevelComponents": 20,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "includedCount": 20,
+      "excludedCount": 0,
+      "byKind": {
+        "bolt": 0,
+        "nut": 0,
+        "washer": 0,
+        "motor": 0,
+        "purchased": 0,
+        "other": 20,
+        "included": 20,
+        "excluded": 0
+      }
+    },
+    "redWave": {
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "totalMateFeatures": 15
+    },
+    "upsize": {
+      "boltCount": 0,
+      "bySize": {},
+      "boltConfigs": []
+    },
+    "auditToolbox": {
+      "fasteners": 0,
+      "liveToolbox": 0,
+      "designTable": 0,
+      "bakedFixed": 0,
+      "rows": []
+    },
+    "listMates": {
+      "total": 15,
+      "suppressed": 0,
+      "byType": {
+        "coincident": 15
+      }
+    },
+    "getProperties": {
+      "total": 0,
+      "sources": 21
+    },
+    "setCustomProp": {
+      "count": 0,
+      "props": {}
+    },
+    "docUnits": {
+      "unitInt": 3,
+      "label": "inches"
+    },
+    "angUnits": {
+      "unitInt": 0,
+      "label": "degrees"
+    },
+    "decPlaces": {
+      "dp": 2
+    },
+    "draftStandard": {
+      "code": 1
+    },
+    "componentInfo": {
+      "total": 20,
+      "toolbox": 0,
+      "virtual": 0,
+      "suppressed": 0,
+      "lightweight": 0,
+      "fixed": 1
+    },
+    "componentTransform": {
+      "count": 20,
+      "positions": {
+        "crane20-padBL-1": [
+          -450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padBR-1": [
+          450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padFR-1": [
+          450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-boomRoot-1": [
+          -750.0,
+          -449.99999999999972,
+          -129.99999999999989
+        ],
+        "crane20-slew-1": [
+          0.0,
+          0.0,
+          -40.0
+        ],
+        "crane20-padFL-1": [
+          -450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-base-1": [
+          0.0,
+          0.0,
+          -20.0
+        ],
+        "crane20-towerLow-1": [
+          -925.0,
+          0.0,
+          -104.99999999999999
+        ],
+        "crane20-boomTip-1": [
+          2400.0,
+          0.0,
+          -160.00000000000014
+        ],
+        "crane20-pedestal-1": [
+          299.99999999999994,
+          0.0,
+          220.00000000000009
+        ],
+        "crane20-roof-1": [
+          -350.0,
+          0.0,
+          0.0
+        ],
+        "crane20-towerUp-1": [
+          674.99999999999977,
+          0.0,
+          145.00000000000003
+        ],
+        "crane20-cab-1": [
+          200.00000000000006,
+          0.0,
+          -180.00000000000003
+        ],
+        "crane20-boomMid-1": [
+          750.0,
+          119.99999999999966,
+          140.00000000000011
+        ],
+        "crane20-cweight-1": [
+          800.0,
+          350.00000000000011,
+          170.00000000000037
+        ],
+        "crane20-cable-1": [
+          4000.0,
+          0.0,
+          970.00000000000023
+        ],
+        "crane20-hookBlock-1": [
+          -4000.0,
+          0.0,
+          1099.9999999999998
+        ],
+        "crane20-cjib-1": [
+          500.0,
+          -389.99999999999966,
+          -109.99999999999987
+        ],
+        "crane20-sheave1-1": [
+          4000.0,
+          0.0,
+          2170.0000000000005
+        ],
+        "crane20-sheave2-1": [
+          4000.0,
+          0.0,
+          1375.0000000000002
+        ]
+      }
+    },
+    "renameComponent": {
+      "total": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "refAxis": {
+      "axes": 0,
+      "totalFeatures": 36
+    },
+    "measureDistance": {
+      "distanceMm": -1
+    },
+    "selectByFilter": {
+      "matched": 0,
+      "active": 0
+    },
+    "selectComponent": {
+      "query": "mate all bolts",
+      "treeComponentCount": 20,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "selectPlane": {
+      "query": "mate all bolts",
+      "planeCount": 3,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "getSelectedEntities": {
+      "preSelectCriterion": null,
+      "expectedCount": 0
+    },
+    "suppressMate": {
+      "totalMates": 15,
+      "suppressedMates": 0
+    },
+    "addMate": {
+      "totalMates": 15,
+      "concentricMates": 0,
+      "coincidentMates": 15,
+      "parallelMates": 0,
+      "angleMates": 0,
+      "distanceMates": 0,
+      "distanceValuesMm": [],
+      "angleValuesDeg": []
+    },
+    "widthMate": {
+      "totalMates": 15,
+      "widthMates": 0,
+      "tabFound": true,
+      "tabName": "crane20-slew-1",
+      "axis": "none",
+      "tabCenterMm": 0.0
+    },
+    "mateInfo": {
+      "type": -1
+    },
+    "activeDoc": {
+      "docType": "assembly",
+      "configCount": 1,
+      "activeConfig": "Default",
+      "topLevelComponents": 20
+    },
+    "createConfig": {
+      "count": 1,
+      "names": [
+        "Default"
+      ]
+    },
+    "refGeometry": {
+      "planes": 3,
+      "axes": 0,
+      "points": 0,
+      "coordSystems": 0
+    },
+    "floating": {
+      "total": 20,
+      "floating": 19,
+      "fixed": 1,
+      "fullyConstrained": 0
+    },
+    "subAssemblies": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20
+    },
+    "dissolveSub": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "subFlex": {
+      "subAssemblies": 0,
+      "byName": {}
+    },
+    "explodeRepair": {
+      "stepCount": 0,
+      "liveComponents": 20,
+      "uncovered": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ],
+      "uncoveredCount": 20
+    },
+    "knitSurfaces": {
+      "error": "not a part"
+    },
+    "componentConfig": {
+      "total": 20,
+      "distinctConfigs": 1
+    },
+    "componentConfigSwitch": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "config": "Default",
+          "isBolt": false
+        }
+      ],
+      "byConfig": {
+        "Default": 20
+      }
+    },
+    "replaceComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "isBolt": false
+        }
+      ],
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "batchReplaceComponents": {
+      "total": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "kind": "other"
+        }
+      ],
+      "byKindFile": {
+        "other": {
+          "crane20-padbl.sldprt": 1,
+          "crane20-padbr.sldprt": 1,
+          "crane20-padfr.sldprt": 1,
+          "crane20-boomroot.sldprt": 1,
+          "crane20-slew.sldprt": 1,
+          "crane20-padfl.sldprt": 1,
+          "crane20-base.sldprt": 1,
+          "crane20-towerlow.sldprt": 1,
+          "crane20-boomtip.sldprt": 1,
+          "crane20-pedestal.sldprt": 1,
+          "crane20-roof.sldprt": 1,
+          "crane20-towerup.sldprt": 1,
+          "crane20-cab.sldprt": 1,
+          "crane20-boommid.sldprt": 1,
+          "crane20-cweight.sldprt": 1,
+          "crane20-cable.sldprt": 1,
+          "crane20-hookblock.sldprt": 1,
+          "crane20-cjib.sldprt": 1,
+          "crane20-sheave1.sldprt": 1,
+          "crane20-sheave2.sldprt": 1
+        }
+      }
+    },
+    "deleteComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "flangeCount": 0,
+      "plateCount": 0,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "insertComponent": {
+      "total": 20,
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "insertNewPartInContext": {
+      "componentCount": 20,
+      "outputPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-incontext-part-frontplane-19.SLDPRT",
+      "fileExists": false,
+      "fileBytes": 0
+    },
+    "createLayoutSketch": {
+      "totalSketches": 0,
+      "layoutSketchCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 0
+      }
+    },
+    "componentMass": {
+      "uniqueParts": 20,
+      "totalMassKg": 663.18963185197049,
+      "heaviestKg": 134.99999999999997
+    },
+    "interfere": null,
+    "rebuildProfile": null,
+    "doctor": null,
+    "compare": null,
+    "impact": {
+      "applicable": true,
+      "featureCount": 36,
+      "dimCount": 0,
+      "dims": [],
+      "rebuildErrors": 0
+    },
+    "drawingPkg": null,
+    "flatDxf": null,
+    "skippedExpensive": [
+      "interfere",
+      "rebuildProfile",
+      "doctor",
+      "compare",
+      "drawingPkg",
+      "flatDxf",
+      "packAndGo"
+    ],
+    "gateComponentCount": 20,
+    "listComponents": {
+      "total": 20,
+      "suppressed": 0,
+      "subAssemblies": 0,
+      "uniqueFiles": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "duplicateComponents": {
+      "total": 20,
+      "uniqueFiles": 20,
+      "duplicateGroups": 0,
+      "largestGroupSize": 1,
+      "instancesInDupGroups": 0
+    },
+    "ghostRefs": {
+      "totalMates": 15,
+      "suppressedComponents": 0,
+      "ghostMates": 0,
+      "liveGhostMates": 0,
+      "pairs": []
+    },
+    "lightweight": {
+      "rows": [
+        {
+          "name": "crane20-padBL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-base-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "state": 2,
+          "suppressed": false
+        }
+      ],
+      "total": 20,
+      "lightweight": 0,
+      "resolved": 20,
+      "suppressed": 0,
+      "isSuppressedFlagCount": 0,
+      "aggregateLightweight": 0
+    },
+    "fileRefs": {
+      "rootPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "paths": [
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomRoot.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-slew.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-base.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerLow.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomTip.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-pedestal.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-roof.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerUp.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cab.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomMid.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cweight.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cable.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-hookBlock.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cjib.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave1.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave2.SLDPRT"
+      ],
+      "uniqueFiles": 20,
+      "missing": 0
+    },
+    "packAndGo": null,
+    "repairMissingReferences": {
+      "totalComponents": 20,
+      "missingCount": 0,
+      "missingPaths": []
+    },
+    "repairMate": {
+      "missingFileComponents": 0,
+      "totalMates": 15,
+      "brokenMates": 0,
+      "brokenMateNames": []
+    },
+    "resolveDuplicatePaths": {
+      "totalComponents": 20,
+      "groupCount": 0,
+      "groups": []
+    },
+    "validateProps": {
+      "activeComponents": 20,
+      "suppressedComponents": 0,
+      "topLevelComponents": 20,
+      "uniqueParts": 20,
+      "solidPartsChecked": 20,
+      "missingMaterials": 20,
+      "missingMaterialNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "missingPartNos": 20,
+      "missingPartNoNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "duplicatePartNos": 0,
+      "duplicatePartNoValues": [],
+      "noWeightParts": 0,
+      "noWeightNames": [],
+      "totalIssues": 40,
+      "fingerprint": {
+        "activeComponents": 20,
+        "uniqueParts": 20,
+        "mateFeatures": 15,
+        "featureCount": 36,
+        "rebuildErrors": 0
+      }
+    },
+    "findDupes": {
+      "totalComponents": 20,
+      "uniqueFilePaths": 20,
+      "virtualParts": 0,
+      "reusedParts": 0,
+      "maxReuse": 1,
+      "numberedParts": 0,
+      "pnCheckable": false,
+      "pnCollisions": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "topLevelComponents": 20,
+        "uniqueFilePaths": 20,
+        "mateFeatures": 15,
+        "featureCount": 36
+      }
+    },
+    "suppressComponents": {
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "suppressedFasteners": 0,
+      "suppressedByKind": {},
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "unsuppressComponents": {
+      "applicable": true,
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "rebuildErrors": 0,
+      "hasComponents": true,
+      "fingerprint": {
+        "totalComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "autoNumberParts": {
+      "uniqueParts": 20,
+      "numberedParts": 0,
+      "missingParts": 20,
+      "distinctNumbers": 0,
+      "collisions": 0,
+      "missingNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "fingerprint": {
+        "uniqueParts": 20,
+        "numberedParts": 0
+      }
+    },
+    "applyAppearance": {
+      "totalComponents": 20,
+      "coloredByKind": {
+        "other": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "count": 20
+        }
+      },
+      "distinctColors": 1,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "rebuildErrors": 0
+      }
+    },
+    "patternComponent": {
+      "topLevelComponents": 20,
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgePattern": false,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "linearPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeLinearPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "circularPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeCircularPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "patternDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "hostPatternInstances": -1,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "sketchDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "sketchPointCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "transformAssembly": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "bboxCenterMm": {
+        "x": 1587.5,
+        "y": -24.999999999999854,
+        "z": 975.00000000000011
+      },
+      "bboxDiagMm": 5680.9528250109588,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "setFixed": {
+      "applicable": true,
+      "totalComponents": 20,
+      "fixedComponents": 1,
+      "floatingComponents": 19,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "fixedComponents": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "configs": {
+      "applicable": true,
+      "configCount": 1,
+      "activeConfig": "Default",
+      "hasConfigs": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "configCount": 1,
+        "activeConfig": "Default",
+        "rebuildErrors": 0
+      }
+    },
+    "featureTree": {
+      "applicable": true,
+      "featureCount": 36,
+      "apiFeatureCount": 36,
+      "suppressed": 0,
+      "distinctTypes": 15,
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "LiveSectionFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "Reference": 20,
+        "MateGroup": 1
+      },
+      "hasFeatures": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "featureCount": 36,
+        "distinctTypes": 15,
+        "rebuildErrors": 0
+      }
+    },
+    "createRefPlane": {
+      "applicable": true,
+      "totalFeatures": 36,
+      "refPlaneCount": 3,
+      "hasForgePlane": false,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "refPlaneCount": 3,
+        "rebuildErrors": 0
+      }
+    },
+    "fixtureCapacity": {
+      "applicable": true,
+      "sourceComponent": null,
+      "totalBodies": 0,
+      "uniqueGroups": 0,
+      "maxQuantity": 0
+    },
+    "moveComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "rotateComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": -1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "boltCircle": {
+      "applicable": true,
+      "holeEntitiesFound": 8,
+      "holeCount": 0,
+      "pcdMm": 0.0,
+      "fingerprint": {
+        "holeCount": 0
+      }
+    },
+    "faceGap": {
+      "applicable": true,
+      "componentsConsidered": 20,
+      "gapMm": 164.7249291573352,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "gapMmRounded": 164.7,
+        "rebuildErrors": 0
+      }
+    },
+    "countComponents": {
+      "applicable": true,
+      "keywords": [],
+      "count": 0,
+      "suppressed": 0,
+      "fingerprint": {
+        "count": 0
+      }
+    },
+    "countGearTeeth": {
+      "applicable": false,
+      "teeth": {}
+    }
+  },
+  "run1Log": [
+    "Gauge | run | reading the assembly",
+    "Gauge | done | forge-tags: NONE",
+    "Gauge | done | found 0 fasteners · 0 loose, 0 seated"
+  ],
+  "run1Result": {
+    "Detected": 0,
+    "Mated": 0,
+    "Seated": 0,
+    "Flush": 0,
+    "Fixed": 0,
+    "Proud": 0,
+    "Failed": 0,
+    "RebuildClean": true,
+    "Error": "No loose fasteners to mate.",
+    "PatternInstancesTotal": 0,
+    "PatternInstancesFollowed": 0
+  },
+  "run1GroundTruth": {
+    "fasteners": [],
+    "forgeMatedComps": 0,
+    "totalMateFeatures": 15,
+    "forgeMateFeatures": 0,
+    "overDefined": 0,
+    "totalComponents": 20,
+    "topLevelComponents": 20,
+    "fastenerCount": 0,
+    "overDefinedComponents": 0,
+    "rebuildErrors": 0,
+    "rebuildErrorList": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0
+    },
+    "fileHealth": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0,
+      "unknownTypes": 0,
+      "frozen": 0,
+      "expectedVerdict": "safe"
+    },
+    "lockedFiles": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedReadOnly": false,
+      "expectedStatus": "ok"
+    },
+    "inContextWrites": {
+      "expectedFeaturesScanned": 57,
+      "expectedInContextFeatureCount": 0,
+      "expectedAffectedFileCount": 0,
+      "expectedAffectedFiles": []
+    },
+    "unknownFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedUnknownFeatureCount": 0
+    },
+    "asmFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedAssemblyFeatureCount": 0,
+      "expectedAssemblyFeatureNames": []
+    },
+    "derivedChain": {
+      "expectedChainDepth": 0,
+      "expectedChainFiles": []
+    },
+    "autosaveRecovery": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedCandidateCount": 0,
+      "expectedRecoverable": false
+    },
+    "configExplosion": {
+      "expectedConfigCount": 1,
+      "expectedExploded": false
+    },
+    "simArtifacts": {
+      "expectedTotalFeatures": 57,
+      "expectedWeldBeads": 0,
+      "expectedBeltChains": 0,
+      "expectedArtifactCount": 0
+    },
+    "quarantineFile": {
+      "expectedPassCount": 0,
+      "expectedFailCount": 0,
+      "expectedQuarantined": false,
+      "expectedMarkerExists": false
+    },
+    "rebuildDoc": {
+      "whatsWrongCount": 0,
+      "clean": true,
+      "featureCount": 36
+    },
+    "components": [
+      {
+        "name": "crane20-padBL-1",
+        "cx": -450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padBR-1",
+        "cx": 450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padFR-1",
+        "cx": 450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "cx": 0.0,
+        "cy": -299.99999999999972,
+        "cz": -129.99999999999989
+      },
+      {
+        "name": "crane20-slew-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": -10.000000000000002
+      },
+      {
+        "name": "crane20-padFL-1",
+        "cx": -450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-base-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 0.0
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "cx": -525.0,
+        "cy": 0.0,
+        "cz": -104.99999999999999
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "cx": 3000.0,
+        "cy": 0.0,
+        "cz": -70.000000000000142
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "cx": 49.999999999999936,
+        "cy": 0.0,
+        "cz": 220.00000000000009
+      },
+      {
+        "name": "crane20-roof-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 10.0
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "cx": 274.99999999999977,
+        "cy": 0.0,
+        "cz": 145.00000000000003
+      },
+      {
+        "name": "crane20-cab-1",
+        "cx": 25.00000000000005,
+        "cy": 0.0,
+        "cz": 169.99999999999994
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "cx": 1500.0,
+        "cy": -3.3306690738754696E-13,
+        "cz": 140.00000000000011
+      },
+      {
+        "name": "crane20-cweight-1",
+        "cx": 0.0,
+        "cy": 100.00000000000009,
+        "cz": 170.00000000000037
+      },
+      {
+        "name": "crane20-cable-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 1200.0
+      },
+      {
+        "name": "crane20-cjib-1",
+        "cx": 0.0,
+        "cy": -259.99999999999966,
+        "cz": -109.99999999999987
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 2200.0
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      }
+    ],
+    "mirror": {
+      "featurePresent": false,
+      "mirrorFound": false
+    },
+    "batchSimplify": {
+      "uniqueParts": 20,
+      "partsWithConfig": 0,
+      "totalSuppressed": 0
+    },
+    "partMaterials": [
+      {
+        "name": "crane20-padBL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padBR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-slew-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-base-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-roof-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cab-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cweight-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cable-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cjib-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "material": "",
+        "kind": "other"
+      }
+    ],
+    "batchCustomProp": {
+      "parts": [],
+      "propName": null
+    },
+    "mirrorSkip": {
+      "featurePresent": false,
+      "topLevelComponents": 20,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "includedCount": 20,
+      "excludedCount": 0,
+      "byKind": {
+        "bolt": 0,
+        "nut": 0,
+        "washer": 0,
+        "motor": 0,
+        "purchased": 0,
+        "other": 20,
+        "included": 20,
+        "excluded": 0
+      }
+    },
+    "redWave": {
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "totalMateFeatures": 15
+    },
+    "upsize": {
+      "boltCount": 0,
+      "bySize": {},
+      "boltConfigs": []
+    },
+    "auditToolbox": {
+      "fasteners": 0,
+      "liveToolbox": 0,
+      "designTable": 0,
+      "bakedFixed": 0,
+      "rows": []
+    },
+    "listMates": {
+      "total": 15,
+      "suppressed": 0,
+      "byType": {
+        "coincident": 15
+      }
+    },
+    "getProperties": {
+      "total": 0,
+      "sources": 21
+    },
+    "setCustomProp": {
+      "count": 0,
+      "props": {}
+    },
+    "docUnits": {
+      "unitInt": 3,
+      "label": "inches"
+    },
+    "angUnits": {
+      "unitInt": 0,
+      "label": "degrees"
+    },
+    "decPlaces": {
+      "dp": 2
+    },
+    "draftStandard": {
+      "code": 1
+    },
+    "componentInfo": {
+      "total": 20,
+      "toolbox": 0,
+      "virtual": 0,
+      "suppressed": 0,
+      "lightweight": 0,
+      "fixed": 1
+    },
+    "componentTransform": {
+      "count": 20,
+      "positions": {
+        "crane20-padBL-1": [
+          -450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padBR-1": [
+          450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padFR-1": [
+          450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-boomRoot-1": [
+          -750.0,
+          -449.99999999999972,
+          -129.99999999999989
+        ],
+        "crane20-slew-1": [
+          0.0,
+          0.0,
+          -40.0
+        ],
+        "crane20-padFL-1": [
+          -450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-base-1": [
+          0.0,
+          0.0,
+          -20.0
+        ],
+        "crane20-towerLow-1": [
+          -925.0,
+          0.0,
+          -104.99999999999999
+        ],
+        "crane20-boomTip-1": [
+          2400.0,
+          0.0,
+          -160.00000000000014
+        ],
+        "crane20-pedestal-1": [
+          299.99999999999994,
+          0.0,
+          220.00000000000009
+        ],
+        "crane20-roof-1": [
+          -350.0,
+          0.0,
+          0.0
+        ],
+        "crane20-towerUp-1": [
+          674.99999999999977,
+          0.0,
+          145.00000000000003
+        ],
+        "crane20-cab-1": [
+          200.00000000000006,
+          0.0,
+          -180.00000000000003
+        ],
+        "crane20-boomMid-1": [
+          750.0,
+          119.99999999999966,
+          140.00000000000011
+        ],
+        "crane20-cweight-1": [
+          800.0,
+          350.00000000000011,
+          170.00000000000037
+        ],
+        "crane20-cable-1": [
+          4000.0,
+          0.0,
+          970.00000000000023
+        ],
+        "crane20-hookBlock-1": [
+          -4000.0,
+          0.0,
+          1099.9999999999998
+        ],
+        "crane20-cjib-1": [
+          500.0,
+          -389.99999999999966,
+          -109.99999999999987
+        ],
+        "crane20-sheave1-1": [
+          4000.0,
+          0.0,
+          2170.0000000000005
+        ],
+        "crane20-sheave2-1": [
+          4000.0,
+          0.0,
+          1375.0000000000002
+        ]
+      }
+    },
+    "renameComponent": {
+      "total": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "refAxis": {
+      "axes": 0,
+      "totalFeatures": 36
+    },
+    "measureDistance": {
+      "distanceMm": -1
+    },
+    "selectByFilter": {
+      "matched": 0,
+      "active": 0
+    },
+    "selectComponent": {
+      "query": "mate all bolts",
+      "treeComponentCount": 20,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "selectPlane": {
+      "query": "mate all bolts",
+      "planeCount": 3,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "getSelectedEntities": {
+      "preSelectCriterion": null,
+      "expectedCount": 0
+    },
+    "suppressMate": {
+      "totalMates": 15,
+      "suppressedMates": 0
+    },
+    "addMate": {
+      "totalMates": 15,
+      "concentricMates": 0,
+      "coincidentMates": 15,
+      "parallelMates": 0,
+      "angleMates": 0,
+      "distanceMates": 0,
+      "distanceValuesMm": [],
+      "angleValuesDeg": []
+    },
+    "widthMate": {
+      "totalMates": 15,
+      "widthMates": 0,
+      "tabFound": true,
+      "tabName": "crane20-slew-1",
+      "axis": "none",
+      "tabCenterMm": 0.0
+    },
+    "mateInfo": {
+      "type": -1
+    },
+    "activeDoc": {
+      "docType": "assembly",
+      "configCount": 1,
+      "activeConfig": "Default",
+      "topLevelComponents": 20
+    },
+    "createConfig": {
+      "count": 1,
+      "names": [
+        "Default"
+      ]
+    },
+    "refGeometry": {
+      "planes": 3,
+      "axes": 0,
+      "points": 0,
+      "coordSystems": 0
+    },
+    "floating": {
+      "total": 20,
+      "floating": 19,
+      "fixed": 1,
+      "fullyConstrained": 0
+    },
+    "subAssemblies": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20
+    },
+    "dissolveSub": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "subFlex": {
+      "subAssemblies": 0,
+      "byName": {}
+    },
+    "explodeRepair": {
+      "stepCount": 0,
+      "liveComponents": 20,
+      "uncovered": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ],
+      "uncoveredCount": 20
+    },
+    "knitSurfaces": {
+      "error": "not a part"
+    },
+    "componentConfig": {
+      "total": 20,
+      "distinctConfigs": 1
+    },
+    "componentConfigSwitch": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "config": "Default",
+          "isBolt": false
+        }
+      ],
+      "byConfig": {
+        "Default": 20
+      }
+    },
+    "replaceComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "isBolt": false
+        }
+      ],
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "batchReplaceComponents": {
+      "total": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "kind": "other"
+        }
+      ],
+      "byKindFile": {
+        "other": {
+          "crane20-padbl.sldprt": 1,
+          "crane20-padbr.sldprt": 1,
+          "crane20-padfr.sldprt": 1,
+          "crane20-boomroot.sldprt": 1,
+          "crane20-slew.sldprt": 1,
+          "crane20-padfl.sldprt": 1,
+          "crane20-base.sldprt": 1,
+          "crane20-towerlow.sldprt": 1,
+          "crane20-boomtip.sldprt": 1,
+          "crane20-pedestal.sldprt": 1,
+          "crane20-roof.sldprt": 1,
+          "crane20-towerup.sldprt": 1,
+          "crane20-cab.sldprt": 1,
+          "crane20-boommid.sldprt": 1,
+          "crane20-cweight.sldprt": 1,
+          "crane20-cable.sldprt": 1,
+          "crane20-hookblock.sldprt": 1,
+          "crane20-cjib.sldprt": 1,
+          "crane20-sheave1.sldprt": 1,
+          "crane20-sheave2.sldprt": 1
+        }
+      }
+    },
+    "deleteComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "flangeCount": 0,
+      "plateCount": 0,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "insertComponent": {
+      "total": 20,
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "insertNewPartInContext": {
+      "componentCount": 20,
+      "outputPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-incontext-part-frontplane-19.SLDPRT",
+      "fileExists": false,
+      "fileBytes": 0
+    },
+    "createLayoutSketch": {
+      "totalSketches": 0,
+      "layoutSketchCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 0
+      }
+    },
+    "componentMass": {
+      "uniqueParts": 20,
+      "totalMassKg": 663.18963185197049,
+      "heaviestKg": 134.99999999999997
+    },
+    "interfere": null,
+    "rebuildProfile": null,
+    "doctor": null,
+    "compare": null,
+    "impact": {
+      "applicable": true,
+      "featureCount": 36,
+      "dimCount": 0,
+      "dims": [],
+      "rebuildErrors": 0
+    },
+    "drawingPkg": null,
+    "flatDxf": null,
+    "skippedExpensive": [
+      "interfere",
+      "rebuildProfile",
+      "doctor",
+      "compare",
+      "drawingPkg",
+      "flatDxf",
+      "packAndGo"
+    ],
+    "gateComponentCount": 20,
+    "listComponents": {
+      "total": 20,
+      "suppressed": 0,
+      "subAssemblies": 0,
+      "uniqueFiles": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "duplicateComponents": {
+      "total": 20,
+      "uniqueFiles": 20,
+      "duplicateGroups": 0,
+      "largestGroupSize": 1,
+      "instancesInDupGroups": 0
+    },
+    "ghostRefs": {
+      "totalMates": 15,
+      "suppressedComponents": 0,
+      "ghostMates": 0,
+      "liveGhostMates": 0,
+      "pairs": []
+    },
+    "lightweight": {
+      "rows": [
+        {
+          "name": "crane20-padBL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-base-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "state": 2,
+          "suppressed": false
+        }
+      ],
+      "total": 20,
+      "lightweight": 0,
+      "resolved": 20,
+      "suppressed": 0,
+      "isSuppressedFlagCount": 0,
+      "aggregateLightweight": 0
+    },
+    "fileRefs": {
+      "rootPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "paths": [
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomRoot.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-slew.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-base.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerLow.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomTip.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-pedestal.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-roof.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerUp.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cab.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomMid.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cweight.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cable.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-hookBlock.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cjib.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave1.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave2.SLDPRT"
+      ],
+      "uniqueFiles": 20,
+      "missing": 0
+    },
+    "packAndGo": null,
+    "repairMissingReferences": {
+      "totalComponents": 20,
+      "missingCount": 0,
+      "missingPaths": []
+    },
+    "repairMate": {
+      "missingFileComponents": 0,
+      "totalMates": 15,
+      "brokenMates": 0,
+      "brokenMateNames": []
+    },
+    "resolveDuplicatePaths": {
+      "totalComponents": 20,
+      "groupCount": 0,
+      "groups": []
+    },
+    "validateProps": {
+      "activeComponents": 20,
+      "suppressedComponents": 0,
+      "topLevelComponents": 20,
+      "uniqueParts": 20,
+      "solidPartsChecked": 20,
+      "missingMaterials": 20,
+      "missingMaterialNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "missingPartNos": 20,
+      "missingPartNoNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "duplicatePartNos": 0,
+      "duplicatePartNoValues": [],
+      "noWeightParts": 0,
+      "noWeightNames": [],
+      "totalIssues": 40,
+      "fingerprint": {
+        "activeComponents": 20,
+        "uniqueParts": 20,
+        "mateFeatures": 15,
+        "featureCount": 36,
+        "rebuildErrors": 0
+      }
+    },
+    "findDupes": {
+      "totalComponents": 20,
+      "uniqueFilePaths": 20,
+      "virtualParts": 0,
+      "reusedParts": 0,
+      "maxReuse": 1,
+      "numberedParts": 0,
+      "pnCheckable": false,
+      "pnCollisions": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "topLevelComponents": 20,
+        "uniqueFilePaths": 20,
+        "mateFeatures": 15,
+        "featureCount": 36
+      }
+    },
+    "suppressComponents": {
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "suppressedFasteners": 0,
+      "suppressedByKind": {},
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "unsuppressComponents": {
+      "applicable": true,
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "rebuildErrors": 0,
+      "hasComponents": true,
+      "fingerprint": {
+        "totalComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "autoNumberParts": {
+      "uniqueParts": 20,
+      "numberedParts": 0,
+      "missingParts": 20,
+      "distinctNumbers": 0,
+      "collisions": 0,
+      "missingNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "fingerprint": {
+        "uniqueParts": 20,
+        "numberedParts": 0
+      }
+    },
+    "applyAppearance": {
+      "totalComponents": 20,
+      "coloredByKind": {
+        "other": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "count": 20
+        }
+      },
+      "distinctColors": 1,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "rebuildErrors": 0
+      }
+    },
+    "patternComponent": {
+      "topLevelComponents": 20,
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgePattern": false,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "linearPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeLinearPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "circularPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeCircularPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "patternDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "hostPatternInstances": -1,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "sketchDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "sketchPointCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "transformAssembly": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "bboxCenterMm": {
+        "x": 1587.5,
+        "y": -24.999999999999854,
+        "z": 975.00000000000011
+      },
+      "bboxDiagMm": 5680.9528250109588,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "setFixed": {
+      "applicable": true,
+      "totalComponents": 20,
+      "fixedComponents": 1,
+      "floatingComponents": 19,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "fixedComponents": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "configs": {
+      "applicable": true,
+      "configCount": 1,
+      "activeConfig": "Default",
+      "hasConfigs": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "configCount": 1,
+        "activeConfig": "Default",
+        "rebuildErrors": 0
+      }
+    },
+    "featureTree": {
+      "applicable": true,
+      "featureCount": 36,
+      "apiFeatureCount": 36,
+      "suppressed": 0,
+      "distinctTypes": 15,
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "LiveSectionFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "Reference": 20,
+        "MateGroup": 1
+      },
+      "hasFeatures": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "featureCount": 36,
+        "distinctTypes": 15,
+        "rebuildErrors": 0
+      }
+    },
+    "createRefPlane": {
+      "applicable": true,
+      "totalFeatures": 36,
+      "refPlaneCount": 3,
+      "hasForgePlane": false,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "refPlaneCount": 3,
+        "rebuildErrors": 0
+      }
+    },
+    "fixtureCapacity": {
+      "applicable": true,
+      "sourceComponent": null,
+      "totalBodies": 0,
+      "uniqueGroups": 0,
+      "maxQuantity": 0
+    },
+    "moveComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "rotateComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": -1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "boltCircle": {
+      "applicable": true,
+      "holeEntitiesFound": 8,
+      "holeCount": 0,
+      "pcdMm": 0.0,
+      "fingerprint": {
+        "holeCount": 0
+      }
+    },
+    "faceGap": {
+      "applicable": true,
+      "componentsConsidered": 20,
+      "gapMm": 164.7249291573352,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "gapMmRounded": 164.7,
+        "rebuildErrors": 0
+      }
+    },
+    "countComponents": {
+      "applicable": true,
+      "keywords": [],
+      "count": 0,
+      "suppressed": 0,
+      "fingerprint": {
+        "count": 0
+      }
+    },
+    "countGearTeeth": {
+      "applicable": false,
+      "teeth": {}
+    }
+  },
+  "run2Log": [
+    "Gauge | run | reading the assembly",
+    "Gauge | done | forge-tags: NONE",
+    "Gauge | done | found 0 fasteners · 0 loose, 0 seated"
+  ],
+  "run2Result": {
+    "Detected": 0,
+    "Mated": 0,
+    "Seated": 0,
+    "Flush": 0,
+    "Fixed": 0,
+    "Proud": 0,
+    "Failed": 0,
+    "RebuildClean": true,
+    "Error": "No loose fasteners to mate.",
+    "PatternInstancesTotal": 0,
+    "PatternInstancesFollowed": 0
+  },
+  "run2GroundTruth": {
+    "fasteners": [],
+    "forgeMatedComps": 0,
+    "totalMateFeatures": 15,
+    "forgeMateFeatures": 0,
+    "overDefined": 0,
+    "totalComponents": 20,
+    "topLevelComponents": 20,
+    "fastenerCount": 0,
+    "overDefinedComponents": 0,
+    "rebuildErrors": 0,
+    "rebuildErrorList": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0
+    },
+    "fileHealth": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0,
+      "unknownTypes": 0,
+      "frozen": 0,
+      "expectedVerdict": "safe"
+    },
+    "lockedFiles": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedReadOnly": false,
+      "expectedStatus": "ok"
+    },
+    "inContextWrites": {
+      "expectedFeaturesScanned": 57,
+      "expectedInContextFeatureCount": 0,
+      "expectedAffectedFileCount": 0,
+      "expectedAffectedFiles": []
+    },
+    "unknownFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedUnknownFeatureCount": 0
+    },
+    "asmFeatures": {
+      "expectedFeaturesScanned": 57,
+      "expectedAssemblyFeatureCount": 0,
+      "expectedAssemblyFeatureNames": []
+    },
+    "derivedChain": {
+      "expectedChainDepth": 0,
+      "expectedChainFiles": []
+    },
+    "autosaveRecovery": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "expectedCandidateCount": 0,
+      "expectedRecoverable": false
+    },
+    "configExplosion": {
+      "expectedConfigCount": 1,
+      "expectedExploded": false
+    },
+    "simArtifacts": {
+      "expectedTotalFeatures": 57,
+      "expectedWeldBeads": 0,
+      "expectedBeltChains": 0,
+      "expectedArtifactCount": 0
+    },
+    "quarantineFile": {
+      "expectedPassCount": 0,
+      "expectedFailCount": 0,
+      "expectedQuarantined": false,
+      "expectedMarkerExists": false
+    },
+    "rebuildDoc": {
+      "whatsWrongCount": 0,
+      "clean": true,
+      "featureCount": 36
+    },
+    "components": [
+      {
+        "name": "crane20-padBL-1",
+        "cx": -450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padBR-1",
+        "cx": 450.0,
+        "cy": 300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-padFR-1",
+        "cx": 450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "cx": 0.0,
+        "cy": -299.99999999999972,
+        "cz": -129.99999999999989
+      },
+      {
+        "name": "crane20-slew-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": -10.000000000000002
+      },
+      {
+        "name": "crane20-padFL-1",
+        "cx": -450.0,
+        "cy": -300.0,
+        "cz": -9.9999999999999947
+      },
+      {
+        "name": "crane20-base-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 0.0
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "cx": -525.0,
+        "cy": 0.0,
+        "cz": -104.99999999999999
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "cx": 3000.0,
+        "cy": 0.0,
+        "cz": -70.000000000000142
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "cx": 49.999999999999936,
+        "cy": 0.0,
+        "cz": 220.00000000000009
+      },
+      {
+        "name": "crane20-roof-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 10.0
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "cx": 274.99999999999977,
+        "cy": 0.0,
+        "cz": 145.00000000000003
+      },
+      {
+        "name": "crane20-cab-1",
+        "cx": 25.00000000000005,
+        "cy": 0.0,
+        "cz": 169.99999999999994
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "cx": 1500.0,
+        "cy": -3.3306690738754696E-13,
+        "cz": 140.00000000000011
+      },
+      {
+        "name": "crane20-cweight-1",
+        "cx": 0.0,
+        "cy": 100.00000000000009,
+        "cz": 170.00000000000037
+      },
+      {
+        "name": "crane20-cable-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "cx": 0.0,
+        "cy": 0.0,
+        "cz": 1200.0
+      },
+      {
+        "name": "crane20-cjib-1",
+        "cx": 0.0,
+        "cy": -259.99999999999966,
+        "cz": -109.99999999999987
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 2200.0
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "cx": 4000.0,
+        "cy": 0.0,
+        "cz": 1400.0000000000002
+      }
+    ],
+    "mirror": {
+      "featurePresent": false,
+      "mirrorFound": false
+    },
+    "batchSimplify": {
+      "uniqueParts": 20,
+      "partsWithConfig": 0,
+      "totalSuppressed": 0
+    },
+    "partMaterials": [
+      {
+        "name": "crane20-padBL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padBR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFR-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomRoot-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-slew-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-padFL-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-base-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerLow-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomTip-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-pedestal-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-roof-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-towerUp-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cab-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-boomMid-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cweight-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cable-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-hookBlock-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-cjib-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave1-1",
+        "material": "",
+        "kind": "other"
+      },
+      {
+        "name": "crane20-sheave2-1",
+        "material": "",
+        "kind": "other"
+      }
+    ],
+    "batchCustomProp": {
+      "parts": [],
+      "propName": null
+    },
+    "mirrorSkip": {
+      "featurePresent": false,
+      "topLevelComponents": 20,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "includedCount": 20,
+      "excludedCount": 0,
+      "byKind": {
+        "bolt": 0,
+        "nut": 0,
+        "washer": 0,
+        "motor": 0,
+        "purchased": 0,
+        "other": 20,
+        "included": 20,
+        "excluded": 0
+      }
+    },
+    "redWave": {
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "totalMateFeatures": 15
+    },
+    "upsize": {
+      "boltCount": 0,
+      "bySize": {},
+      "boltConfigs": []
+    },
+    "auditToolbox": {
+      "fasteners": 0,
+      "liveToolbox": 0,
+      "designTable": 0,
+      "bakedFixed": 0,
+      "rows": []
+    },
+    "listMates": {
+      "total": 15,
+      "suppressed": 0,
+      "byType": {
+        "coincident": 15
+      }
+    },
+    "getProperties": {
+      "total": 0,
+      "sources": 21
+    },
+    "setCustomProp": {
+      "count": 0,
+      "props": {}
+    },
+    "docUnits": {
+      "unitInt": 3,
+      "label": "inches"
+    },
+    "angUnits": {
+      "unitInt": 0,
+      "label": "degrees"
+    },
+    "decPlaces": {
+      "dp": 2
+    },
+    "draftStandard": {
+      "code": 1
+    },
+    "componentInfo": {
+      "total": 20,
+      "toolbox": 0,
+      "virtual": 0,
+      "suppressed": 0,
+      "lightweight": 0,
+      "fixed": 1
+    },
+    "componentTransform": {
+      "count": 20,
+      "positions": {
+        "crane20-padBL-1": [
+          -450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padBR-1": [
+          450.0,
+          300.0,
+          -39.999999999999993
+        ],
+        "crane20-padFR-1": [
+          450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-boomRoot-1": [
+          -750.0,
+          -449.99999999999972,
+          -129.99999999999989
+        ],
+        "crane20-slew-1": [
+          0.0,
+          0.0,
+          -40.0
+        ],
+        "crane20-padFL-1": [
+          -450.0,
+          -300.0,
+          -39.999999999999993
+        ],
+        "crane20-base-1": [
+          0.0,
+          0.0,
+          -20.0
+        ],
+        "crane20-towerLow-1": [
+          -925.0,
+          0.0,
+          -104.99999999999999
+        ],
+        "crane20-boomTip-1": [
+          2400.0,
+          0.0,
+          -160.00000000000014
+        ],
+        "crane20-pedestal-1": [
+          299.99999999999994,
+          0.0,
+          220.00000000000009
+        ],
+        "crane20-roof-1": [
+          -350.0,
+          0.0,
+          0.0
+        ],
+        "crane20-towerUp-1": [
+          674.99999999999977,
+          0.0,
+          145.00000000000003
+        ],
+        "crane20-cab-1": [
+          200.00000000000006,
+          0.0,
+          -180.00000000000003
+        ],
+        "crane20-boomMid-1": [
+          750.0,
+          119.99999999999966,
+          140.00000000000011
+        ],
+        "crane20-cweight-1": [
+          800.0,
+          350.00000000000011,
+          170.00000000000037
+        ],
+        "crane20-cable-1": [
+          4000.0,
+          0.0,
+          970.00000000000023
+        ],
+        "crane20-hookBlock-1": [
+          -4000.0,
+          0.0,
+          1099.9999999999998
+        ],
+        "crane20-cjib-1": [
+          500.0,
+          -389.99999999999966,
+          -109.99999999999987
+        ],
+        "crane20-sheave1-1": [
+          4000.0,
+          0.0,
+          2170.0000000000005
+        ],
+        "crane20-sheave2-1": [
+          4000.0,
+          0.0,
+          1375.0000000000002
+        ]
+      }
+    },
+    "renameComponent": {
+      "total": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "refAxis": {
+      "axes": 0,
+      "totalFeatures": 36
+    },
+    "measureDistance": {
+      "distanceMm": -1
+    },
+    "selectByFilter": {
+      "matched": 0,
+      "active": 0
+    },
+    "selectComponent": {
+      "query": "mate all bolts",
+      "treeComponentCount": 20,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "selectPlane": {
+      "query": "mate all bolts",
+      "planeCount": 3,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "getSelectedEntities": {
+      "preSelectCriterion": null,
+      "expectedCount": 0
+    },
+    "suppressMate": {
+      "totalMates": 15,
+      "suppressedMates": 0
+    },
+    "addMate": {
+      "totalMates": 15,
+      "concentricMates": 0,
+      "coincidentMates": 15,
+      "parallelMates": 0,
+      "angleMates": 0,
+      "distanceMates": 0,
+      "distanceValuesMm": [],
+      "angleValuesDeg": []
+    },
+    "widthMate": {
+      "totalMates": 15,
+      "widthMates": 0,
+      "tabFound": true,
+      "tabName": "crane20-slew-1",
+      "axis": "none",
+      "tabCenterMm": 0.0
+    },
+    "mateInfo": {
+      "type": -1
+    },
+    "activeDoc": {
+      "docType": "assembly",
+      "configCount": 1,
+      "activeConfig": "Default",
+      "topLevelComponents": 20
+    },
+    "createConfig": {
+      "count": 1,
+      "names": [
+        "Default"
+      ]
+    },
+    "refGeometry": {
+      "planes": 3,
+      "axes": 0,
+      "points": 0,
+      "coordSystems": 0
+    },
+    "floating": {
+      "total": 20,
+      "floating": 19,
+      "fixed": 1,
+      "fullyConstrained": 0
+    },
+    "subAssemblies": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20
+    },
+    "dissolveSub": {
+      "topLevel": 20,
+      "subAssemblies": 0,
+      "parts": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "subFlex": {
+      "subAssemblies": 0,
+      "byName": {}
+    },
+    "explodeRepair": {
+      "stepCount": 0,
+      "liveComponents": 20,
+      "uncovered": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ],
+      "uncoveredCount": 20
+    },
+    "knitSurfaces": {
+      "error": "not a part"
+    },
+    "componentConfig": {
+      "total": 20,
+      "distinctConfigs": 1
+    },
+    "componentConfigSwitch": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "config": "Default",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "config": "Default",
+          "isBolt": false
+        }
+      ],
+      "byConfig": {
+        "Default": 20
+      }
+    },
+    "replaceComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "isBolt": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "isBolt": false
+        }
+      ],
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "batchReplaceComponents": {
+      "total": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "file": "crane20-padbl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padBR-1",
+          "file": "crane20-padbr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFR-1",
+          "file": "crane20-padfr.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "file": "crane20-boomroot.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-slew-1",
+          "file": "crane20-slew.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-padFL-1",
+          "file": "crane20-padfl.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-base-1",
+          "file": "crane20-base.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "file": "crane20-towerlow.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "file": "crane20-boomtip.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "file": "crane20-pedestal.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-roof-1",
+          "file": "crane20-roof.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "file": "crane20-towerup.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cab-1",
+          "file": "crane20-cab.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "file": "crane20-boommid.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cweight-1",
+          "file": "crane20-cweight.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cable-1",
+          "file": "crane20-cable.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "file": "crane20-hookblock.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-cjib-1",
+          "file": "crane20-cjib.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "file": "crane20-sheave1.sldprt",
+          "kind": "other"
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "file": "crane20-sheave2.sldprt",
+          "kind": "other"
+        }
+      ],
+      "byKindFile": {
+        "other": {
+          "crane20-padbl.sldprt": 1,
+          "crane20-padbr.sldprt": 1,
+          "crane20-padfr.sldprt": 1,
+          "crane20-boomroot.sldprt": 1,
+          "crane20-slew.sldprt": 1,
+          "crane20-padfl.sldprt": 1,
+          "crane20-base.sldprt": 1,
+          "crane20-towerlow.sldprt": 1,
+          "crane20-boomtip.sldprt": 1,
+          "crane20-pedestal.sldprt": 1,
+          "crane20-roof.sldprt": 1,
+          "crane20-towerup.sldprt": 1,
+          "crane20-cab.sldprt": 1,
+          "crane20-boommid.sldprt": 1,
+          "crane20-cweight.sldprt": 1,
+          "crane20-cable.sldprt": 1,
+          "crane20-hookblock.sldprt": 1,
+          "crane20-cjib.sldprt": 1,
+          "crane20-sheave1.sldprt": 1,
+          "crane20-sheave2.sldprt": 1
+        }
+      }
+    },
+    "deleteComponent": {
+      "total": 20,
+      "boltCount": 0,
+      "flangeCount": 0,
+      "plateCount": 0,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "insertComponent": {
+      "total": 20,
+      "byFile": {
+        "crane20-padbl.sldprt": 1,
+        "crane20-padbr.sldprt": 1,
+        "crane20-padfr.sldprt": 1,
+        "crane20-boomroot.sldprt": 1,
+        "crane20-slew.sldprt": 1,
+        "crane20-padfl.sldprt": 1,
+        "crane20-base.sldprt": 1,
+        "crane20-towerlow.sldprt": 1,
+        "crane20-boomtip.sldprt": 1,
+        "crane20-pedestal.sldprt": 1,
+        "crane20-roof.sldprt": 1,
+        "crane20-towerup.sldprt": 1,
+        "crane20-cab.sldprt": 1,
+        "crane20-boommid.sldprt": 1,
+        "crane20-cweight.sldprt": 1,
+        "crane20-cable.sldprt": 1,
+        "crane20-hookblock.sldprt": 1,
+        "crane20-cjib.sldprt": 1,
+        "crane20-sheave1.sldprt": 1,
+        "crane20-sheave2.sldprt": 1
+      }
+    },
+    "insertNewPartInContext": {
+      "componentCount": 20,
+      "outputPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-incontext-part-frontplane-19.SLDPRT",
+      "fileExists": false,
+      "fileBytes": 0
+    },
+    "createLayoutSketch": {
+      "totalSketches": 0,
+      "layoutSketchCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 0
+      }
+    },
+    "componentMass": {
+      "uniqueParts": 20,
+      "totalMassKg": 663.18963185197049,
+      "heaviestKg": 134.99999999999997
+    },
+    "interfere": null,
+    "rebuildProfile": null,
+    "doctor": null,
+    "compare": null,
+    "impact": {
+      "applicable": true,
+      "featureCount": 36,
+      "dimCount": 0,
+      "dims": [],
+      "rebuildErrors": 0
+    },
+    "drawingPkg": null,
+    "flatDxf": null,
+    "skippedExpensive": [
+      "interfere",
+      "rebuildProfile",
+      "doctor",
+      "compare",
+      "drawingPkg",
+      "flatDxf",
+      "packAndGo"
+    ],
+    "gateComponentCount": 20,
+    "listComponents": {
+      "total": 20,
+      "suppressed": 0,
+      "subAssemblies": 0,
+      "uniqueFiles": 20,
+      "names": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1",
+        "crane20-roof-1",
+        "crane20-towerUp-1",
+        "crane20-cab-1",
+        "crane20-boomMid-1",
+        "crane20-cweight-1",
+        "crane20-cable-1",
+        "crane20-hookBlock-1",
+        "crane20-cjib-1",
+        "crane20-sheave1-1",
+        "crane20-sheave2-1"
+      ]
+    },
+    "duplicateComponents": {
+      "total": 20,
+      "uniqueFiles": 20,
+      "duplicateGroups": 0,
+      "largestGroupSize": 1,
+      "instancesInDupGroups": 0
+    },
+    "ghostRefs": {
+      "totalMates": 15,
+      "suppressedComponents": 0,
+      "ghostMates": 0,
+      "liveGhostMates": 0,
+      "pairs": []
+    },
+    "lightweight": {
+      "rows": [
+        {
+          "name": "crane20-padBL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padBR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFR-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-slew-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-padFL-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-base-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-roof-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cab-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cweight-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cable-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-cjib-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "state": 2,
+          "suppressed": false
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "state": 2,
+          "suppressed": false
+        }
+      ],
+      "total": 20,
+      "lightweight": 0,
+      "resolved": 20,
+      "suppressed": 0,
+      "isSuppressedFlagCount": 0,
+      "aggregateLightweight": 0
+    },
+    "fileRefs": {
+      "rootPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\crane20-tower-crane.SLDASM",
+      "paths": [
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padBR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFR.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomRoot.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-slew.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-padFL.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-base.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerLow.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomTip.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-pedestal.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-roof.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-towerUp.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cab.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-boomMid.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cweight.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cable.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-hookBlock.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-cjib.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave1.SLDPRT",
+        "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm-idem\\components\\crane20-sheave2.SLDPRT"
+      ],
+      "uniqueFiles": 20,
+      "missing": 0
+    },
+    "packAndGo": null,
+    "repairMissingReferences": {
+      "totalComponents": 20,
+      "missingCount": 0,
+      "missingPaths": []
+    },
+    "repairMate": {
+      "missingFileComponents": 0,
+      "totalMates": 15,
+      "brokenMates": 0,
+      "brokenMateNames": []
+    },
+    "resolveDuplicatePaths": {
+      "totalComponents": 20,
+      "groupCount": 0,
+      "groups": []
+    },
+    "validateProps": {
+      "activeComponents": 20,
+      "suppressedComponents": 0,
+      "topLevelComponents": 20,
+      "uniqueParts": 20,
+      "solidPartsChecked": 20,
+      "missingMaterials": 20,
+      "missingMaterialNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "missingPartNos": 20,
+      "missingPartNoNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "duplicatePartNos": 0,
+      "duplicatePartNoValues": [],
+      "noWeightParts": 0,
+      "noWeightNames": [],
+      "totalIssues": 40,
+      "fingerprint": {
+        "activeComponents": 20,
+        "uniqueParts": 20,
+        "mateFeatures": 15,
+        "featureCount": 36,
+        "rebuildErrors": 0
+      }
+    },
+    "findDupes": {
+      "totalComponents": 20,
+      "uniqueFilePaths": 20,
+      "virtualParts": 0,
+      "reusedParts": 0,
+      "maxReuse": 1,
+      "numberedParts": 0,
+      "pnCheckable": false,
+      "pnCollisions": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "topLevelComponents": 20,
+        "uniqueFilePaths": 20,
+        "mateFeatures": 15,
+        "featureCount": 36
+      }
+    },
+    "suppressComponents": {
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "suppressedFasteners": 0,
+      "suppressedByKind": {},
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "unsuppressComponents": {
+      "applicable": true,
+      "totalComponents": 20,
+      "suppressedComponents": 0,
+      "activeComponents": 20,
+      "rebuildErrors": 0,
+      "hasComponents": true,
+      "fingerprint": {
+        "totalComponents": 20,
+        "suppressedComponents": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "autoNumberParts": {
+      "uniqueParts": 20,
+      "numberedParts": 0,
+      "missingParts": 20,
+      "distinctNumbers": 0,
+      "collisions": 0,
+      "missingNames": [
+        "crane20-padBL-1",
+        "crane20-padBR-1",
+        "crane20-padFR-1",
+        "crane20-boomRoot-1",
+        "crane20-slew-1",
+        "crane20-padFL-1",
+        "crane20-base-1",
+        "crane20-towerLow-1",
+        "crane20-boomTip-1",
+        "crane20-pedestal-1"
+      ],
+      "fingerprint": {
+        "uniqueParts": 20,
+        "numberedParts": 0
+      }
+    },
+    "applyAppearance": {
+      "totalComponents": 20,
+      "coloredByKind": {
+        "other": {
+          "r": 0,
+          "g": 0,
+          "b": 0,
+          "count": 20
+        }
+      },
+      "distinctColors": 1,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "rebuildErrors": 0
+      }
+    },
+    "patternComponent": {
+      "topLevelComponents": 20,
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgePattern": false,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "linearPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeLinearPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "circularPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "hasForgeCircularPattern": false,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "patternDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "hostPatternInstances": -1,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "sketchDrivenPatternComponent": {
+      "totalComponents": 20,
+      "seedFileInstanceCount": 0,
+      "sketchPointCount": 0,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "transformAssembly": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "bboxCenterMm": {
+        "x": 1587.5,
+        "y": -24.999999999999854,
+        "z": 975.00000000000011
+      },
+      "bboxDiagMm": 5680.9528250109588,
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20,
+        "overDefinedComponents": 0
+      }
+    },
+    "setFixed": {
+      "applicable": true,
+      "totalComponents": 20,
+      "fixedComponents": 1,
+      "floatingComponents": 19,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalComponents": 20,
+        "fixedComponents": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "configs": {
+      "applicable": true,
+      "configCount": 1,
+      "activeConfig": "Default",
+      "hasConfigs": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "configCount": 1,
+        "activeConfig": "Default",
+        "rebuildErrors": 0
+      }
+    },
+    "featureTree": {
+      "applicable": true,
+      "featureCount": 36,
+      "apiFeatureCount": 36,
+      "suppressed": 0,
+      "distinctTypes": 15,
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "LiveSectionFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "Reference": 20,
+        "MateGroup": 1
+      },
+      "hasFeatures": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "featureCount": 36,
+        "distinctTypes": 15,
+        "rebuildErrors": 0
+      }
+    },
+    "createRefPlane": {
+      "applicable": true,
+      "totalFeatures": 36,
+      "refPlaneCount": 3,
+      "hasForgePlane": false,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "refPlaneCount": 3,
+        "rebuildErrors": 0
+      }
+    },
+    "fixtureCapacity": {
+      "applicable": true,
+      "sourceComponent": null,
+      "totalBodies": 0,
+      "uniqueGroups": 0,
+      "maxQuantity": 0
+    },
+    "moveComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "rotateComponent": {
+      "applicable": true,
+      "topLevelComponents": 20,
+      "components": [
+        {
+          "name": "crane20-padBL-1",
+          "cx": -450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padBR-1",
+          "cx": 450.0,
+          "cy": 300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFR-1",
+          "cx": 450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-boomRoot-1",
+          "cx": 0.0,
+          "cy": -299.99999999999972,
+          "cz": -129.99999999999989,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-slew-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": -10.000000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-padFL-1",
+          "cx": -450.0,
+          "cy": -300.0,
+          "cz": -9.9999999999999947,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-base-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 0.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerLow-1",
+          "cx": -525.0,
+          "cy": 0.0,
+          "cz": -104.99999999999999,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": -1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomTip-1",
+          "cx": 3000.0,
+          "cy": 0.0,
+          "cz": -70.000000000000142,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-pedestal-1",
+          "cx": 49.999999999999936,
+          "cy": 0.0,
+          "cz": 220.00000000000009,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-roof-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 10.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-towerUp-1",
+          "cx": 274.99999999999977,
+          "cy": 0.0,
+          "cz": 145.00000000000003,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cab-1",
+          "cx": 25.00000000000005,
+          "cy": 0.0,
+          "cz": 169.99999999999994,
+          "r0": 0.0,
+          "r1": 0.0,
+          "r2": 1.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": -1.0,
+          "r7": 0.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-boomMid-1",
+          "cx": 1500.0,
+          "cy": -3.3306690738754696E-13,
+          "cz": 140.00000000000011,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cweight-1",
+          "cx": 0.0,
+          "cy": 100.00000000000009,
+          "cz": 170.00000000000037,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": 1.0,
+          "r6": 0.0,
+          "r7": -1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-cable-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-hookBlock-1",
+          "cx": 0.0,
+          "cy": 0.0,
+          "cz": 1200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-cjib-1",
+          "cx": 0.0,
+          "cy": -259.99999999999966,
+          "cz": -109.99999999999987,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 0.0,
+          "r5": -1.0,
+          "r6": 0.0,
+          "r7": 1.0,
+          "r8": 0.0
+        },
+        {
+          "name": "crane20-sheave1-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 2200.0,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        },
+        {
+          "name": "crane20-sheave2-1",
+          "cx": 4000.0,
+          "cy": 0.0,
+          "cz": 1400.0000000000002,
+          "r0": 1.0,
+          "r1": 0.0,
+          "r2": 0.0,
+          "r3": 0.0,
+          "r4": 1.0,
+          "r5": 0.0,
+          "r6": 0.0,
+          "r7": 0.0,
+          "r8": 1.0
+        }
+      ],
+      "overDefinedComponents": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "topLevelComponents": 20
+      }
+    },
+    "boltCircle": {
+      "applicable": true,
+      "holeEntitiesFound": 8,
+      "holeCount": 0,
+      "pcdMm": 0.0,
+      "fingerprint": {
+        "holeCount": 0
+      }
+    },
+    "faceGap": {
+      "applicable": true,
+      "componentsConsidered": 20,
+      "gapMm": 164.7249291573352,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "gapMmRounded": 164.7,
+        "rebuildErrors": 0
+      }
+    },
+    "countComponents": {
+      "applicable": true,
+      "keywords": [],
+      "count": 0,
+      "suppressed": 0,
+      "fingerprint": {
+        "count": 0
+      }
+    },
+    "countGearTeeth": {
+      "applicable": false,
+      "teeth": {}
+    }
+  },
+  "run2ReportedAlreadyAssembled": false,
+  "screenshots": [
+    {
+      "angle": "iso",
+      "path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-02/shot-iso.bmp"
+    },
+    {
+      "angle": "front",
+      "path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-02/shot-front.bmp"
+    },
+    {
+      "angle": "top",
+      "path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-02/shot-top.bmp"
+    },
+    {
+      "angle": "right",
+      "path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-02/shot-right.bmp"
+    }
+  ],
+  "screenshot": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/req-02/shot-iso.bmp",
+  "ok": true,
+  "finishedUtc": "2026-12-01T01:00:19.1316013Z"
+}

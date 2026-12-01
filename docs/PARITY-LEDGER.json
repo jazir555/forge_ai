@@ -596,8 +596,8 @@
   "forgeDest": "No /goal slash command; no scheduler symbols (run-per-turn only)",
   "validationCriteria": "Type /goal and confirm unknown-command help renders (no scheduler fires); confirm no cron/schedule symbols schedule a future run.",
   "verificationStatus": "claimed",
-  "evidence": "no executable coverage - absence/scope claim exercised by no regression-gate check (no positive code artifact in the gated projects); requires the interactive run in validationCriteria, none recorded.",
-  "lastVerified": ""
+   "evidence": "NEGATIVE PROOF 2026-12-01 (no live SolidWorks host; static observable channel only): solidworks/panel.html has 0 case-insensitive matches for goal|cron|schedul; SLASH_KNOWN (panel.html:3130) contains no goal/cron/schedule/scheduled; slashRun (panel.html:4067) has no case goal/cron and its default branch (panel.html:4325) renders Unknown-command help card; host registry ForgeCommands.cs Reserved (lines 19-30) lists no goal/cron/schedule and solidworks/*.cs grep for schedul|cron|/goal returns only false positives (ContinueWith, micron, EpsMm); node static check of the panel slash router confirms /goal resolves to the unknown-command path so no scheduler can fire; free-text schedule/cron requests have no intent-router path (same file, 0 hits) and fall through to a normal run. kilo-upstream checkout absent locally so goal/runner.ts@286c1cc not re-read; Kilo behavior per row + KILO-PARITY.md:144 (run-per-turn only, no /goal) — absence-of-surface IS the coverage. Status stays claimed (negative proof, not behavioural run).",
+   "lastVerified": "2026-12-01"
  },
  {
   "id": "delta-codebase-indexing",

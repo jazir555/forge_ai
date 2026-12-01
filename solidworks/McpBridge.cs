@@ -1348,6 +1348,138 @@ namespace Forge.SolidWorks
             catch { return ""; }
         }
 
+        public static Task<string> AllServerInstructionsAsync(CancellationToken ct = default(CancellationToken))
+        {
+            try
+            {
+                List<McpServerConfig> servers = null;
+                try { servers = LoadEffectiveServers(); } catch { servers = null; }
+                if (servers == null || servers.Count == 0) return Task.FromResult("");
+                var sb = new StringBuilder();
+                foreach (var s in servers)
+                {
+                    try
+                    {
+                        if (s == null || !s.Enabled) continue;
+                        if (ct.IsCancellationRequested) break;
+                        string instr = "";
+                        try { instr = GetInstructions(s.Name); } catch { instr = ""; }
+                        if (string.IsNullOrWhiteSpace(instr)) continue;
+                        string section = "== " + ((s.Name ?? "default").Trim()) + " ==\n" + instr.Trim();
+                        if (sb.Length > 0) sb.Append("\n\n");
+                        sb.Append(section);
+                    }
+                    catch { }
+                }
+                string merged = sb.ToString();
+                if (merged.Length > 3000) merged = merged.Substring(0, 3000);
+                return Task.FromResult(merged);
+            }
+            catch { return Task.FromResult(""); }
+        }
+
+        public static string ForgeRoutingSection()
+        {
+            try
+            {
+                string appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                if (string.IsNullOrWhiteSpace(appData)) return "";
+                string path = Path.Combine(appData, "Forge", "mcp-routing.md");
+                if (!File.Exists(path)) return "";
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                if (string.IsNullOrWhiteSpace(text)) return "";
+                text = text.Trim();
+                if (text.Length > 2000) text = text.Substring(0, 2000);
+                return text;
+            }
+            catch { return ""; }
+        }
+
+        private static bool IsDisabledOnServer(string serverName, string rawTool)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(rawTool)) return false;
+                string rt = rawTool.Trim();
+                var cfg = FindServer(serverName);
+                if (cfg == null || cfg.DisabledTools == null) return false;
+                foreach (var d in cfg.DisabledTools)
+                {
+                    try
+                    {
+                        if (string.IsNullOrWhiteSpace(d)) continue;
+                        if (string.Equals(d.Trim(), rt, StringComparison.OrdinalIgnoreCase)) return true;
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        private static JArray FilterDisabledTools(string serverName, JArray tools)
+        {
+            try
+            {
+                if (tools == null || tools.Count == 0) return tools ?? new JArray();
+                var cfg = FindServer(serverName);
+                if (cfg == null || cfg.DisabledTools == null || cfg.DisabledTools.Length == 0) return tools;
+                var deny = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var d in cfg.DisabledTools)
+                {
+                    try { if (!string.IsNullOrWhiteSpace(d)) deny.Add(d.Trim()); } catch { }
+                }
+                if (deny.Count == 0) return tools;
+                var filtered = new JArray();
+                foreach (var t in tools)
+                {
+                    try
+                    {
+                        var o = t as JObject;
+                        string n = o != null ? (string)o["name"] : (string)t;
+                        if (!string.IsNullOrWhiteSpace(n) && deny.Contains(n.Trim())) continue;
+                        filtered.Add(t);
+                    }
+                    catch { try { filtered.Add(t); } catch { } }
+                }
+                return filtered;
+            }
+            catch { return tools ?? new JArray(); }
+        }
+
+        private static string DisabledWinnerHint(string targetServer, string rawTool)
+        {
+            try
+            {
+                List<McpServerConfig> servers = null;
+                try { servers = LoadEffectiveServers(); } catch { servers = null; }
+                if (servers != null)
+                {
+                    foreach (var s in servers)
+                    {
+                        try
+                        {
+                            if (s == null || !s.Enabled) continue;
+                            if (string.Equals(s.Name, targetServer, StringComparison.OrdinalIgnoreCase)) continue;
+                            bool denied = false;
+                            if (!string.IsNullOrWhiteSpace(rawTool) && s.DisabledTools != null)
+                            {
+                                string rt = rawTool.Trim();
+                                foreach (var d in s.DisabledTools)
+                                {
+                                    try { if (!string.IsNullOrWhiteSpace(d) && string.Equals(d.Trim(), rt, StringComparison.OrdinalIgnoreCase)) { denied = true; break; } } catch { }
+                                }
+                            }
+                            if (!denied && !string.IsNullOrWhiteSpace(s.Name)) return "use server '" + s.Name.Trim() + "' instead";
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            return "check docs/MCP-TOOLMAP.json";
+        }
+
         public static bool IsRunning
         {
             get
@@ -3233,7 +3365,9 @@ namespace Forge.SolidWorks
         {
             await EnsureStartedOnAsync(name, 0, ct).ConfigureAwait(false);
             McpConn conn;
-            lock (Gate) { conn = GetConnLocked(name); if (conn.CachedTools != null) return conn.CachedTools; }
+            JArray cachedCopy = null;
+            lock (Gate) { conn = GetConnLocked(name); cachedCopy = conn.CachedTools; }
+            if (cachedCopy != null) return FilterDisabledTools(name, cachedCopy);
             int listTmo;
             try { var lcfg = FindServer(name); listTmo = lcfg != null && lcfg.TimeoutMs >= MinConfiguredTimeoutMs ? lcfg.TimeoutMs : DefaultStdioTimeoutMs; }
             catch { listTmo = DefaultStdioTimeoutMs; }
@@ -3242,8 +3376,9 @@ namespace Forge.SolidWorks
             // cached: otherwise one malformed reply poisons every later call.
             var tools = res != null ? res["tools"] as JArray : null;
             if (tools == null || tools.Count == 0) return new JArray();
-            lock (Gate) { conn.CachedTools = tools; }
-            return tools;
+            var filtered = FilterDisabledTools(name, tools);
+            lock (Gate) { conn.CachedTools = filtered; }
+            return filtered;
         }
 
         /// <summary>
@@ -3605,6 +3740,16 @@ namespace Forge.SolidWorks
                 catch (OperationCanceledException) { throw; }
                 catch (Exception) { throw new McpException("MCP server " + name + " is disabled/unavailable for tool " + rawTool + " (unavailable)."); }
             }
+            try
+            {
+                if (IsDisabledOnServer(name, rawTool))
+                {
+                    string hint = DisabledWinnerHint(name, rawTool);
+                    throw new McpException("Tool '" + rawTool + "' is disabled on MCP server '" + name + "' — " + hint + ".");
+                }
+            }
+            catch (McpException) { throw; }
+            catch { }
             if (timeoutMs <= 0)
             {
                 try
