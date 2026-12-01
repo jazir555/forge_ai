@@ -399,25 +399,27 @@
 
   /* settings popover — anchored under the top bar, internally scrolled so it
      never runs past the visible pane (short viewports / long option list) */
-  .settings { position:absolute; top:52px; right:14px; z-index:60; width:230px; max-width:calc(100vw - 16px);
-    max-height:min(70vh, calc(100vh - 64px)); overflow-y:auto; overscroll-behavior:contain;
+  .settings { position:absolute; top:52px; right:14px; z-index:60; width:min(340px, calc(100% - 28px)); max-width:calc(100% - 28px);
+    max-height:min(70vh, calc(100vh - 64px)); overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain;
     background:var(--raised); border:1px solid var(--line); border-radius:12px;
     padding:10px; display:flex; flex-direction:column; gap:4px; }
-  .settings .srow { display:flex; align-items:center; justify-content:space-between; gap:10px;
+  .settings .srow { display:flex; align-items:center; justify-content:space-between; gap:8px 10px; flex-wrap:wrap;
     padding:7px 6px; font-size:12.5px; color:var(--ink); }
-  .settings .srow label { color:var(--soft); }
+  .settings .srow > label { color:var(--soft); flex:1 1 90px; min-width:0; overflow-wrap:break-word; }
   .settings select, .settings input[type="password"], .settings input[type="number"] { background:var(--bg); border:1px solid var(--line);
-    border-radius:8px; color:var(--ink); font:inherit; font-size:12px; padding:4px 6px; outline:none; max-width:128px; }
+    border-radius:8px; color:var(--ink); font:inherit; font-size:12px; padding:4px 6px; outline:none; max-width:100%; flex:0 1 auto; }
   .settings select:focus, .settings input[type="password"]:focus, .settings input[type="number"]:focus { border-color:var(--accent); }
   .settings input[type="number"] { width:64px; }
-  .settings .skeywrap { display:flex; gap:4px; align-items:center; }
-  .settings .skeywrap input { width:86px; }
+  .settings .skeywrap { display:flex; gap:4px; align-items:center; flex-wrap:wrap; min-width:0; max-width:100%; }
+  .settings .skeywrap input { width:86px; max-width:100%; }
+  .settings .skeywrap input#setkey { flex:1 1 0; min-width:0; width:auto; }
+  .settings .skeywrap button { flex:none; }
   .settings .skeywrap button { background:none; border:1px solid var(--line); border-radius:7px; color:var(--soft);
     font:inherit; font-size:11px; padding:3px 8px; cursor:pointer; }
   .settings .skeywrap button:hover { border-color:var(--accent); color:var(--ink); }
   .settings .skeywrap button.rmkey { font-size:10.5px; padding:3px 6px; }
   .settings .skeywrap button.rmkey:hover { border-color:var(--red); color:var(--red); }
-  .settings .ssub { font-size:10.5px; color:var(--soft); padding:0 6px 2px; word-break:break-all; }
+  .settings .ssub { font-size:10.5px; color:var(--soft); padding:0 6px 2px; overflow-wrap:break-word; word-break:normal; }
   .settings .ssep { border-top:1px solid var(--line); margin:4px 0; }
   .settings .crow { display:flex; align-items:center; gap:6px; padding:3px 6px; font-size:11.5px; color:var(--ink); }
   .settings .crow .cid { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -429,8 +431,8 @@
   .settings .crow .mmodsel { flex:none; max-width:120px; font-size:10.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:1px 4px; cursor:pointer; }
   .settings .crow .mmodsel:hover { border-color:var(--accent); }
   .settings .cempty { font-size:10.5px; color:var(--soft); padding:2px 6px; }
-  .settings .cadd { display:flex; gap:4px; padding:3px 6px 2px; }
-  .settings .cadd input { flex:1; min-width:0; background:var(--bg); border:1px solid var(--line);
+  .settings .cadd { display:flex; gap:4px; padding:3px 6px 2px; flex-wrap:wrap; }
+  .settings .cadd input { flex:1 1 80px; min-width:0; max-width:100%; background:var(--bg); border:1px solid var(--line);
     border-radius:8px; color:var(--ink); font:inherit; font-size:11px; padding:4px 6px; outline:none; }
   .settings .cadd input:focus { border-color:var(--accent); }
   .settings .cadd button { background:none; border:1px solid var(--line); border-radius:7px; color:var(--soft);
@@ -440,10 +442,10 @@
   .settings .mseg button { background:none; border:none; border-radius:0; color:var(--soft); font:inherit; font-size:11px; padding:3px 9px; cursor:pointer; }
   .settings .mseg button + button { border-left:1px solid var(--line); }
   .settings .mseg button.on { background:var(--accent-soft); color:var(--ink); }
-  .settings .mta { width:124px; min-height:36px; resize:vertical; background:var(--bg); border:1px solid var(--line);
+  .settings .mta { width:100%; max-width:100%; min-height:36px; resize:vertical; background:var(--bg); border:1px solid var(--line);
     border-radius:8px; color:var(--ink); font:inherit; font-size:10.5px; padding:4px 6px; outline:none; }
   .settings .mta:focus { border-color:var(--accent); }
-  .settings .skeywrap input.mwide { width:124px; }
+  .settings .skeywrap input.mwide { width:100%; max-width:124px; }
   .settings .mbadge { display:inline-block; vertical-align:middle; background:var(--bg); border:1px solid var(--line);
     border-radius:5px; color:var(--soft); font-size:9.5px; padding:0 4px; margin-left:5px; }
   .settings .murl { display:inline-block; vertical-align:middle; font-size:10px; color:var(--soft);
@@ -470,7 +472,7 @@
   #cmpinput:focus { border-color:var(--accent); }
   #cmdpalette .cempty { font-size:11px; color:var(--soft); padding:12px; text-align:center; }
   .toggle { position:relative; width:38px; height:22px; flex:none; cursor:pointer; }
-  .toggle input { opacity:0; width:0; height:0; }
+  .toggle input { position:absolute; inset:0; opacity:0; width:100%; height:100%; margin:0; cursor:pointer; z-index:2; }
   .toggle .tk { position:absolute; inset:0; background:var(--raised); border:1px solid var(--line); border-radius:999px; transition:background .18s; }
   .toggle .tk::after { content:""; position:absolute; left:3px; top:2px; width:16px; height:16px; border-radius:50%; background:var(--soft); transition:transform .18s, background .18s; }
   .toggle input:checked + .tk { background:var(--accent-soft); border-color:var(--accent); }
@@ -479,14 +481,21 @@
     text-align:right; cursor:pointer; padding:4px 6px 0; }
   .settings .sclose:hover { color:var(--ink); }
   .settings .sfoot { font-size:10.5px; color:var(--soft); padding:2px 6px 4px; }
-  .settings .rules { display:flex; flex-direction:column; gap:4px; padding:2px 6px; }
-  .settings .rules .rlab { font-size:10.5px; color:var(--soft); }
-  .settings .rules .rlist { display:flex; flex-wrap:wrap; gap:4px; }
+  .settings .rules { display:flex; flex-direction:column; gap:4px; padding:2px 6px; overflow-x:hidden; min-width:0; }
+  .settings .rules .rlab { font-size:10.5px; color:var(--soft); overflow-wrap:break-word; }
+  .settings .rules .rlist { display:flex; flex-wrap:wrap; gap:4px; min-width:0; overflow-x:hidden; }
   .settings .rules .ritem { display:inline-flex; align-items:center; gap:5px; background:var(--bg);
-    border:1px solid var(--line); border-radius:7px; padding:1px 3px 1px 8px; font-size:11px; color:var(--soft); }
+    border:1px solid var(--line); border-radius:7px; padding:1px 3px 1px 8px; font-size:11px; color:var(--soft);
+    max-width:100%; min-width:0; overflow-wrap:break-word; }
+  .settings .rules .ritem select { max-width:96px; flex:0 1 auto; }
   .settings .rules .ritem button { background:none; border:none; color:var(--soft); cursor:pointer; font-size:11px; padding:0 3px; }
   .settings .rules .ritem button:hover { color:var(--red); }
   .settings .rules .rempty { font-size:10.5px; color:var(--soft); }
+  .settings .tgroup { border:1px solid var(--line); border-radius:8px; margin:2px 0; overflow:hidden; min-width:0; }
+  .settings .tgroup > summary { cursor:pointer; padding:4px 8px; font-size:11px; color:var(--soft); background:var(--bg); user-select:none; overflow-wrap:break-word; }
+  .settings .tgroup > summary:hover { color:var(--ink); }
+  .settings .tgroup .rlist { padding:4px 6px; }
+  .settings .tgroup .card { margin:2px 0; }
 
   /* top-bar context pill + usage dropdown (Kilo-style) — pill absorbs narrowing, arrow stays square */
   .ctxpill { flex:1 1 auto; min-width:0; max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
@@ -721,7 +730,7 @@
   .plancard .pnote input:focus { border-color:var(--accent); }
   .plancard .pnote button { background:var(--raised); border:1px solid var(--line); border-radius:8px; color:var(--soft); font:inherit; font-size:12px; padding:6px 12px; cursor:pointer; }
   .plancard .pnote button:hover { border-color:var(--accent); color:var(--ink); }
-  .settings .alimrow { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 6px; font-size:12px; color:var(--ink); }
+  .settings .alimrow { display:flex; align-items:center; justify-content:space-between; gap:8px 10px; flex-wrap:wrap; padding:5px 6px; font-size:12px; color:var(--ink); }
   .settings .alimrow label { color:var(--soft); }
   .settings .alimrow .skeywrap label { font-size:10.5px; color:var(--soft); display:inline-flex; align-items:center; gap:4px; }
   .settings .alimrow input[type="checkbox"] { accent-color:var(--accent); }
@@ -766,11 +775,15 @@
         <span class="skeywrap"><input type="password" id="setkey" placeholder="paste key" autocomplete="off" /><button id="setkeysave" title="Save key (DPAPI-encrypted)">Save</button><button id="keyremove" class="rmkey" title="Remove the saved key for this provider" style="display:none">Remove saved key</button></span>
       </div>
       <div class="ssub" id="setsub"></div>
-      <div class="srow"><label>Custom providers</label></div>
+      <div class="srow"><label>Custom providers</label>
+        <span class="skeywrap"><button id="provaddshow" title="Add a custom provider">+ Add</button></span>
+      </div>
       <div id="provlist"></div>
-      <div class="cadd"><input id="provslug" placeholder="slug (e.g. corp-gw)" autocomplete="off" /><input id="provlabel" placeholder="label (optional)" autocomplete="off" /><select id="provkind" title="Wire protocol for this endpoint"><option value="openai-compatible">openai-compatible</option><option value="anthropic">anthropic</option></select></div>
-      <div class="cadd"><input id="provurl" placeholder="base URL https://…" autocomplete="off" /><button id="provadd" title="Add this custom provider">Add</button><button id="provcancel" title="Cancel editing" style="display:none">Cancel</button></div>
-      <div class="cadd"><textarea id="provheaders" class="mta" rows="2" spellcheck="false" placeholder="headers KEY=VALUE per line (optional, {env:VAR} allowed)"></textarea></div>
+      <div id="provaddfields" style="display:none">
+        <div class="cadd"><input id="provslug" placeholder="slug (e.g. corp-gw)" autocomplete="off" /><input id="provlabel" placeholder="label (optional)" autocomplete="off" /><select id="provkind" title="Wire protocol for this endpoint"><option value="openai-compatible">openai-compatible</option><option value="anthropic">anthropic</option></select></div>
+        <div class="cadd"><input id="provurl" placeholder="base URL https://…" autocomplete="off" /><button id="provadd" title="Add this custom provider">Add</button><button id="provcancel" title="Cancel editing" style="display:none">Cancel</button></div>
+        <div class="cadd"><textarea id="provheaders" class="mta" rows="2" spellcheck="false" placeholder="headers KEY=VALUE per line (optional, {env:VAR} allowed)"></textarea></div>
+      </div>
       <div class="srow"><label>Custom models</label></div>
       <div id="customlist"></div>
       <div class="cadd"><input id="customid" placeholder="model id" autocomplete="off" /><input id="customlabel" placeholder="label (optional)" autocomplete="off" /><button id="customadd" title="Register this model id for the current provider">Add</button></div>
@@ -1514,6 +1527,12 @@
   // Select value "clear" (shown as "glob") means no explicit entry -> glob chain applies.
   // Reuses the renderRules row pattern; deny via this dropdown also expires pending cards.
   let toolPolicyTools = [], toolPolicyMap = {};
+  function toolServerOf(name) {
+    const s = String(name || "");
+    const i = s.indexOf("_");
+    if (i > 0) return s.slice(0, i);
+    return "forge";
+  }
   function renderToolPolicy(tools, policy) {
     try {
       if (Array.isArray(tools)) toolPolicyTools = tools.filter(x => typeof x === "string");
@@ -1521,27 +1540,35 @@
       const box = $("toolpolicylist"); if (!box) return; box.innerHTML = "";
       const list = toolPolicyTools.slice(0, 100);
       if (!list.length) { const s = document.createElement("span"); s.className = "rempty"; s.textContent = "none — tools appear after a build"; box.appendChild(s); return; }
-      list.forEach(t => {
-        const it = document.createElement("span"); it.className = "ritem"; it.textContent = t;
-        const sel = document.createElement("select"); sel.title = "Per-tool policy for " + t;
-        sel.style.cssText = "background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:11px;padding:1px 4px;outline:none;margin-left:6px;";
-        [["clear", "glob"], ["allow", "allow"], ["ask", "ask"], ["deny", "deny"]].forEach(([v, lab]) => {
-          const op = document.createElement("option"); op.value = v; op.textContent = lab; sel.appendChild(op);
+      const groups = {};
+      list.forEach(t => { const g = toolServerOf(t); (groups[g] = groups[g] || []).push(t); });
+      Object.keys(groups).sort().forEach(g => {
+        const det = document.createElement("details"); det.className = "tgroup";
+        const sum = document.createElement("summary"); sum.textContent = g + " (" + groups[g].length + ")"; det.appendChild(sum);
+        const wrap = document.createElement("span"); wrap.className = "rlist";
+        groups[g].forEach(t => {
+          const it = document.createElement("span"); it.className = "ritem"; it.textContent = t;
+          const sel = document.createElement("select"); sel.title = "Per-tool policy for " + t;
+          sel.style.cssText = "background:var(--bg);border:1px solid var(--line);border-radius:6px;color:var(--ink);font:inherit;font-size:11px;padding:1px 4px;outline:none;margin-left:6px;";
+          [["clear", "glob"], ["allow", "allow"], ["ask", "ask"], ["deny", "deny"]].forEach(([v, lab]) => {
+            const op = document.createElement("option"); op.value = v; op.textContent = lab; sel.appendChild(op);
+          });
+          const cur = (toolPolicyMap && typeof toolPolicyMap[t] === "string") ? toolPolicyMap[t].toLowerCase()
+            : (toolPolicyMap && typeof toolPolicyMap[t.toLowerCase()] === "string") ? toolPolicyMap[t.toLowerCase()].toLowerCase() : "clear";
+          sel.value = (cur === "allow" || cur === "ask" || cur === "deny") ? cur : "clear";
+          sel.addEventListener("change", (e) => {
+            e.stopPropagation();
+            const mode = sel.value;
+            toolPolicyMap[t] = mode === "clear" ? undefined : mode;
+            if (mode === "deny") expireApprovalsFor(t, "△ Refused — per-tool deny added");
+            post({ action: "toolPolicySet", tool: t, mode: mode });
+          });
+          it.appendChild(sel);
+          const x = document.createElement("button"); x.textContent = "✕"; x.title = "Clear per-tool policy (restore glob)";
+          x.addEventListener("click", (e) => { e.stopPropagation(); try { delete toolPolicyMap[t]; } catch (err) {} renderToolPolicy(); post({ action: "toolPolicySet", tool: t, mode: "clear" }); });
+          it.appendChild(x); wrap.appendChild(it);
         });
-        const cur = (toolPolicyMap && typeof toolPolicyMap[t] === "string") ? toolPolicyMap[t].toLowerCase()
-          : (toolPolicyMap && typeof toolPolicyMap[t.toLowerCase()] === "string") ? toolPolicyMap[t.toLowerCase()].toLowerCase() : "clear";
-        sel.value = (cur === "allow" || cur === "ask" || cur === "deny") ? cur : "clear";
-        sel.addEventListener("change", (e) => {
-          e.stopPropagation();
-          const mode = sel.value;
-          toolPolicyMap[t] = mode === "clear" ? undefined : mode;
-          if (mode === "deny") expireApprovalsFor(t, "△ Refused — per-tool deny added");
-          post({ action: "toolPolicySet", tool: t, mode: mode });
-        });
-        it.appendChild(sel);
-        const x = document.createElement("button"); x.textContent = "✕"; x.title = "Clear per-tool policy (restore glob)";
-        x.addEventListener("click", (e) => { e.stopPropagation(); try { delete toolPolicyMap[t]; } catch (err) {} renderToolPolicy(); post({ action: "toolPolicySet", tool: t, mode: "clear" }); });
-        it.appendChild(x); box.appendChild(it);
+        det.appendChild(wrap); box.appendChild(det);
       });
     } catch (e) {}
   }
@@ -1573,7 +1600,12 @@
       box.appendChild(s);
       return;
     }
-    list.forEach(function (t) {
+    const groups = {};
+    list.forEach(function (t) { const s = String((t && t.server) || toolServerOf((t && t.name) || "")); (groups[s] = groups[s] || []).push(t); });
+    Object.keys(groups).sort().forEach(function (g) {
+      const det = document.createElement("details"); det.className = "tgroup";
+      const sum = document.createElement("summary"); sum.textContent = g + " (" + groups[g].length + ")"; det.appendChild(sum);
+      groups[g].forEach(function (t) {
       const name = String((t && t.name) || "");
       if (!name) return;
       const server = String((t && t.server) || "");
@@ -1655,7 +1687,9 @@
       fb.appendChild(cpy);
       card.appendChild(fb);
       card.appendChild(pre);
-      box.appendChild(card);
+      det.appendChild(card);
+      });
+      box.appendChild(det);
     });
   }
   function renderToolSchema(m) {
@@ -2402,6 +2436,7 @@
   let editingProvSlug = null;
   function beginProvEdit(c) {
     editingProvSlug = c.slug;
+    if ($("provaddfields")) $("provaddfields").style.display = "";
     const sgEl = $("provslug"), lbEl = $("provlabel"), kdEl = $("provkind"), urEl = $("provurl");
     if (sgEl) { sgEl.value = c.slug; sgEl.readOnly = true; sgEl.title = "Slug is fixed while editing — its saved key and models stay with it"; }
     if (lbEl) lbEl.value = c.label || "";
@@ -2425,6 +2460,7 @@
     if (urEl) urEl.value = "";
     if ($("provadd")) { $("provadd").textContent = "Add"; $("provadd").title = "Add this custom provider"; }
     if ($("provcancel")) $("provcancel").style.display = "none";
+    if ($("provaddfields")) $("provaddfields").style.display = "none";
   }
   function renderSettings(m) {
     const sel = $("setprov"), row = $("setkeyrow"), sub = $("setsub");
@@ -2509,6 +2545,11 @@
     } catch (e) {}
   });
   $("agentmanage").addEventListener("click", (e) => { try { e.preventDefault(); } catch (x) {} closeModels(false); showPop("settings"); try { renderAgentSettings(); post({ action: "agents" }); } catch (x2) {} try { const al = $("agentlist"); if (al) { al.scrollIntoView({ block: "nearest" }); const ab = $("agentadd"); if (ab) ab.focus({ preventScroll: true }); } } catch (x3) {} });
+  $("provaddshow").addEventListener("click", () => {
+    const f = $("provaddfields");
+    if (f) f.style.display = "";
+    const sgEl = $("provslug"); if (sgEl && !editingProvSlug) sgEl.focus();
+  });
   $("provadd").addEventListener("click", () => {
     const sgEl = $("provslug"), lbEl = $("provlabel"), kdEl = $("provkind"), urEl = $("provurl");
     const slug = sgEl ? sgEl.value.trim().toLowerCase() : "", url = urEl ? urEl.value.trim() : "";
@@ -3698,8 +3739,8 @@
   function agentModelSelect(name, current) {
     const sel = document.createElement("select");
     sel.className = "mmodsel";
-    sel.title = "Model for this subagent (blank = parent default)";
-    const def = document.createElement("option"); def.value = ""; def.textContent = "(parent default)"; sel.appendChild(def);
+    sel.title = "Model for this subagent (blank = parent (default))";
+    const def = document.createElement("option"); def.value = ""; def.textContent = "parent (default)"; sel.appendChild(def);
     const seen = new Set([""]);
     (chatModels || []).forEach(id => { const k = String(id); if (seen.has(k)) return; seen.add(k); const o = document.createElement("option"); o.value = k; o.textContent = shortName(k); sel.appendChild(o); });
     if (current && !seen.has(String(current))) { const o = document.createElement("option"); o.value = String(current); o.textContent = shortName(String(current)); sel.appendChild(o); }
