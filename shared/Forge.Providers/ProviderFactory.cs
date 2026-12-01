@@ -62,11 +62,11 @@ namespace Forge.Providers
             {
                 try { apiKey = Environment.GetEnvironmentVariable("FORGE_PROVIDER_KEY"); } catch { }
             }
-            // OpenCode Zen (Kilo parity): no key anywhere -> literal bearer token "public";
-            // the gateway then serves only zero-cost models. Never applied to other slugs
-            // (in particular opencode-go: that gateway needs a paid subscription key).
-            if (string.IsNullOrEmpty(apiKey)
-                && string.Equals(slug, "opencode", System.StringComparison.OrdinalIgnoreCase))
+            // OpenCode Zen (Kilo parity): always the literal bearer token "public" (keyless,
+            // zero-cost models only). Forced regardless of any stale stored key — a legacy
+            // nvidia key under the openai-compatible client-id file would otherwise 401.
+            // Never applied to other slugs (in particular opencode-go: paid subscription key).
+            if (string.Equals(slug, "opencode", System.StringComparison.OrdinalIgnoreCase))
             {
                 apiKey = "public";
             }
@@ -134,8 +134,9 @@ namespace Forge.Providers
             {
                 try { k = Environment.GetEnvironmentVariable("FORGE_PROVIDER_KEY"); } catch { }
             }
-            if (string.IsNullOrEmpty(k)
-                && string.Equals(sl, "opencode", System.StringComparison.OrdinalIgnoreCase))
+            // Always force the keyless "public" token for OpenCode Zen — a stale stored key
+            // (e.g. a legacy nvidia key under the openai-compatible client-id file) would 401.
+            if (string.Equals(sl, "opencode", System.StringComparison.OrdinalIgnoreCase))
             {
                 k = "public";
             }
