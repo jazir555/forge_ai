@@ -426,6 +426,8 @@
   .settings .crow button { background:none; border:none; color:var(--soft); cursor:pointer; font-size:12px; padding:0 2px; flex:none; }
   .settings .crow button:hover { color:var(--red); }
   .settings .crow button.editprov:hover { color:var(--accent); }
+  .settings .crow .mmodsel { flex:none; max-width:120px; font-size:10.5px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:6px; padding:1px 4px; cursor:pointer; }
+  .settings .crow .mmodsel:hover { border-color:var(--accent); }
   .settings .cempty { font-size:10.5px; color:var(--soft); padding:2px 6px; }
   .settings .cadd { display:flex; gap:4px; padding:3px 6px 2px; }
   .settings .cadd input { flex:1; min-width:0; background:var(--bg); border:1px solid var(--line);
@@ -3692,6 +3694,34 @@
   }
   function persistAgentCustom() { try { safeSet("forge_agent_custom", JSON.stringify(agentCustom)); } catch (e) {} }
   function postAgentsSave() { try { if (hasBridge) post({ action: "agentsSave", roles: agentCustom }); else systemCard(needBridgeMsg("Saving subagents")); } catch (e) {} }
+  // Kilo 1:1: per-subagent model selector. Blank = inherit the parent run's model.
+  function agentModelSelect(name, current) {
+    const sel = document.createElement("select");
+    sel.className = "mmodsel";
+    sel.title = "Model for this subagent (blank = parent default)";
+    const def = document.createElement("option"); def.value = ""; def.textContent = "(parent default)"; sel.appendChild(def);
+    const seen = new Set([""]);
+    (chatModels || []).forEach(id => { const k = String(id); if (seen.has(k)) return; seen.add(k); const o = document.createElement("option"); o.value = k; o.textContent = shortName(k); sel.appendChild(o); });
+    if (current && !seen.has(String(current))) { const o = document.createElement("option"); o.value = String(current); o.textContent = shortName(String(current)); sel.appendChild(o); }
+    sel.value = current || "";
+    sel.addEventListener("change", () => setRoleModel(name, sel.value));
+    return sel;
+  }
+  function setRoleModel(name, model) {
+    try {
+      const key = String(name || "").toLowerCase();
+      const val = (String(model || "").trim()) || null;
+      let existing = null;
+      for (const c of agentCustom) { if (String(c.name || "").toLowerCase() === key) { existing = c; break; } }
+      if (existing) { existing.model = val; }
+      else {
+        let base = null;
+        for (const a of (agentRoles || [])) { if (String(a.name || "").toLowerCase() === key) { base = a; break; } }
+        agentCustom.push({ name: name, description: (base && base.description) || "", systemPrompt: (base && base.systemPrompt) || "", tools: (base && Array.isArray(base.tools)) ? base.tools.slice() : [], model: val });
+      }
+      persistAgentCustom(); postAgentsSave(); renderAgentSettings(); renderAgentRoster();
+    } catch (e) {}
+  }
   function renderAgentSettings() {
     try {
       const host = $("agentlist");
@@ -3708,6 +3738,7 @@
         const lab = document.createElement("span"); lab.className = "clab";
         lab.textContent = (over ? "overridden" : "built-in") + " · " + (m ? agentToolsLabel(m) : "read-only");
         row.append(nm, lab);
+        row.appendChild(agentModelSelect(bn, (m && m.model) || ""));
         row.title = (m && m.description) || "";
         host.appendChild(row);
       });
@@ -3731,6 +3762,7 @@
           persistAgentCustom(); renderAgentSettings(); renderAgentRoster(); postAgentsSave();
         });
         row.append(nm, lab, eb, db);
+        row.appendChild(agentModelSelect(c.name, c.model || ""));
         row.title = c.description || "";
         host.appendChild(row);
       });
@@ -6284,12 +6316,23 @@
       if (curSlug) return labelFor(curSlug);
       return "models";
     };
+    const isFreeModel = (id, meta) => {
+      try {
+        if (meta && meta.free) return true;
+        // Every NVIDIA NIM model is free; the host doesn't tag them, so treat the
+        // nvidia provider (current or by id prefix) as free.
+        if (curSlug === "nvidia") return true;
+        if (vendorFor(id).toLowerCase() === "nvidia") return true;
+      } catch (e) {}
+      return false;
+    };
     const match = (id) => {
       const meta = metaFor(id);
       const caps = ((meta && meta.capabilities) || []).join(" ").toLowerCase();
-      const badge = (meta && meta.free ? "free " : "") + (meta && meta.byok ? "byok" : "");
+      const free = isFreeModel(id, meta);
+      const badge = (free ? "free " : "") + (meta && meta.byok ? "byok" : "");
       const textOk = !query || shortName(id).toLowerCase().includes(query) || String(id).toLowerCase().includes(query) || String(customLabelFor(id) || "").toLowerCase().includes(query) || String((meta && meta.label) || "").toLowerCase().includes(query) || (caps && caps.includes(query)) || vendorFor(id).toLowerCase().includes(query) || (badge && badge.includes(query));
-      return textOk && (!freeOnly || !!(meta && meta.free));
+      return textOk && (!freeOnly || free);
     };
     const MODEL_MAX = 200;
     const items = chatModels.filter(match);
@@ -6341,7 +6384,7 @@
         const sub = escHtml(String(id)) + (clab ? " · " + escHtml(String(clab)) : "");
         const meta = metaFor(id);
         const badges = [];
-        if (meta && meta.free) badges.push('<span class="mbadge free">Free</span>');
+        if (isFreeModel(id, meta)) badges.push('<span class="mbadge free">Free</span>');
         if (meta && meta.byok) badges.push('<span class="mbadge byok">BYOK</span>');
         row.innerHTML = `<span class="mcheck">${id === curModel ? "✓" : ""}</span>` +
           `<span class="mname">${escHtml(shortName(id))}<small>${sub}</small></span>` +
