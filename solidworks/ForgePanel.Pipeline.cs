@@ -5817,9 +5817,9 @@ namespace Forge.SolidWorks
         // MCP BUILD runner: explicit "mcp" asks, assembly from-scratch builds, and 3+-step compounds
         // execute as LLM-authored tool plans against the SolidWorks-MCP server. True when claimed
         // (success OR honest error); false falls through (bare/single-part -> recipe/deterministic paths).
-        private async Task<bool> TryRunMcpBuild(string intent, System.Threading.CancellationToken ct, string sid)
+        private async Task<bool> TryRunMcpBuild(string intent, System.Threading.CancellationToken ct, string sid, bool force = false)
         {
-            if (!McpBuild.IsMcpCreate(intent)) return false;
+            if (!force && !McpBuild.IsMcpCreate(intent)) return false;
             string myId = _currentRunId;
             if (ProviderFactoryAvailable() == false) { if (myId != _currentRunId) return true; Send(new { type = "error", code = "nokey", message = "No provider key saved \u2014 save a key in Settings \u2192 Provider, then resend.", runId = _currentRunId, sid = sid, handler = "mcp_build" }); return true; }
             try { PanelCapture.Log("parse", new { intent, action = "mcp_build", confidence = 1.0, routed = "mcp_build", source = "mcp-build" }); } catch { }

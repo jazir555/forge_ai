@@ -5061,14 +5061,15 @@ namespace Forge.SolidWorks
                 return;
             }
 
-            // Document-aware fall-through (Labtec bug #1): a doc-generic / free-form ask must never die with a bare
-            // "must be a part" dead-end. No doc or drawing -> a written message. Part OR assembly -> let the router
-            // answer with real context; only the part-MUTATION actions below (edit / variant / share / apply)
-            // require a part, and those get a friendly message, never a raw throw.
+            // Document-aware fall-through. No open model is NOT a dead-end: Forge is a full SolidWorks
+            // builder via the MCP servers (their own COM sessions create/open/edit documents), so a
+            // free-form ask with nothing open routes to the MCP agent loop instead of a hard error.
             var model = SwAddin.SwApp?.ActiveDoc as IModelDoc2;
             if (model == null)
             {
-                Send(new { type = "error", message = "Open a part or assembly first (.SLDPRT/.SLDASM) — open it, then resend." });
+                if (await TryRunMcpBuild(intent, runCt, sid, force: true)) return;
+                if (myRun != _currentRunId) return;
+                Send(new { type = "error", message = "Couldn't start the MCP build server — check Settings → Provider for a key and Settings → MCP that a server is enabled, then resend." });
                 return;
             }
             bool isPart = (int)model.GetType() == (int)swDocumentTypes_e.swDocPART;

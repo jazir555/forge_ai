@@ -263,6 +263,24 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
      session — the one thing no subagent can do headlessly).
   2. Panel MCP start/rescan click (user-side last mile, waves 8-10).
 
+### wave-12 — 2026-12-01
+
+- **Scope:** kill the no-doc dead-end — Forge is a full builder via MCP,
+  not a selected-part-only editor.
+- **Root cause:** `Generate` fell through to a hard
+  "Open a part or assembly first" error whenever no model was open and
+  the message wasn't a create-verb (`IsMcpCreate`). The MCP servers run
+  their own COM sessions and need no open doc, so the gate was wrong.
+- **Fix (`ForgePanel.Pipeline.cs`, `ForgePanel.cs`):** `TryRunMcpBuild`
+  gained a `force` param (bypasses the create-verb gate); the no-doc
+  fall-through now calls `TryRunMcpBuild(force:true)` — the MCP agent
+  loop handles any free-form ask with nothing open. Honest fallback
+  message (provider/MCP setup) only if the server can't start.
+- **Verifier verdict:** temp build 0/0, gate 9/9 on real bins; the
+  specific edit gates (material/simplify/batch/resize/isolate) keep
+  their doc-required messages — only the general fall-through changed.
+- **Regressions introduced:** 0.
+
 ### wave-8 — 2026-12-01
 
 - **Scope:** wire `hjbaard/SolidWorks-MCP` into Forge (user-supplied URL).
