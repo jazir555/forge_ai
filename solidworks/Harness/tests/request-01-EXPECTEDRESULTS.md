@@ -30,4 +30,13 @@ failure harvest, handler again (`run2`).
   Correctness of the delta is a human judgment call on the result JSON.
 - `run2` equality is NOT asserted here — that is fixture 02's job.
 
-Status: **UNRUNNED** — no result JSON exists; nothing above has been observed.
+Status: **RUNNED 2026-11-30 — PASS** (with honesty note below).
+Observed in `runs/result-06-addboss-gt-delta_fixture-2026-11-30.json`
+(intent `add a boss` on the recipe-built block): `ok:true`, `run1Result.Error`
+null, `Verified:true` both runs, `AlreadyDone:false→true`, vol
+50000→51130.97 (+1130.97 = π·6²·10), faces 6→8, `cylindricalFaceCount` 0→1,
+`hasForgeBoss` false→true, run2 deep-identical, rebuild 0→0, 4 screenshots,
+no failure-corpus entry implied. Honesty note: first attempt
+`add a 12mm diameter 10mm tall boss` was claimed by the `GetFeatureInfo`
+reader (no geometry change) and discarded — intent wording matters for
+dispatch routing.

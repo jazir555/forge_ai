@@ -1,0 +1,96 @@
+{
+  "startedUtc": "2026-11-30T23:39:57.6674556Z",
+  "Built": true,
+  "RebuildClean": true,
+  "NativeTree": true,
+  "DimsMatch": true,
+  "Path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/asm11/out\\asm11-standoff-stack.SLDASM",
+  "FeatureCount": 20,
+  "Measured": {
+    "featureCount": 20
+  },
+  "ApiTrail": [
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm11\\out\\components\\asm11-base-plate.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=base path=asm11-base-plate.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm11\\out\\components\\asm11-post-left.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=post1 path=asm11-post-left.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm11\\out\\components\\asm11-post-right.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=post2 path=asm11-post-right.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\asm11\\out\\components\\asm11-lid-plate.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=lid path=asm11-lid-plate.SLDPRT"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "save",
+      "api": "IModelDocExtension::SaveAs",
+      "ok": true,
+      "note": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/asm11/out\\asm11-standoff-stack.SLDASM"
+    }
+  ],
+  "Error": null,
+  "FailedOp": null,
+  "Verified": true,
+  "finishedUtc": "2026-11-30T23:40:10.4637425Z"
+}

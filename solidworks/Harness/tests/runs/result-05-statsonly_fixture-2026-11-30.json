@@ -1,0 +1,1559 @@
+{
+  "startedUtc": "2026-11-30T23:33:54.1398875Z",
+  "assemblyPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+  "handlerIntent": "mate all the bolts",
+  "openErrors": 0,
+  "openWarnings": 0,
+  "run0GroundTruth": {
+    "docType": "part",
+    "simplify": {
+      "configExists": false,
+      "defaultConfigVolumeMm3": 50000.000000000007,
+      "suppressedInConfig": 0,
+      "suppressedLegit": 0,
+      "suppressedInDefault": 0,
+      "rebuildErrors": 0
+    },
+    "wallThickness": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "featureCount": 19,
+      "configCount": 1,
+      "rebuildErrors": 0,
+      "bboxDiagMm": 112.24972160321825,
+      "hasSolid": true
+    },
+    "arcHeight": {
+      "applicable": true,
+      "bodyCount": 1,
+      "hasSolid": true,
+      "chordLengthMm": 100.0,
+      "heightAtStartMm": 25.0,
+      "heightAtEndMm": 25.0,
+      "heightAtMidMm": 0.0,
+      "arcHeightMm": 25.0
+    },
+    "holeSpacing": {
+      "applicable": true,
+      "hasSolid": true,
+      "spacingMm": -1,
+      "reason": "no circular edges found"
+    },
+    "shellPart": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "volumeMm3": 50000.000000000007,
+      "surfaceAreaMm2": 13000.000000000002,
+      "bboxDiagMm": 112.24972160321825,
+      "hasShellFeature": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "bodyCount": 1,
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "geometryDefeature": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "smallHoleFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "bboxDiagMm": 112.24972160321825,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "bodyCount": 1,
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007,
+        "rebuildErrors": 0
+      }
+    },
+    "scalePart": {
+      "applicable": true,
+      "bodyCount": 1,
+      "volumeMm3": 50000.000000000007,
+      "surfaceAreaMm2": 13000.000000000002,
+      "bboxDiagMm": 112.24972160321825,
+      "bboxMaxDimMm": 100.0,
+      "hasScaleFeature": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "bodyCount": 1,
+        "volumeMm3": 50000.000000000007,
+        "bboxDiagMm": 112.24972160321825
+      }
+    },
+    "applyAppearanceByBody": {
+      "applicable": true,
+      "bodyCount": 1,
+      "distinctColors": 0
+    },
+    "filletChamfer": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "edgeCount": 12,
+      "convexEdgeCount": 12,
+      "volumeMm3": 50000.000000000007,
+      "hasForgeFillet": false,
+      "isChamfer": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "edgeCount": 12,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "setDimension": {
+      "applicable": true,
+      "dimCount": 1,
+      "dims": [
+        {
+          "name": "D1@Boss-Extrude1@harness-fixture-block.Part",
+          "valueMm": 10.0
+        }
+      ],
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "dimCount": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "editEquation": {
+      "applicable": true,
+      "equationCount": 0,
+      "byName": {},
+      "rebuildErrors": 0,
+      "hasEquations": false,
+      "fingerprint": {
+        "equationCount": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "addEquation": {
+      "applicable": true,
+      "equationCount": 0,
+      "byName": {},
+      "rebuildErrors": 0,
+      "hasEquations": false,
+      "fingerprint": {
+        "equationCount": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "deleteEquation": {
+      "applicable": true,
+      "equationCount": 0,
+      "byName": {},
+      "rebuildErrors": 0,
+      "hasEquations": false,
+      "fingerprint": {
+        "equationCount": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "listEquations": {
+      "applicable": true,
+      "equationCount": 0,
+      "byName": {},
+      "rebuildErrors": 0,
+      "hasEquations": false,
+      "fingerprint": {
+        "equationCount": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "createThread": {
+      "applicable": true,
+      "bodyCount": 1,
+      "cylindricalFaceCount": 0,
+      "cosmeticThreadCount": 0,
+      "forgeThreadCount": 0,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "cosmeticThreadCount": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "massProps": {
+      "applicable": true,
+      "bodyCount": 1,
+      "volumeMm3": 50000.000000000007,
+      "surfaceAreaMm2": 13000.000000000002,
+      "comMm": {
+        "x": 50.0,
+        "y": 25.0,
+        "z": 5.0
+      },
+      "hasSolid": true,
+      "materialResolved": false,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "volumeMm3": 50000.000000000007,
+        "bodyCount": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "boundingBox": {
+      "applicable": true,
+      "vertexCount": 8,
+      "hasSolid": true,
+      "dxMm": 100.0,
+      "dyMm": 50.0,
+      "dzMm": 10.0,
+      "diagonalMm": 112.24972160321825,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "vertexCount": 8,
+        "rebuildErrors": 0
+      }
+    },
+    "configs": {
+      "applicable": true,
+      "configCount": 1,
+      "activeConfig": "Default",
+      "hasConfigs": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "configCount": 1,
+        "activeConfig": "Default",
+        "rebuildErrors": 0
+      }
+    },
+    "featureTree": {
+      "applicable": true,
+      "featureCount": 19,
+      "apiFeatureCount": 19,
+      "suppressed": 0,
+      "distinctTypes": 17,
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "SurfaceBodyFolder": 1,
+        "SolidBodyFolder": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "MaterialFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "ProfileFeature": 1,
+        "Extrusion": 1
+      },
+      "hasFeatures": true,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "featureCount": 19,
+        "distinctTypes": 17,
+        "rebuildErrors": 0
+      }
+    },
+    "createRefPlane": {
+      "applicable": true,
+      "totalFeatures": 19,
+      "refPlaneCount": 3,
+      "hasForgePlane": false,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "refPlaneCount": 3,
+        "rebuildErrors": 0
+      }
+    },
+    "suppressFeature": {
+      "applicable": true,
+      "totalFeatures": 19,
+      "suppressedFeatures": 0,
+      "byTypeSuppressed": {},
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "SurfaceBodyFolder": 1,
+        "SolidBodyFolder": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "MaterialFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "ProfileFeature": 1,
+        "Extrusion": 1
+      },
+      "rebuildErrors": 0,
+      "hasFeatures": true,
+      "fingerprint": {
+        "totalFeatures": 19,
+        "suppressedFeatures": 0,
+        "rebuildErrors": 0
+      }
+    },
+    "renameFeature": {
+      "applicable": true,
+      "totalFeatures": 19,
+      "names": [
+        "Comments",
+        "Favorites",
+        "History",
+        "Selection Sets",
+        "Sensors",
+        "Design Binder",
+        "Annotations",
+        "Surface Bodies",
+        "Solid Bodies",
+        "Lights and Cameras",
+        "Markups",
+        "Equations",
+        "Material <not specified>",
+        "Front Plane",
+        "Top Plane",
+        "Right Plane",
+        "Origin",
+        "Sketch1",
+        "Boss-Extrude1"
+      ],
+      "rebuildErrors": 0,
+      "hasFeatures": true,
+      "fingerprint": {
+        "totalFeatures": 19,
+        "rebuildErrors": 0
+      }
+    },
+    "addHole": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "bboxDiagMm": 112.24972160321825,
+      "hasForgeHole": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "cylAlignsLongAxis": false,
+      "maxCylRadiusMm": 0.0,
+      "fingerprint": {
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "addBoltCircle": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "hasForgeBoltCircle": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "patternMemberCount": 0,
+      "patternHoleRadiusMm": 0.0,
+      "patternDiameterMm": 0.0,
+      "angularSpacingStdDeg": -1.0,
+      "fingerprint": {
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "addBoss": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "bboxDiagMm": 112.24972160321825,
+      "hasForgeBoss": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "createWrap": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "bboxDiagMm": 112.24972160321825,
+      "hasForgeWrap": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "addPocket": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "planarFaceCount": 6,
+      "volumeMm3": 50000.000000000007,
+      "hasForgePocket": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "addCounterbore": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "distinctCylRadii": 0,
+      "volumeMm3": 50000.000000000007,
+      "hasForgeCounterbore": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "distinctCylRadii": 0,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "addCountersink": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "conicalFaceCount": 0,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "hasForgeCountersink": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "conicalFaceCount": 0,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "patternFeature": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "hasForgePattern": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "cylindricalFaceCount": 0,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "mirrorFeature": {
+      "applicable": true,
+      "bodyCount": 1,
+      "faceCount": 6,
+      "cylindricalFaceCount": 0,
+      "volumeMm3": 50000.000000000007,
+      "hasForgeMirror": false,
+      "rebuildErrors": 0,
+      "hasSolid": true,
+      "fingerprint": {
+        "faceCount": 6,
+        "cylindricalFaceCount": 0,
+        "volumeMm3": 50000.000000000007
+      }
+    },
+    "deleteFeature": {
+      "applicable": true,
+      "totalFeatures": 19,
+      "byType": {
+        "CommentsFolder": 1,
+        "FavoriteFolder": 1,
+        "HistoryFolder": 1,
+        "SelectionSetFolder": 1,
+        "SensorFolder": 1,
+        "DocsFolder": 1,
+        "DetailCabinet": 1,
+        "SurfaceBodyFolder": 1,
+        "SolidBodyFolder": 1,
+        "EnvFolder": 1,
+        "InkMarkupFolder": 1,
+        "EqnFolder": 1,
+        "MaterialFolder": 1,
+        "RefPlane": 3,
+        "OriginProfileFeature": 1,
+        "ProfileFeature": 1,
+        "Extrusion": 1
+      },
+      "solidBodyCount": 1,
+      "rebuildErrors": 0,
+      "hasFeatures": true,
+      "hasSolid": true,
+      "fingerprint": {
+        "totalFeatures": 19,
+        "solidBodyCount": 1,
+        "rebuildErrors": 0
+      }
+    },
+    "getProperties": {
+      "total": 0,
+      "sources": 1
+    },
+    "copyPropertiesBetweenFiles": {
+      "hasDoc": true,
+      "properties": {},
+      "propertyCount": 0
+    },
+    "setCustomProp": {
+      "count": 0,
+      "props": {}
+    },
+    "docUnits": {
+      "unitInt": 3,
+      "label": "inches"
+    },
+    "angUnits": {
+      "unitInt": 0,
+      "label": "degrees"
+    },
+    "decPlaces": {
+      "dp": 2
+    },
+    "draftStandard": {
+      "code": 1
+    },
+    "matDensity": {
+      "densityKgM3": 1000.0
+    },
+    "getDimensions": {
+      "count": 1,
+      "values": {
+        "D1@Boss-Extrude1@harness-fixture-block.Part": 10.0
+      },
+      "maxMm": 10.0
+    },
+    "drivingDims": {
+      "equations": [],
+      "rows": [
+        {
+          "fullName": "D1@Boss-Extrude1@harness-fixture-block.Part",
+          "name": "D1",
+          "feature": "Boss-Extrude1",
+          "drivenState": 2,
+          "readOnly": false,
+          "valueMm": 10.0,
+          "resolvesByName": true,
+          "valueByNameMm": 10.0
+        }
+      ],
+      "count": 1
+    },
+    "featureInfo": {
+      "count": 13,
+      "maxExtrudeDepthMm": 10.0
+    },
+    "findFeatures": {
+      "featureTypes": [
+        "Sketch1|ProfileFeature",
+        "Boss-Extrude1|Extrusion"
+      ],
+      "totalFeatures": 2,
+      "holeFeatures": 0,
+      "bossFeatures": 1,
+      "filletFeatures": 0,
+      "chamferFeatures": 0,
+      "cylFaceCount": 0,
+      "minCylDiaMm": -1.0
+    },
+    "featureDeps": {
+      "target": "Seed-Hole",
+      "targetPresent": false,
+      "scanned": 2,
+      "children": [],
+      "parents": [],
+      "childCount": 0,
+      "parentCount": 0
+    },
+    "featureNames": {
+      "names": [
+        "Sketch1",
+        "Boss-Extrude1"
+      ],
+      "count": 2
+    },
+    "batchRename": {
+      "entries": [
+        "Comments|CommentsFolder",
+        "Favorites|FavoriteFolder",
+        "History|HistoryFolder",
+        "Selection Sets|SelectionSetFolder",
+        "Sensors|SensorFolder",
+        "Design Binder|DocsFolder",
+        "Annotations|DetailCabinet",
+        "Surface Bodies|SurfaceBodyFolder",
+        "Solid Bodies|SolidBodyFolder",
+        "Lights and Cameras|EnvFolder",
+        "Markups|InkMarkupFolder",
+        "Equations|EqnFolder",
+        "Material <not specified>|MaterialFolder",
+        "Front Plane|RefPlane",
+        "Top Plane|RefPlane",
+        "Right Plane|RefPlane",
+        "Origin|OriginProfileFeature",
+        "Sketch1|ProfileFeature",
+        "Boss-Extrude1|Extrusion"
+      ],
+      "count": 19
+    },
+    "reorderFeature": {
+      "names": [
+        "Comments",
+        "Favorites",
+        "History",
+        "Selection Sets",
+        "Sensors",
+        "Design Binder",
+        "Annotations",
+        "Surface Bodies",
+        "Solid Bodies",
+        "Lights and Cameras",
+        "Markups",
+        "Equations",
+        "Material <not specified>",
+        "Front Plane",
+        "Top Plane",
+        "Right Plane",
+        "Origin",
+        "Sketch1",
+        "Boss-Extrude1"
+      ],
+      "count": 19,
+      "rebuildErrors": 0
+    },
+    "sketchDiag": {
+      "sketches": [
+        {
+          "name": "Sketch1",
+          "entities": 4,
+          "lines": 4,
+          "arcs": 0,
+          "contours": 1,
+          "points": 4,
+          "status": 2
+        }
+      ],
+      "count": 1,
+      "fullyDefined": 0,
+      "notFullyDefined": 1
+    },
+    "fullyDefineSketch": {
+      "sketches": [
+        {
+          "name": "Sketch1",
+          "status": 2,
+          "fullyDefined": false
+        }
+      ],
+      "count": 1,
+      "fullyDefined": 0,
+      "notFullyDefined": 1
+    },
+    "skipPatternInstance": {
+      "cylindrical": 0,
+      "planar": 6,
+      "totalFaces": 6,
+      "totalInstances": 0,
+      "skippedCount": 0
+    },
+    "configFeatureSuppression": {
+      "configs": [
+        "Default"
+      ],
+      "features": {
+        "Comments": [
+          false
+        ],
+        "Favorites": [
+          false
+        ],
+        "History": [
+          false
+        ],
+        "Selection Sets": [
+          false
+        ],
+        "Sensors": [
+          false
+        ],
+        "Design Binder": [
+          false
+        ],
+        "Annotations": [
+          false
+        ],
+        "Surface Bodies": [
+          false
+        ],
+        "Solid Bodies": [
+          false
+        ],
+        "Lights and Cameras": [
+          false
+        ],
+        "Markups": [
+          false
+        ],
+        "Equations": [
+          false
+        ],
+        "Material <not specified>": [
+          false
+        ],
+        "Front Plane": [
+          false
+        ],
+        "Top Plane": [
+          false
+        ],
+        "Right Plane": [
+          false
+        ],
+        "Origin": [
+          false
+        ],
+        "Sketch1": [
+          false
+        ],
+        "Boss-Extrude1": [
+          false
+        ]
+      }
+    },
+    "configSpecificDimension": {
+      "configs": [
+        "Default"
+      ],
+      "dims": {
+        "D1@Boss-Extrude1": [
+          10.0
+        ]
+      }
+    },
+    "whereUsed": {
+      "targetPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "folder": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out",
+      "assemblies": [],
+      "drawings": [],
+      "candidateCount": 0
+    },
+    "renameFileWithReferences": {
+      "currentPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "referencingAssemblies": [],
+      "count": 0
+    },
+    "moveFileWithReferences": {
+      "currentPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "referencingAssemblies": [],
+      "count": 0
+    },
+    "batchConvertFiles": {
+      "targetPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "folder": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out",
+      "outputFolder": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\forge-converted",
+      "outputFiles": [],
+      "outputFileCount": 0
+    },
+    "importFile": {
+      "sourcePath": null,
+      "found": false
+    },
+    "openDocument": {
+      "requestedPath": null,
+      "found": false
+    },
+    "saveDocumentAs": {
+      "sourcePath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "expectedPath": null,
+      "found": false
+    },
+    "captureViewport": {
+      "expectedPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-capture-isometric.bmp",
+      "exists": false
+    },
+    "captureSection": {
+      "beforePath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-section-before-frontplane.bmp",
+      "afterPath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-section-after-frontplane.bmp",
+      "beforeExists": false,
+      "afterExists": false
+    },
+    "selectFace": {
+      "verticalAxis": 1,
+      "planarFaceCount": 6,
+      "independentLargestAreaMm2": 5000.0,
+      "independentTopAreaMm2": 1000.0,
+      "independentBottomAreaMm2": 1000.0,
+      "independentLeftAreaMm2": 500.0,
+      "independentRightAreaMm2": 500.0
+    },
+    "selectEdge": {
+      "edgeCount": 12,
+      "lineCount": 12,
+      "circleCount": 0,
+      "longestAnyMm": 100.0,
+      "shortestAnyMm": 10.0,
+      "longestLineMm": 100.0,
+      "shortestLineMm": 10.0,
+      "longestCircleMm": -1.0,
+      "shortestCircleMm": -1.0
+    },
+    "selectPlane": {
+      "query": "mate all bolts",
+      "planeCount": 3,
+      "expectedExactName": null,
+      "matchCount": 0,
+      "matchNames": []
+    },
+    "getSelectedEntities": {
+      "preSelectCriterion": null,
+      "expectedCount": 0
+    },
+    "saveDocument": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "found": true,
+      "mtimeUtc": "2026-11-30T22:11:28.5170744Z",
+      "recentlyWritten": false
+    },
+    "closeDocument": {
+      "requestedPath": null,
+      "stillOpen": false
+    },
+    "createDrawing": {
+      "isDrawing": false
+    },
+    "createPart": {
+      "isPart": true,
+      "title": "harness-fixture-block.SLDPRT",
+      "hasPath": true
+    },
+    "createAssembly": {
+      "isAssembly": false
+    },
+    "insertStandardViews": {
+      "isDrawing": false
+    },
+    "insertView": {
+      "isDrawing": false
+    },
+    "setViewScale": {
+      "isDrawing": false
+    },
+    "deleteView": {
+      "isDrawing": false
+    },
+    "addNote": {
+      "noteCount": 0,
+      "notes": []
+    },
+    "importModelDimensions": {
+      "isDrawing": false
+    },
+    "listDanglingDimensions": {
+      "isDrawing": false
+    },
+    "treeFolder": {
+      "top": [
+        "Comments|CommentsFolder",
+        "Favorites|FavoriteFolder",
+        "History|HistoryFolder",
+        "Selection Sets|SelectionSetFolder",
+        "Sensors|SensorFolder",
+        "Design Binder|DocsFolder",
+        "Annotations|DetailCabinet",
+        "Surface Bodies|SurfaceBodyFolder",
+        "Solid Bodies|SolidBodyFolder",
+        "Lights and Cameras|EnvFolder",
+        "Markups|InkMarkupFolder",
+        "Equations|EqnFolder",
+        "Material <not specified>|MaterialFolder",
+        "Front Plane|RefPlane",
+        "Top Plane|RefPlane",
+        "Right Plane|RefPlane",
+        "Origin|OriginProfileFeature",
+        "Sketch1|ProfileFeature",
+        "Boss-Extrude1|Extrusion"
+      ],
+      "folders": [
+        {
+          "name": "Comments",
+          "type": "CommentsFolder",
+          "children": []
+        },
+        {
+          "name": "Favorites",
+          "type": "FavoriteFolder",
+          "children": []
+        },
+        {
+          "name": "History",
+          "type": "HistoryFolder",
+          "children": []
+        },
+        {
+          "name": "Selection Sets",
+          "type": "SelectionSetFolder",
+          "children": []
+        },
+        {
+          "name": "Sensors",
+          "type": "SensorFolder",
+          "children": []
+        },
+        {
+          "name": "Design Binder",
+          "type": "DocsFolder",
+          "children": []
+        },
+        {
+          "name": "Surface Bodies",
+          "type": "SurfaceBodyFolder",
+          "children": []
+        },
+        {
+          "name": "Solid Bodies",
+          "type": "SolidBodyFolder",
+          "children": []
+        },
+        {
+          "name": "Lights and Cameras",
+          "type": "EnvFolder",
+          "children": [
+            "Ambient",
+            "Directional1",
+            "Directional2",
+            "Directional3"
+          ]
+        },
+        {
+          "name": "Markups",
+          "type": "InkMarkupFolder",
+          "children": []
+        },
+        {
+          "name": "Equations",
+          "type": "EqnFolder",
+          "children": []
+        },
+        {
+          "name": "Material <not specified>",
+          "type": "MaterialFolder",
+          "children": []
+        }
+      ],
+      "subs": [
+        {
+          "name": "Annotations",
+          "children": [
+            "Notes",
+            "Notes1___EndTag___"
+          ]
+        },
+        {
+          "name": "Lights and Cameras",
+          "children": [
+            "Ambient",
+            "Directional1",
+            "Directional2",
+            "Directional3"
+          ]
+        },
+        {
+          "name": "Boss-Extrude1",
+          "children": [
+            "Sketch1"
+          ]
+        }
+      ],
+      "topCount": 19
+    },
+    "rebuildVerify": {
+      "docToggle": false,
+      "appToggle": false,
+      "either": false
+    },
+    "sheetMetal": {
+      "wallThicknessMm": 10.0,
+      "planarFaces": 6,
+      "sheetMetalFeatures": 0
+    },
+    "sheetMetalValid": {
+      "bendRadiusMm": -1.0,
+      "bendCylFaces": 0,
+      "cylFaces": 0,
+      "wallThicknessMm": 10.0,
+      "rebuildErrors": 0
+    },
+    "flatDxf": {
+      "outputDir": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\Forge-Flat-DXF",
+      "totalParts": 1,
+      "sheetMetalParts": 0,
+      "sourceParts": [],
+      "sourceDirtyCount": 0,
+      "dxfFilesOnDisk": 0,
+      "dxfNames": [],
+      "dxfFiles": [],
+      "dxfLayerCountMin": 0,
+      "dxfFilesWithBendLayer": 0,
+      "bendLayerEntityCount": 0,
+      "bendLayerPresent": false,
+      "bendLinesOnBendLayer": false,
+      "dxfMatchesSheetMetal": false,
+      "sourceUntouched": true
+    },
+    "activeDoc": {
+      "docType": "part",
+      "configCount": 1,
+      "activeConfig": "Default",
+      "topLevelComponents": -1
+    },
+    "measureAngle": {
+      "planarFaces": 3,
+      "angleDeg": 90.0
+    },
+    "edges": {
+      "edgeCount": 12,
+      "longestMm": 100.0
+    },
+    "faces": {
+      "total": 6,
+      "planar": 6,
+      "cylindrical": 0
+    },
+    "createConfig": {
+      "count": 1,
+      "names": [
+        "Default"
+      ]
+    },
+    "copyConfig": {
+      "count": 1,
+      "names": [
+        "Default"
+      ],
+      "active": "Default"
+    },
+    "renameDim": {
+      "count": 1,
+      "names": [
+        "D1@Boss-Extrude1@harness-fixture-block.Part"
+      ]
+    },
+    "bodies": {
+      "solid": 1,
+      "surface": 0
+    },
+    "material": {
+      "material": "",
+      "hasMaterial": false
+    },
+    "partMaterials": [
+      {
+        "name": "harness-fixture-block",
+        "material": "",
+        "kind": "part"
+      }
+    ],
+    "sketches": {
+      "count": 3,
+      "underDefined": 2
+    },
+    "partNumber": {
+      "partNumber": null,
+      "found": false
+    },
+    "appearance": {
+      "hasColor": true,
+      "r": 228,
+      "g": 228,
+      "b": 228
+    },
+    "patterns": {
+      "patternCount": 0,
+      "totalInstances": 0
+    },
+    "editFeatureParam": {
+      "extrudeCount": 1,
+      "firstExtrudeName": "Boss-Extrude1",
+      "firstExtrudeDepthMm": 10.0
+    },
+    "editLastFeature": {
+      "realFeatureCount": 2,
+      "lastFeatureName": "Boss-Extrude1",
+      "lastFeatureType": "Extrusion",
+      "lastFeatureDepthMm": 10.0
+    },
+    "refGeometry": {
+      "planes": 3,
+      "axes": 0,
+      "points": 0,
+      "coordSystems": 0
+    },
+    "refAxis": {
+      "axes": 0,
+      "totalFeatures": 19
+    },
+    "coordSys": {
+      "rows": [],
+      "count": 0,
+      "typeNameCoordSys": 0,
+      "totalFeatures": 19,
+      "rebuildErrors": 0
+    },
+    "compare": {
+      "docType": "part",
+      "componentCount": 0,
+      "componentNames": [],
+      "dimCount": 1,
+      "dimSumM": 0.01
+    },
+    "rebuildProfile": {
+      "independentRebuildMs": 41.7487,
+      "featureCountBefore": 19,
+      "featureCountAfter": 19,
+      "featureCountUnchanged": true,
+      "suppressionUnchanged": true,
+      "modelUnchanged": true
+    },
+    "rebuildErrorList": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0
+    },
+    "fileHealth": {
+      "whatsWrongCount": 0,
+      "walkErr": 0,
+      "walkWarn": 0,
+      "walkTotal": 0,
+      "unknownTypes": 0,
+      "frozen": 0,
+      "expectedVerdict": "safe"
+    },
+    "lockedFiles": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "expectedReadOnly": false,
+      "expectedStatus": "ok"
+    },
+    "inContextWrites": {
+      "expectedFeaturesScanned": 25,
+      "expectedInContextFeatureCount": 0,
+      "expectedAffectedFileCount": 0,
+      "expectedAffectedFiles": []
+    },
+    "unknownFeatures": {
+      "expectedFeaturesScanned": 25,
+      "expectedUnknownFeatureCount": 0
+    },
+    "derivedChain": {
+      "expectedChainDepth": 0,
+      "expectedChainFiles": []
+    },
+    "autosaveRecovery": {
+      "path": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "expectedCandidateCount": 0,
+      "expectedRecoverable": false
+    },
+    "configExplosion": {
+      "expectedConfigCount": 1,
+      "expectedExploded": false
+    },
+    "simArtifacts": {
+      "expectedTotalFeatures": 25,
+      "expectedWeldBeads": 0,
+      "expectedBeltChains": 0,
+      "expectedArtifactCount": 0
+    },
+    "quarantineFile": {
+      "expectedPassCount": 0,
+      "expectedFailCount": 0,
+      "expectedQuarantined": false,
+      "expectedMarkerExists": false
+    },
+    "rollbackBar": {
+      "rolledBackCount": 0,
+      "totalFeatures": 7,
+      "barIsSet": false,
+      "cylBores": 0,
+      "sawSeedHole": false,
+      "sawHole2": false,
+      "seedHoleRolledBack": false,
+      "hole2RolledBack": false
+    },
+    "scaleSanity": {
+      "applicable": true,
+      "hasSolid": true,
+      "vertexCount": 8,
+      "dxMm": 100.0,
+      "dyMm": 50.0,
+      "dzMm": 10.0,
+      "maxDimMm": 100.0,
+      "expectedVerdict": "sane",
+      "inchRecoverMm": 3.9370078740157481
+    },
+    "sharedSketches": {
+      "applicable": true,
+      "realFeatures": 2,
+      "sharedCount": 0,
+      "maxConsumers": 0,
+      "expectedVerdict": "none",
+      "sharedSketches": []
+    },
+    "localizedNames": {
+      "applicable": true,
+      "totalFeatures": 2,
+      "localizedCount": 0,
+      "firstLocalizedType": null,
+      "expectedVerdict": "clean",
+      "localizedNames": []
+    },
+    "cutList": {
+      "applicable": true,
+      "totalBodies": 1,
+      "uniqueGroups": 1,
+      "quantities": [
+        1
+      ],
+      "maxQuantity": 1
+    },
+    "fixtureCapacity": {
+      "applicable": true,
+      "sourceComponent": null,
+      "totalBodies": 1,
+      "uniqueGroups": 1,
+      "maxQuantity": 1
+    },
+    "rebuildDoc": {
+      "whatsWrongCount": 0,
+      "clean": true,
+      "featureCount": 19
+    },
+    "compareBodies": {
+      "totalBodies": 1,
+      "duplicateGroups": 0,
+      "bodiesInDupGroups": 0,
+      "uniqueShapes": 1,
+      "overlappingPairs": 0
+    },
+    "partSymmetry": {
+      "symmetryPlanes": 3,
+      "symmetric": true,
+      "planeAxes": [
+        "X",
+        "Y",
+        "Z"
+      ],
+      "faceCount": 6
+    },
+    "sketchPolygon": {
+      "polygonSketches": 0,
+      "lineSegments": 0,
+      "hasForgePolygon": false,
+      "rebuildErrors": 0
+    },
+    "sketchSlot": {
+      "slotSketches": 0,
+      "lineSegments": 0,
+      "arcSegments": 0,
+      "hasForgeSlot": false,
+      "rebuildErrors": 0
+    },
+    "sketchEllipse": {
+      "ellipseSketches": 0,
+      "ellipseSegments": 0,
+      "hasForgeEllipse": false,
+      "rebuildErrors": 0
+    },
+    "constructionGeom": {
+      "constructionSketches": 0,
+      "constructionSegments": 0,
+      "hasForgeConstruction": false,
+      "rebuildErrors": 0
+    },
+    "sketchArc": {
+      "arcSketches": 0,
+      "arcSegments": 0,
+      "hasForgeArc": false,
+      "rebuildErrors": 0
+    },
+    "addSketchEntity": {
+      "totalSegments": 8,
+      "totalPoints": 9,
+      "forgeSketchEntityCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSegments": 8,
+        "totalPoints": 9
+      }
+    },
+    "createSketch": {
+      "totalSketches": 2,
+      "forgeSketchCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 2
+      }
+    },
+    "create3DSketch": {
+      "total3DSketches": 0,
+      "forge3DSketchCount": 0,
+      "taggedPointCount": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "total3DSketches": 0
+      }
+    },
+    "importDxfToSketch": {
+      "totalSketches": 2,
+      "forgeImportCount": 0,
+      "taggedSegments": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 2,
+        "taggedSegments": 0
+      }
+    },
+    "copySketchToPart": {
+      "totalSketches": 2,
+      "forgeCopyCount": 0,
+      "taggedLines": 0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalSketches": 2,
+        "taggedLines": 0
+      }
+    },
+    "insertLibraryFeature": {
+      "featureCount": 19,
+      "lastFeatureName": "Boss-Extrude1"
+    },
+    "addSketchDimension": {
+      "totalDimensions": 1,
+      "forgeSketchDimCount": 0,
+      "taggedDimValueMm": -1.0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "totalDimensions": 1,
+        "taggedDimValueMm": -1.0
+      }
+    },
+    "addSketchRelation": {
+      "forgeSketchRelationCount": 0,
+      "angleDeg": -1.0,
+      "lenDiffMm": -1.0,
+      "lineDistMm": -1.0,
+      "pointDistMm": -1.0,
+      "rebuildErrors": 0,
+      "fingerprint": {
+        "forgeSketchRelationCount": 0
+      }
+    },
+    "sketchSpline": {
+      "splineSketches": 0,
+      "splineSegments": 0,
+      "hasForgeSpline": false,
+      "rebuildErrors": 0
+    },
+    "sketchText": {
+      "textSketches": 0,
+      "textSegments": 0,
+      "hasForgeText": false,
+      "rebuildErrors": 0
+    },
+    "sketchOffset": {
+      "offsetSketches": 0,
+      "offsetSegments": 0,
+      "hasForgeOffset": false,
+      "rebuildErrors": 0
+    },
+    "sketchConvert": {
+      "convertSketches": 0,
+      "convertSegments": 0,
+      "hasForgeConvert": false,
+      "rebuildErrors": 0
+    },
+    "sketchTrim": {
+      "trimSketches": 0,
+      "trimSegments": 0,
+      "trimLenMm": 0.0,
+      "hasForgeTrim": false,
+      "rebuildErrors": 0
+    },
+    "sketchMirror": {
+      "mirrorSketches": 0,
+      "mirrorSegments": 0,
+      "mirrorCenterXSumMm": 0.0,
+      "hasForgeMirror": false,
+      "rebuildErrors": 0
+    },
+    "sketchPattern": {
+      "patternSketches": 0,
+      "patternSegments": 0,
+      "hasForgeSketchPattern": false,
+      "rebuildErrors": 0
+    },
+    "revolveFeature": {
+      "hasForgeRevolve": false,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "sweepFeature": {
+      "hasForgeSweep": false,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "loftFeature": {
+      "hasForgeLoft": false,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "boundaryFeature": {
+      "hasForgeBoundary": false,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "thickenFeature": {
+      "hasForgeThicken": false,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "helixFeature": {
+      "hasForgeHelix": false,
+      "helixType": null,
+      "rebuildErrors": 0
+    },
+    "curveFeature": {
+      "hasForgeCurve": false,
+      "curveType": null,
+      "rebuildErrors": 0
+    },
+    "ribFeature": {
+      "hasForgeRib": false,
+      "ribType": null,
+      "volumeMm3": 50000.000000000007,
+      "rebuildErrors": 0
+    },
+    "extrudedSurface": {
+      "hasForgeSurface": false,
+      "surfaceFeatureType": null,
+      "surfaceBodies": 0,
+      "rebuildErrors": 0
+    },
+    "sweptSurface": {
+      "hasForgeSurface": false,
+      "surfaceFeatureType": null,
+      "surfaceBodies": 0,
+      "rebuildErrors": 0
+    },
+    "varFilletFeature": {
+      "hasForgeVarFillet": false,
+      "filletType": null,
+      "volumeMm3": 50000.000000000007,
+      "longestEdgeMm": 100.0,
+      "rebuildErrors": 0
+    },
+    "domeFeature": {
+      "hasForgeDome": false,
+      "domeType": null,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "combineBodies": {
+      "hasForgeCombine": false,
+      "combineType": null,
+      "solidBodies": 1,
+      "totalVolumeMm3": 50000.0,
+      "rebuildErrors": 0
+    },
+    "splitBody": {
+      "solidBodyCount": 1
+    },
+    "knitSurfaces": {
+      "sheetBodies": 0,
+      "solidBodies": 1,
+      "solidVolumeMm3": 50000.0
+    },
+    "saveBodies": {
+      "sourcePath": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\harness-fixture-block.SLDPRT",
+      "sourceBodyCount": 1,
+      "outputFolder": "C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\req-03\\out\\forge-bodies",
+      "outputFiles": [],
+      "outputFileCount": 0,
+      "matchedCount": 0
+    },
+    "runImportDiagnostics": {
+      "rebuildErrors": 0,
+      "rebuildWarnings": 0,
+      "solidBodyCount": 1
+    },
+    "checkGeometryErrors": {
+      "solidBodyCount": 1,
+      "totalGaps": 0
+    },
+    "boltCircle": {
+      "applicable": true,
+      "holeEntitiesFound": 0,
+      "holeCount": 0,
+      "pcdMm": 0.0,
+      "fingerprint": {
+        "holeCount": 0
+      }
+    },
+    "countGearTeeth": {
+      "applicable": false,
+      "teeth": -1,
+      "fingerprint": {
+        "teeth": -1
+      }
+    },
+    "designTable": {
+      "hasTable": false,
+      "configs": [
+        "Default"
+      ],
+      "perConfigDepthMm": {
+        "Default": 10.0
+      }
+    },
+    "fillSurface": {
+      "sheetBodies": 0,
+      "totalSurfaceAreaMm2": 0.0
+    },
+    "describeGeometry": {
+      "preSelectCriterion": null
+    },
+    "highlightEntities": {
+      "preSelectCriterion": null
+    }
+  },
+  "statsOnly": true,
+  "ok": true,
+  "finishedUtc": "2026-11-30T23:33:55.4712666Z"
+}

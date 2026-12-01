@@ -21,4 +21,10 @@ fixtures 01/02. `gtOnly` (a string array of GT block keys — `Harness.cs:525-52
 e.g. `["redWave", "rebuildErrorList"]`) may be added to narrow the baseline on
 heavy models; absent (as here) means measure everything.
 
-Status: **UNRUNNED** — no result JSON exists; nothing above has been observed.
+Status: **RUNNED 2026-11-30 — PASS.** Observed in
+`runs/result-05-statsonly_fixture-2026-11-30.json` (live harness run on
+`%TEMP%\forge-harness\req-03\out\harness-fixture-block.SLDPRT`, SolidWorks 2026
+running, `FORGE_HARNESS=1`): `ok == true`, `statsOnly == true`, no `error` /
+`exception`; `run0GroundTruth` present (`addBoss.volumeMm3` 50000, `hasForgeBoss`
+false, `rebuildErrors` 0); no `run1GroundTruth` / `run1Result` /
+`run2GroundTruth` / `screenshots` keys.

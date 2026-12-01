@@ -1,0 +1,354 @@
+{
+  "startedUtc": "2026-11-30T23:59:28.9177808Z",
+  "Built": true,
+  "RebuildClean": true,
+  "NativeTree": true,
+  "DimsMatch": true,
+  "Path": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/crane20/out\\crane20-tower-crane.SLDASM",
+  "FeatureCount": 36,
+  "Measured": {
+    "featureCount": 36
+  },
+  "ApiTrail": [
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-base.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=base path=crane20-base.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-padFL.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=padFL path=crane20-padFL.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-padFR.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=padFR path=crane20-padFR.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-padBL.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=padBL path=crane20-padBL.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-padBR.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=padBR path=crane20-padBR.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-slew.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=slew path=crane20-slew.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-pedestal.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=pedestal path=crane20-pedestal.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-cab.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=cab path=crane20-cab.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-roof.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=roof path=crane20-roof.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-towerLow.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=towerLow path=crane20-towerLow.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-towerUp.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=towerUp path=crane20-towerUp.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-boomRoot.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=boomRoot path=crane20-boomRoot.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-boomMid.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=boomMid path=crane20-boomMid.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-boomTip.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=boomTip path=crane20-boomTip.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-cjib.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=cjib path=crane20-cjib.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-cweight.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=cweight path=crane20-cweight.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-hookBlock.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=hookBlock path=crane20-hookBlock.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-cable.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=cable path=crane20-cable.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-sheave1.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=sheave1 path=crane20-sheave1.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "RecipeExecutor::Execute(nested)",
+      "ok": true,
+      "note": "nested=C:\\Users\\mmeadow\\AppData\\Local\\Temp\\forge-harness\\crane20\\out\\components\\crane20-sheave2.SLDPRT"
+    },
+    {
+      "op": "component",
+      "api": "IAssemblyDoc::AddComponent5",
+      "ok": true,
+      "note": "id=sheave2 path=crane20-sheave2.SLDPRT"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "mate",
+      "api": "IAssemblyDoc::AddMate5",
+      "ok": true,
+      "note": "type=coincident addMateErr=1 (best-effort face resolve)"
+    },
+    {
+      "op": "save",
+      "api": "IModelDocExtension::SaveAs",
+      "ok": true,
+      "note": "C:/Users/mmeadow/AppData/Local/Temp/forge-harness/crane20/out\\crane20-tower-crane.SLDASM"
+    }
+  ],
+  "Error": null,
+  "FailedOp": null,
+  "Verified": true,
+  "finishedUtc": "2026-12-01T00:00:23.4299895Z"
+}

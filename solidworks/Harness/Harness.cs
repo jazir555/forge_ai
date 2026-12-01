@@ -93,6 +93,92 @@ namespace Forge.SolidWorks
             catch { }
         }
 
+        private static HashSet<string> HarnessOpenTitles(ISldWorks app)
+        {
+            var s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                var docs = app.GetDocuments() as object[];
+                if (docs != null)
+                    foreach (var o in docs)
+                    {
+                        try { var m = o as IModelDoc2; string t = m != null ? m.GetTitle() : null; if (!string.IsNullOrEmpty(t)) s.Add(t); } catch { }
+                    }
+            }
+            catch { }
+            return s;
+        }
+
+        private static int HarnessOpenCount(ISldWorks app)
+        {
+            try { var docs = app.GetDocuments() as object[]; return docs != null ? docs.Length : 0; }
+            catch { return -1; }
+        }
+
+        private static int HarnessSweepNew(ISldWorks app, HashSet<string> before)
+        {
+            int closed = 0;
+            try
+            {
+                var docs = app.GetDocuments() as object[];
+                if (docs == null) return 0;
+                foreach (var o in docs)
+                {
+                    try
+                    {
+                        var d = o as IModelDoc2; if (d == null) continue;
+                        string t = null; try { t = d.GetTitle(); } catch { continue; }
+                        if (string.IsNullOrEmpty(t) || before.Contains(t)) continue;
+                        string p = null; try { p = d.GetPathName(); } catch { continue; }
+                        if (!IsHarnessPath(p)) continue;
+                        try { int se = 0, sw = 0; d.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref se, ref sw); } catch { }
+                        try { app.CloseDoc(t); closed++; } catch { }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return closed;
+        }
+
+        private static string HarnessSaveAndCloseNew(ISldWorks app, HashSet<string> before, string resultPath)
+        {
+            string saved = null;
+            try
+            {
+                var docs = app.GetDocuments() as object[];
+                if (docs == null) return null;
+                foreach (var o in docs)
+                {
+                    try
+                    {
+                        var d = o as IModelDoc2; if (d == null) continue;
+                        string t = null; try { t = d.GetTitle(); } catch { continue; }
+                        if (string.IsNullOrEmpty(t) || before.Contains(t)) continue;
+                        string p = null; try { p = d.GetPathName(); } catch { continue; }
+                        if (string.IsNullOrEmpty(p))
+                        {
+                            string dir = null; try { dir = Path.GetDirectoryName(resultPath); } catch { }
+                            if (string.IsNullOrEmpty(dir)) continue;
+                            try { Directory.CreateDirectory(dir); } catch { }
+                            string sp = Path.Combine(dir, "created-" + DateTime.UtcNow.Ticks + ".SLDPRT");
+                            bool ok = false;
+                            try { int se = 0, sw = 0; ok = d.Extension.SaveAs(sp, (int)swSaveAsVersion_e.swSaveAsCurrentVersion, (int)swSaveAsOptions_e.swSaveAsOptions_Silent, null, ref se, ref sw); } catch { ok = false; }
+                            if (!ok) continue;
+                            if (saved == null) saved = sp;
+                            try { t = d.GetTitle(); } catch { }
+                            if (string.IsNullOrEmpty(t)) continue;
+                        }
+                        else if (!IsHarnessPath(p)) continue;
+                        try { app.CloseDoc(t); } catch { }
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return saved;
+        }
+
         public static async Task RunFromRequest(ISldWorks app, string requestPath)
         {
             string resultPath = null;
@@ -258,14 +344,24 @@ namespace Forge.SolidWorks
                     if (string.IsNullOrWhiteSpace(outDir)) outDir = Path.Combine(Path.GetTempPath(), "forge-harness", "recipes");
                     if (!IsHarnessPath(outDir)) { res["ok"] = false; res["error"] = "outDir outside harness"; return; }
                     var recipe = Recipe.FromJObject(recipeSpec);
-                    var rr = RecipeExecutor.Execute(app, recipe, outDir);
+                    var harnessBefore = HarnessOpenTitles(app);
+                    RecipeResult rr = null;
                     try
                     {
-                        string masked = ForgeData.Mask((string)req["description"] ?? recipe.Name, new string[0]);
-                        ForgeData.LogRecipe((string)req["source"] ?? "breaker", masked, recipe.Raw, rr.ApiTrail,
-                            rr.Built, rr.Verified, rr.Measured, rr.FailedOp, rr.Error);
+                        rr = RecipeExecutor.Execute(app, recipe, outDir);
+                        try
+                        {
+                            string masked = ForgeData.Mask((string)req["description"] ?? recipe.Name, new string[0]);
+                            ForgeData.LogRecipe((string)req["source"] ?? "breaker", masked, recipe.Raw, rr.ApiTrail,
+                                rr.Built, rr.Verified, rr.Measured, rr.FailedOp, rr.Error);
+                        }
+                        catch { }
                     }
-                    catch { }
+                    finally
+                    {
+                        res["docsClosed"] = HarnessSweepNew(app, harnessBefore); // only IsHarnessPath docs can close
+                        res["openDocs"] = HarnessOpenCount(app);
+                    }
                     foreach (var prop in ((JObject)SafeParse(JsonConvert.SerializeObject(rr))).Properties()) res[prop.Name] = prop.Value;
                     return;
                 }
@@ -284,6 +380,7 @@ namespace Forge.SolidWorks
                     resultPath = (string)req["resultPath"];
                     if (!IsHarnessPath(resultPath)) { res["ok"] = false; res["error"] = "resultPath outside harness"; resultPath = null; return; }
                     res["createIntent"] = createIntent;
+                    var harnessBeforeCreate = HarnessOpenTitles(app);
                     var clog = new List<string>();
                     var emitC = Collect(clog);
                     // COMPOUND CREATE runs FIRST, BEFORE the single-shape guardrail: "create X and add Y on top" parses
@@ -309,6 +406,7 @@ namespace Forge.SolidWorks
                         res["info"] = null;
                         res["error"] = "unsupported cue: " + cue;
                         res["createLog"] = new JArray(clog);
+                        res["openDocs"] = HarnessOpenCount(app);
                         res["ok"] = true;
                         return;
                     }
@@ -335,6 +433,7 @@ namespace Forge.SolidWorks
                         if (handler == null)
                         {
                             res["error"] = "no from-scratch create handler matched \"" + runIntent + "\"";
+                            res["openDocs"] = HarnessOpenCount(app);
                             res["ok"] = false;
                             return;
                         }
@@ -464,6 +563,9 @@ namespace Forge.SolidWorks
                         };
                     }
 
+                    string harnessSaved = HarnessSaveAndCloseNew(app, harnessBeforeCreate, resultPath); // persist the fresh unsaved doc beside the result, then close it
+                    if (harnessSaved != null) res["savedPath"] = harnessSaved;
+                    res["openDocs"] = HarnessOpenCount(app);
                     res["createLog"] = new JArray(clog);
                     res["ok"] = true;
                     return;

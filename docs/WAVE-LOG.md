@@ -166,3 +166,67 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
      UI-observed in a live panel session (statuses stay `claimed`).
   2. Fixtures 01/02/04/05 still unrunned (need a model file).
   3. `delta-scheduled-goals-cron` row still has no executable coverage.
+
+### wave-6 — 2026-11-30
+
+- **Scope:** regression protection — re-prove waves 1-5 still hold;
+  cross-wave conflict hunt; live-run fixtures 01/04/05 on the
+  recipe-built part.
+- **Findings by severity:** critical 0 / major 0 / minor 2, both caught by
+  the wave-6b sweep (not by the original validators):
+  (a) REGRESSION — panel tail clamps (`tt<1→1` at 4 sites) made the
+  wave-5 host tail-0 unreachable from UI; fixed same wave (all four to
+  `tt<0→0`, input already `min=0`);
+  (b) approve-toggle markup shipped `checked`, flashing ON before JS
+  applied the false default — shipped unchecked.
+  Wave-6a sweep: waves 1-4 fully green, no drift.
+- **Fixes applied:** 4 tail-clamp sites admit 0; `apprtgl` markup unchecked;
+  real-bin rebuild + gate 9/9 (a mid-wave 8/9 hash-sweep FAIL correctly
+  fired while SW was running on stale bins — process working as designed).
+- **Live behavioral runs (SW 2026, recipe part harness-fixture-block):**
+  statsOnly baseline PASS (run0 vol 50000, faces 6, cyl 0, no forge boss);
+  inspect PASS (openErrors 0, part, 19 features, 1 solid, not sheetmetal);
+  single-intent `add a boss` PASS (vol +1130.97 = π·6²·10, faces 6→8,
+  cyl 0→1, forge boss true, run2 identical + AlreadyDone, verified both
+  runs, 4 screenshots). Honesty note: a dimensioned boss phrasing was
+  stolen by the GetFeatureInfo reader — bare `add a boss` used instead.
+- **Verifier verdict:** ALL-CLEAR — sweeps 100% PASS mod the two fixed
+  minors; gate 9/9 on real bins; three new result JSONs archived;
+  fixture 01/04/05 EXPECTEDRESULTS marked RUNNED/PASS with observed
+  numbers.
+- **Regressions introduced:** 0 (one pre-existing panel-vs-host
+  regression found and fixed).
+- **Open carryover (3):**
+  1. Fixture 02 (idempotency) still unrunned — needs a dedicated run2
+     comparison run (run-2 equality data already exists inside the
+     fixture-01 result, but the fixture-02 file itself unrunned).
+  2. Panel wave-5a/6 fixes still `claimed` (no UI-observed session).
+  3. `delta-scheduled-goals-cron` row still has no executable coverage.
+
+### wave-7 — 2026-12-01
+
+- **Scope:** SolidWorks low-memory warnings — 26 open docs / 1.77 GB after
+  recipe + create runs (fresh instance: 592 MB).
+- **Root cause:** harness leak — recipe branch never closed nested part
+  docs, component-load docs, or the assembly doc; createIntent branch
+  left its created (unsaved) doc open. Jail rule kept user docs safe
+  throughout (only `%TEMP%\forge-harness` paths are ever closed).
+- **Fixes applied (`solidworks/Harness/Harness.cs` only):** pre-run
+  title snapshot + post-run sweep closing only new jail-path docs
+  (recipe branch, in `finally`); createIntent branch saves the fresh doc
+  beside the result (`created-<ticks>.SLDPRT`, `savedPath`) then closes;
+  `res["docsClosed"]` / `res["openDocs"]` reported on both paths.
+  Live debugging caught a second bug in the fix itself: `CloseDoc` used
+  the pre-`SaveAs` title (unsaved docs are titled e.g. `Part1`), so the
+  close silently missed — title is now re-fetched after save.
+- **Verifier verdict:** ALL-CLEAR — temp build 0/0, gate 9/9 on real
+  bins; live: recipe rerun `Verified=true`, `docsClosed=0, openDocs=0`;
+  create rerun `verified=true`, `savedPath` set, `openDocs=0`, no doc
+  window left open.
+- **Regressions introduced:** 0. Rehearse/keepOpen leave-open paths and
+  the pre-existing clean-slate close-all untouched.
+- **Immediate relief already applied:** pre-fix session restarted (26
+  docs closed); user's crane assembly saved (`Save2` silent ok) before
+  restart and reopenable from `Documents\Forge Assemblies\`.
+- **Open carryover (3):** unchanged from wave-6 (fixture-02 file,
+  panel UI-observed session, cron row).

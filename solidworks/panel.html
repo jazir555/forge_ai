@@ -906,7 +906,7 @@
       </div>
       <div class="ssep"></div>
       <div class="srow"><label>Auto-approve</label>
-        <span class="toggle"><input type="checkbox" id="apprtgl" checked /><span class="tk"></span></span>
+        <span class="toggle"><input type="checkbox" id="apprtgl" /><span class="tk"></span></span>
       </div>
       <div class="srow"><label>· Read tools</label>
         <span class="toggle"><input type="checkbox" id="apprread" checked /><span class="tk"></span></span>
@@ -2114,7 +2114,7 @@
       const rvRaw = safeGet("forge_compact_reserved");
       if (rvRaw !== null) { const rv = parseInt(rvRaw, 10); if (!isNaN(rv) && rv >= 0) init.reservedTokens = rv; }
       const ttRaw = safeGet("forge_compact_tail");
-      if (ttRaw !== null) { let tt = parseInt(ttRaw, 10); if (!isNaN(tt)) { if (tt < 1) tt = 1; if (tt > 10) tt = 10; init.tailTurns = tt; } }
+      if (ttRaw !== null) { let tt = parseInt(ttRaw, 10); if (!isNaN(tt)) { if (tt < 0) tt = 0; if (tt > 10) tt = 10; init.tailTurns = tt; } }
       post(init);
     } catch (e2) {}
     renderCtx();
@@ -2584,7 +2584,7 @@
       if (isNaN(n) || n <= 0) n = 60; else { if (n < 1) n = 1; if (n > 100) n = 100; }
       $("compactat").value = n;
       let rv = parseInt(safeGet("forge_compact_reserved"), 10); if (isNaN(rv) || rv < 0) rv = 0;
-      let tt = parseInt(safeGet("forge_compact_tail"), 10); if (isNaN(tt) || tt < 1) tt = 1; else if (tt > 10) tt = 10;
+      let tt = parseInt(safeGet("forge_compact_tail"), 10); if (isNaN(tt) || tt < 0) tt = 0; else if (tt > 10) tt = 10;
       if ($("compactreserved")) $("compactreserved").value = rv;
       if ($("tailturns")) $("tailturns").value = tt;
     } catch (e) {}
@@ -2599,7 +2599,7 @@
     let at = parseInt($("compactat").value, 10); if (isNaN(at) || at <= 0) at = 60; else { if (at < 1) at = 1; if (at > 100) at = 100; }
     $("compactat").value = at;
     let rv = parseInt(($("compactreserved") && $("compactreserved").value) || "0", 10); if (isNaN(rv) || rv < 0) rv = 0;
-    let tt = parseInt(($("tailturns") && $("tailturns").value) || "0", 10); if (isNaN(tt) || tt < 1) tt = 1; else if (tt > 10) tt = 10;
+    let tt = parseInt(($("tailturns") && $("tailturns").value) || "0", 10); if (isNaN(tt) || tt < 0) tt = 0; else if (tt > 10) tt = 10;
     if ($("compactreserved")) $("compactreserved").value = rv;
     if ($("tailturns")) $("tailturns").value = tt;
     safeSet("forge_compact_on", $("compacttgl").checked ? "1" : "0");
@@ -5451,7 +5451,7 @@
         const rv = parseInt(m.reservedTokens, 10);
         if (!isNaN(rv) && rv >= 0 && $("compactreserved")) { $("compactreserved").value = rv; safeSet("forge_compact_reserved", String(rv)); }
         const tt = parseInt(m.tailTurns, 10);
-        if (!isNaN(tt) && $("tailturns")) { let v = tt; if (v < 1) v = 1; if (v > 10) v = 10; $("tailturns").value = v; safeSet("forge_compact_tail", String(v)); }
+        if (!isNaN(tt) && $("tailturns")) { let v = tt; if (v < 0) v = 0; if (v > 10) v = 10; $("tailturns").value = v; safeSet("forge_compact_tail", String(v)); }
         syncCompactRow();
       } catch (ec) {}
     }

@@ -1,0 +1,14 @@
+{
+  "startedUtc": "2026-11-30T23:41:57.9534719Z",
+  "openErrors": 0,
+  "openWarnings": 32,
+  "docType": 2,
+  "rebuildErrors": 0,
+  "featureCount": 20,
+  "totalComponents": 4,
+  "unresolvedComponents": 0,
+  "suppressedComponents": 0,
+  "missingFileComponents": 0,
+  "ok": true,
+  "finishedUtc": "2026-11-30T23:41:59.1011853Z"
+}

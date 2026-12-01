@@ -25,4 +25,10 @@ For drawings the branch additionally reports `drawingSheets`, `drawingViews`,
 `missingViewModels` (`Harness.cs:209-244`); for parts `solidBodies`,
 `surfaceBodies`, `isSheetMetal` (`Harness.cs:198-208`).
 
-Status: **UNRUNNED** — no result JSON exists; nothing above has been observed.
+Status: **RUNNED 2026-11-30 — PASS.** Observed in
+`runs/result-04-inspect_fixture-2026-11-30.json` (live harness run on
+`%TEMP%\forge-harness\req-03\out\harness-fixture-block.SLDPRT`, SolidWorks 2026
+running, `FORGE_HARNESS=1`): `ok == true`, no `error` / `exception`;
+`openErrors == 0`, `openWarnings == 0`, `docType == 1` (part), `rebuildErrors
+== 0`, `featureCount == 19`, `solidBodies == 1`, `surfaceBodies == 0`,
+`isSheetMetal == false`; no `run0GroundTruth` / `run1Result` / `chainSteps` keys.
