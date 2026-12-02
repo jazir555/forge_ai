@@ -270,8 +270,10 @@
   }
   @container head (max-width:340px) {
     .brand .bn { display:none; }
-    #compactbtn, #histbtn { display:none; }
     .gear, .ctxarrow { width:26px; height:26px; }
+  }
+  @container head (max-width:260px) {
+    #compactbtn, #histbtn { display:none; }
   }
   @container head (max-width:240px) {
     .brand { display:none; }

@@ -394,3 +394,83 @@ Seeded from recent waves. Update `last seen` / `hits` each wave a theme recurs.
   (83 + 68) + resources, zero duplicates.
 - **Regressions introduced:** 0. Last mile (unchanged): panel MCP
   start/rescan shows the filtered, qualified catalog.
+
+### wave-15 — 2026-12-01/02
+
+- **Scope:** OpenCode Zen free-quota failure — `Bearer public`
+  completions rejected (`FreeUsageLimitError` + subscribe link).
+  Examine how the installed OpenCode CLI (v2.3.2) authenticates so
+  Forge can implement compatibility. No code changes this wave
+  (examination only).
+- **Findings:**
+  1. `Bearer public` covers `GET /models` only (109 ids, verified).
+     All completion paths with it fail: zen/v1 chat → 429,
+     inference endpoint → 429, Forge runs → `FreeUsageLimitError`.
+  2. Kilo has no counterpart: its keyless path is provider `kilo` +
+     `anonymous` to the Kilo gateway, and it surfaces this same
+     gateway error terminally (not retryable). Ledger row corrected.
+  3. The CLI holds NO reusable credential: no `opencode` entry in
+     `auth.json`, zero `account`/`control_account` rows, zero stored
+     zen tokens. Free works with no login at all.
+  4. The gateway therefore attests CLI origin, not user identity
+     (`x-opencode-client` + CLI session headers in the binary; ticket
+     mechanics deliberately NOT reverse-engineered).
+  5. CLI free completions PROVEN live: `opencode run --model
+     opencode/big-pickle --format json --archived` → `HI`, cost 0.
+     Failure contract also clean: `type:error` JSON + exit 1
+     (e.g. `provider.no-route` for a bad model).
+  6. Probe litter cleaned (`session delete` on the first probe).
+- **Compatibility design (for implementation): CLI-runner transport**
+  for provider `opencode` when keyless — spawn
+  `opencode run --model opencode/<id> --format json --archived
+  [--session <forge-sid>] -- <prompt>`, parse newline JSON
+  (`text` parts → answer, `step_finish` → totals, `type:error` →
+  existing gateway-error mapping). Guardrails: require the CLI on
+  PATH, cwd in the temp jail (never the repo), arg array (no shell
+  interpolation), bounded timeout, `--archived` always, model-id
+  mapping zen id ↔ `opencode/<id>`. Explicitly OUT: copying
+  CLI-store material (none exists), extracting binary secrets,
+  faking client headers over raw HTTPS, touching paid paths
+  (`opencode-go`, per-slug keys). Deferred: `opencode serve` local
+  v2 API (heavier lifecycle, same identity).
+- **Ledger:** `keyless-public-provider` criteria/evidence rewritten
+  to the proven facts (status stays `claimed` until the transport
+  ships).
+- **Regressions introduced:** 0 (no code touched).
+
+### wave-16 — 2026-12-02
+
+- **Scope:** implement the wave-15 CLI-runner transport for keyless
+  `opencode` (approved). `Bearer public` completions stay rejected
+  by the gateway; this routes around it through the installed CLI.
+- **Implementation (`shared/Forge.Providers/` only):** new
+  `OpenCodeCliClient : IProviderClient` + two additive 5-line
+  `ProviderFactory` selection branches (`Resolve`,
+  `ResolveFor`). Fires only for slug `opencode` + keyless marker
+  (`public`/empty) + zen host; real keys keep HTTP, `opencode-go`
+  and all other slugs untouched. Per call: fresh temp-jail workdir,
+  argv-array exec of `opencode run --model opencode/<bare> --format
+  json --archived` (exe preferred, cmd-shim fallback), `--session`
+  only from caller id, CLI-version streaming deltas in arrival
+  order, totals from `step_finish`, `type:error` verbatim into
+  `ProviderException`, kill-on-cancel/timeout, bounded output.
+- **Verification:** blind validator found 5 real gaps (workdir leak,
+  nonzero-exit-with-text returned success, cancel window, cmd shim,
+  unbounded line); implementer fixed all 5 in-file; confirm pass
+  5/5 with file:line proof + temp 0/0; gate 9/9 on real bins.
+  (Validator's item-6 "FAIL" was scope accounting, not a defect:
+  the extra diffs are this session's own ledger/wave/run-path
+  `public` edits, and the client file is new/untracked.)
+- **Ledger:** `keyless-public-provider` evidence records the
+  shipped transport; status stays `claimed` until a live
+  panel run proves it end-to-end.
+- **Regressions introduced:** 0.
+- **Open carryover:** live panel-run proof with your OpenCode Zen
+  selection (spends a sip of free quota) — report what the run
+  says and the row flips to `behaviourally-verified` or we fix
+  what it shows.
+- **Follow-up fix (same day):** Forge sids are not CLI-shaped, so the
+  pass-through `--session` was rejected by the CLI
+  (`Expected a string starting with "ses"`). The client now drops
+  any sid that is not `ses_`-prefixed at intake (archived one-shot
+  instead); gate 9/9 re-verified.

@@ -71,6 +71,9 @@ namespace Forge.Providers
                 apiKey = "public";
             }
 
+            if (OpenCodeCliClient.IsKeylessCliRoute(slug, baseUrl, apiKey))
+                return new OpenCodeCliClient(apiKey, baseUrl, model);
+
             switch (provider.Trim().ToLowerInvariant())
             {
                 // Slug aliases: hand-edited or older configs may store the onboarding
@@ -340,6 +343,8 @@ namespace Forge.Providers
         {
             try
             {
+                if (OpenCodeCliClient.IsKeylessCliRoute(slug, baseUrl, key))
+                    return new OpenCodeCliClient(key, baseUrl, modelId);
                 string path = null;
                 try { path = WirePathFor(baseUrl, modelId); }
                 catch (ProviderException) { throw; }

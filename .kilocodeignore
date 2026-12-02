@@ -1,0 +1,44 @@
+# KiloCode ignore — prevent timeouts from indexing build binaries and media
+# See .gitignore for version-control rules; this is for AI indexing/search performance
+
+# Build outputs — 80MB+ of duplicated DLLs in this repo
+bin/
+obj/
+installer/bin/
+installer/obj/
+.vs/
+dist/
+onshape/node_modules/
+onshape/dist/
+
+# Compiled / binary artifacts
+*.dll
+*.exe
+*.pdb
+*.cache
+*.ilk
+*.exp
+*.lib
+*.tlb
+
+# Large media — docs/media/*.gif alone is ~18MB
+docs/media/
+*.gif
+*.mp4
+*.zip
+*.7z
+
+# Git internals
+.git/
+
+# Local secrets / machine-specific (mirrors .gitignore)
+*.key
+config.json
+*.user
+*.suo
+
+# CAD lock / temp artifacts
+~$*.sld*
+*.SLDPRT~
+Models/
+me/forge_ai/

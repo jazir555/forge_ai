@@ -4251,6 +4251,9 @@ namespace Forge.SolidWorks
                 try { slug = PresetSlugFor(provider, baseUrl); } catch { slug = null; }
                 string key = null;
                 try { key = StoredProviderKeyForSlug(slug, provider); } catch { key = null; }
+                // OpenCode Zen keyless: always the literal "public" token — a stale stored key
+                // (e.g. a legacy nvidia key under the openai-compatible client-id file) 401s.
+                if (string.Equals(slug, "opencode", StringComparison.OrdinalIgnoreCase)) key = "public";
                 if (!string.IsNullOrWhiteSpace(model) && !string.IsNullOrWhiteSpace(baseUrl) && !string.IsNullOrWhiteSpace(key))
                 {
                     IProviderClient c = null;
