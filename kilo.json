@@ -1,0 +1,17 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "mcp": {
+    "solidworks": {
+      "type": "local",
+      "command": ["uvx", "solidworks-mcp"],
+      "enabled": true,
+      "timeout": 120000
+    },
+    "solidworks-alt": {
+      "type": "local",
+      "command": ["cmd", "/c", "cd /d \"C:\\Users\\mmeadow\\Documents\\solidworks-mcp-hp-upstream\" && \"C:\\Users\\mmeadow\\AppData\\Local\\Programs\\Python\\Python311\\python.exe\" server.py"],
+      "enabled": true,
+      "timeout": 120000
+    }
+  }
+}

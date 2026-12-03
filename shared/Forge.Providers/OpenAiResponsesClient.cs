@@ -50,6 +50,31 @@ namespace Forge.Providers
             req.Headers.TryAddWithoutValidation("User-Agent", "Forge/1.0 (+SolidWorks add-in)");
         }
 
+        /// <summary>
+        /// Codex (ChatGPT subscription) auth (Kilo parity): the Codex Responses endpoint
+        /// takes the OAuth access token + ChatGPT-Account-Id, not an API key. Applied only
+        /// when the URL is the Codex backend; every other host keeps its Bearer key path.
+        /// Throws a sign-in ProviderException when tokens are missing or expired.
+        /// </summary>
+        private static void ApplyCodexAuth(HttpRequestMessage req, string url)
+        {
+            try
+            {
+                if (req == null || !CodexAuth.IsCodexUrl(url)) return;
+            }
+            catch { return; }
+            string token;
+            try { token = CodexAuth.GetAccessToken(); }
+            catch (ProviderException) { throw; }
+            catch (Exception ex) { throw new ProviderException("ChatGPT sign-in failed (" + ex.Message + ") — sign in again from Settings → Sign in with ChatGPT.", ex); }
+            try { req.Headers.Remove("Authorization"); } catch { }
+            req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + token);
+            string accountId = null;
+            try { accountId = CodexAuth.GetAccountId(); } catch { accountId = null; }
+            if (!string.IsNullOrWhiteSpace(accountId))
+                req.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", accountId.Trim());
+        }
+
         private static void ApplyCustomHeaders(HttpRequestMessage req, ProviderOptions opts)
         {
             if (opts == null || opts.Headers == null) return;
@@ -88,6 +113,7 @@ namespace Forge.Providers
                     if (!string.IsNullOrEmpty(_apiKey))
                         req.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _apiKey);
                     ApplyZenGoHeaders(req, url, opts);
+                    ApplyCodexAuth(req, url);
                     ApplyCustomHeaders(req, opts);
                     req.Content = new StringContent(body, Encoding.UTF8, "application/json");
 
@@ -253,6 +279,7 @@ namespace Forge.Providers
                 if (!string.IsNullOrEmpty(_apiKey))
                     req0.Headers.TryAddWithoutValidation("Authorization", "Bearer " + _apiKey);
                 ApplyZenGoHeaders(req0, url, opts);
+                ApplyCodexAuth(req0, url);
                 ApplyCustomHeaders(req0, opts);
                 req0.Content = new StringContent(body, Encoding.UTF8, "application/json");
                 try { resp = await Http.SendAsync(req0, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }

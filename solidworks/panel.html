@@ -786,12 +786,18 @@
           <option value="anthropic">Anthropic</option>
           <option value="opencode">OpenCode Zen — no key = free models only (public)</option>
           <option value="opencode-go">OpenCode Go — requires an OpenCode Go subscription key</option>
+          <option value="kilo">Kilo — rotating free models, no key needed (anonymous)</option>
           <option value="ollama">Ollama — local, no key needed</option>
+          <option value="codex">Codex — ChatGPT Plus/Pro subscription (sign in)</option>
         </select>
       </div>
       <div class="srow" id="setkeyrow" style="display:none"><label>API key</label>
         <span class="skeywrap"><input type="password" id="setkey" placeholder="paste key" autocomplete="off" /><button id="setkeysave" title="Save key (DPAPI-encrypted)">Save</button><button id="keyremove" class="rmkey" title="Remove the saved key for this provider" style="display:none">Remove saved key</button></span>
       </div>
+      <div class="srow" id="codexrow" style="display:none"><label>ChatGPT</label>
+        <span class="skeywrap"><button id="codexsignin" title="Sign in with ChatGPT (Plus/Pro subscription) via browser">Sign in with ChatGPT</button><button id="codexdevice" class="obghost" title="Headless sign-in: enter a code at chatgpt.com/codex/device">Use a code instead</button><button id="codexsignout" class="rmkey" title="Sign out of ChatGPT" style="display:none">Sign out</button></span>
+      </div>
+      <div class="ssub" id="codexstat" style="display:none"></div>
       <div class="ssub" id="setsub"></div>
       <div class="srow"><label>Custom providers</label>
         <span class="skeywrap"><button id="provaddshow" title="Add a custom provider">+ Add</button></span>
@@ -1138,12 +1144,18 @@
   const needBridgeMsg = (what) => `${what} needs SolidWorks — you're in preview mode, so nothing was sent. Your draft is kept. Open SolidWorks to use it for real.`;
   let lastHasKey = null; // set by provider messages; null = unknown yet
   let lastNoKeyPrompt = null; // slug last guided to Settings, so the no-key card shows once per provider
-  const needsKey = () => curSlug && curSlug !== "ollama" && curSlug !== "opencode" && lastHasKey === false;
+  const needsKey = () => curSlug && curSlug !== "ollama" && curSlug !== "opencode" && curSlug !== "kilo" && curSlug !== "codex" && lastHasKey === false;
   // Key-row guidance. opencode-go is keyed (paid subscription) — never the keyless public text.
+  // kilo is keyless by default (anonymous free tier); a saved key only raises limits.
+  // codex signs in with ChatGPT (subscription) instead of an API key.
   const noKeyHint = (slug) => slug === "opencode" ? "no key = free models only (public)"
+    : slug === "kilo" ? "no key = rotating free models (anonymous)"
+    : slug === "codex" ? "sign in with ChatGPT required"
     : slug === "opencode-go" ? "requires an OpenCode Go subscription key" : "no key";
   const keyPlaceholder = (slug, hasKey) => hasKey ? "leave blank to keep saved key"
     : slug === "opencode" ? "optional — no key = free models only (public)"
+    : slug === "kilo" ? "optional — no key = rotating free models (anonymous)"
+    : slug === "codex" ? "not used — sign in with ChatGPT below"
     : slug === "opencode-go" ? "requires an OpenCode Go subscription key" : "paste key";
   const $ = (id) => document.getElementById(id);
   const transcript = $("transcript");
@@ -2383,7 +2395,7 @@
   // ---- settings provider picker (Kilo-style): dropdown + key field when the pick has no key ----
   let curSlug = null;
   let curDisplayName = "";
-  const PROV_LABELS = { deepseek: "DeepSeek", openrouter: "OpenRouter", nvidia: "NVIDIA", openai: "OpenAI", anthropic: "Anthropic", ollama: "Ollama", opencode: "OpenCode Zen", "opencode-go": "OpenCode Go" };
+  const PROV_LABELS = { deepseek: "DeepSeek", openrouter: "OpenRouter", nvidia: "NVIDIA", openai: "OpenAI", anthropic: "Anthropic", ollama: "Ollama", opencode: "OpenCode Zen", "opencode-go": "OpenCode Go", kilo: "Kilo", codex: "Codex" };
   const labelFor = (slug) => {
     const s = String(slug || "");
     if (!s) return s;
@@ -2397,7 +2409,7 @@
   let customKinds = {};
   const normCustomProv = (a) => (Array.isArray(a) ? a : []).filter(x => x && String(x.slug || "").trim() && String(x.baseUrl || "").trim())
     .map(x => ({ slug: String(x.slug).trim().toLowerCase(), label: String(x.label || "").trim() || null, kind: String(x.kind || "").trim().toLowerCase(), baseUrl: String(x.baseUrl).trim(), headers: (x.headers && typeof x.headers === "object") ? x.headers : null }));
-  const isListableProv = (slug) => ["deepseek", "openrouter", "nvidia", "openai", "opencode", "opencode-go"].indexOf(slug) >= 0 || customKinds[slug] === "openai-compatible";
+  const isListableProv = (slug) => ["deepseek", "openrouter", "nvidia", "openai", "opencode", "opencode-go", "kilo", "codex"].indexOf(slug) >= 0 || customKinds[slug] === "openai-compatible";
   // Rebuild the custom <option>s in the Settings dropdown (built-ins are static markup).
   // Selection is preserved; options carry the label + kind so customs read like built-ins.
   function syncCustomProvOptions() {
@@ -2495,7 +2507,12 @@
     const isOllama = curSlug === "ollama";
     // Key row stays visible for keyed providers so a saved key can be replaced or removed.
     // Only ollama (no key by design) hides it entirely; opencode-go stays keyed (subscription).
-    if (row) row.style.display = isOllama ? "none" : "";
+    // Codex hides the key row too — it signs in with ChatGPT (codexrow) instead of an API key.
+    const isCodex = curSlug === "codex";
+    if (row) row.style.display = (isOllama || isCodex) ? "none" : "";
+    if ($("codexrow")) $("codexrow").style.display = isCodex ? "" : "none";
+    if ($("codexstat") && !isCodex) $("codexstat").style.display = "none";
+    if (isCodex && hasBridge) post({ action: "codexStatus" });
     const keyInput = $("setkey");
     if (keyInput) keyInput.placeholder = keyPlaceholder(curSlug, m.hasKey);
     if ($("keyremove")) $("keyremove").style.display = (!isOllama && m.hasKey) ? "" : "none";
@@ -2584,13 +2601,16 @@
     curSlug = newSlug; // optimistic: pill/ctx stop showing the previous provider
     curDisplayName = PROV_LABELS[newSlug] || ""; // optimistic friendly name until the host reply
     const isOllama = curSlug === "ollama";
+    const isCodexPick = curSlug === "codex";
     lastHasKey = isOllama ? true : null;
     curModel = null; renderPill(); renderCtx();
-    if ($("setkeyrow")) $("setkeyrow").style.display = isOllama ? "none" : "";
+    if ($("setkeyrow")) $("setkeyrow").style.display = (isOllama || isCodexPick) ? "none" : "";
+    if ($("codexrow")) $("codexrow").style.display = isCodexPick ? "" : "none";
+    if (isCodexPick && hasBridge) post({ action: "codexStatus" });
     if ($("keyremove")) $("keyremove").style.display = "none"; // unknown key state until the host replies
     const keyInput = $("setkey");
     if (keyInput) keyInput.placeholder = keyPlaceholder(newSlug, false);
-    if ($("setsub")) $("setsub").textContent = newSlug + (isOllama ? " · local, no key needed" : newSlug === "opencode" ? " · no key = free models only (public)" : newSlug === "opencode-go" ? " · requires an OpenCode Go subscription key" : " · …");
+    if ($("setsub")) $("setsub").textContent = newSlug + (isOllama ? " · local, no key needed" : newSlug === "opencode" ? " · no key = free models only (public)" : newSlug === "kilo" ? " · no key = rotating free models (anonymous)" : newSlug === "codex" ? " · ChatGPT Plus/Pro sign-in required" : newSlug === "opencode-go" ? " · requires an OpenCode Go subscription key" : " · …");
     chatModels = []; renderModelList($("msearch") ? $("msearch").value : "");
     if ($("mcount")) $("mcount").textContent = hasBridge ? "Loading…" : "Preview mode — model list needs SolidWorks.";
     if (!hasBridge) { systemCard(needBridgeMsg("Switching providers")); return; }
@@ -2625,6 +2645,22 @@
     // replies with a fresh provider payload, which repaints this row via renderSettings.
     post({ action: "keyRemove", slug: curSlug });
     $("setkey").value = "";
+  });
+  // ChatGPT (Codex) subscription sign-in: browser PKCE flow or headless device code.
+  // Secrets never touch the page — the host owns the localhost callback + token store.
+  if ($("codexsignin")) $("codexsignin").addEventListener("click", () => {
+    if (!hasBridge) { systemCard(needBridgeMsg("ChatGPT sign-in") + " Sign-in is handled by the SolidWorks host — reconnect there to sign in."); return; }
+    if ($("codexstat")) { $("codexstat").textContent = "Opening the browser…"; $("codexstat").style.display = ""; }
+    post({ action: "codexLogin" });
+  });
+  if ($("codexdevice")) $("codexdevice").addEventListener("click", () => {
+    if (!hasBridge) { systemCard(needBridgeMsg("ChatGPT sign-in") + " Sign-in is handled by the SolidWorks host — reconnect there to sign in."); return; }
+    if ($("codexstat")) { $("codexstat").textContent = "Starting device sign-in…"; $("codexstat").style.display = ""; }
+    post({ action: "codexDeviceLogin" });
+  });
+  if ($("codexsignout")) $("codexsignout").addEventListener("click", () => {
+    if (!hasBridge) { systemCard(needBridgeMsg("ChatGPT sign-out")); return; }
+    post({ action: "codexLogout" });
   });
 
   // ---- auto-compaction controls (Kilo parity: threshold + off switch, persisted, pushed to host) ----
@@ -3712,7 +3748,7 @@
   }
 
   // ---- slash commands (Kilo-style: local, instant, no LLM round-trip) ----
-  const SLASH_HELP = "/compact — summarize older turns into an expandable block (aliases: /summarize, /smol, /condense)\n/settings — open Settings\n/clear, /new — start a fresh chat\n/regen, /regenerate — re-run the last prompt\n/model, /models — open the model picker\n/provider [slug] — switch provider (deepseek|openrouter|nvidia|openai|anthropic|opencode|opencode-go|ollama) or open settings\n/connect — open provider settings (Kilo-style connect)\n/allow <tool> — always allow one tool going forward\n/deny <tool> — block one tool outright · /undeny <tool> — unblock it\n/auto-approve [on|off] — master switch for unattended tool runs (aliases: /autoapprove /approve-all /approveall)\n/mcps — list servers · /mcps enable|disable|start|stop <name> · /mcps timeout <name> <secs>\n/roots — list workspace roots shared with MCP servers (via roots/list)\n/agents — list subagent roles (built-ins + customs; manage in Settings → Subagents)\n/history, /sessions — open chat history · /resume — same list · /continue — resume the interrupted turn (or open history)\n/tree — open history in Tree view and focus search\n/rename <title> — rename the current chat\n/status — show usage details\n/undo — revert the last turn · /redo — restore it · /copy — copy last answer · /copy-session — copy whole chat · /export — save transcript as markdown (rendered turns only) · /about — panel/provider info (no diagnostics copy) · /review — design review of the active model (ignores extra args) · /thinking, /toggle-thinking — toggle thinking blocks\n/help — this list\n/unrevert — restore the last reverted turns\n/diff — show the change diff · /timeline — show the event timeline · /share — save this transcript locally (local-only export, no remote link service) · /init — capture the current assembly context · /rules — show always-loaded rules (manage in Settings → Rules) · /themes — switch dark/light palette\n/todos — show session tasks\n/skills — list skills (manage in Settings → Skills)\n/tools — browse available tools (Settings → Tools)\n/plan — show the current plan\n/shortcuts, /keys — show keyboard shortcuts\nNotifications — Settings toggle for approval + done + teammate OS toasts";
+  const SLASH_HELP = "/compact — summarize older turns into an expandable block (aliases: /summarize, /smol, /condense)\n/settings — open Settings\n/clear, /new — start a fresh chat\n/regen, /regenerate — re-run the last prompt\n/model, /models — open the model picker\n/provider [slug] — switch provider (deepseek|openrouter|nvidia|openai|anthropic|opencode|opencode-go|ollama|kilo|codex) or open settings\n/connect — open provider settings (Kilo-style connect)\n/allow <tool> — always allow one tool going forward\n/deny <tool> — block one tool outright · /undeny <tool> — unblock it\n/auto-approve [on|off] — master switch for unattended tool runs (aliases: /autoapprove /approve-all /approveall)\n/mcps — list servers · /mcps enable|disable|start|stop <name> · /mcps timeout <name> <secs>\n/roots — list workspace roots shared with MCP servers (via roots/list)\n/agents — list subagent roles (built-ins + customs; manage in Settings → Subagents)\n/history, /sessions — open chat history · /resume — same list · /continue — resume the interrupted turn (or open history)\n/tree — open history in Tree view and focus search\n/rename <title> — rename the current chat\n/status — show usage details\n/undo — revert the last turn · /redo — restore it · /copy — copy last answer · /copy-session — copy whole chat · /export — save transcript as markdown (rendered turns only) · /about — panel/provider info (no diagnostics copy) · /review — design review of the active model (ignores extra args) · /thinking, /toggle-thinking — toggle thinking blocks\n/help — this list\n/unrevert — restore the last reverted turns\n/diff — show the change diff · /timeline — show the event timeline · /share — save this transcript locally (local-only export, no remote link service) · /init — capture the current assembly context · /rules — show always-loaded rules (manage in Settings → Rules) · /themes — switch dark/light palette\n/todos — show session tasks\n/skills — list skills (manage in Settings → Skills)\n/tools — browse available tools (Settings → Tools)\n/plan — show the current plan\n/shortcuts, /keys — show keyboard shortcuts\nNotifications — Settings toggle for approval + done + teammate OS toasts";
   function fallbackCopy(text) {
     try {
       const ta = document.createElement("textarea");
@@ -5221,6 +5257,33 @@
       }
     }
 
+    else if (m.type === "codexLogin") {
+      // Host opened the ChatGPT authorize page in the default browser.
+      if ($("codexstat")) { $("codexstat").textContent = "Browser opened — complete sign-in there, then return here."; $("codexstat").style.display = ""; }
+      systemCard("ChatGPT sign-in opened in your browser — approve it there; this panel updates automatically." + (m.url ? " If no window opened, paste this URL manually: " + m.url : ""));
+    }
+    else if (m.type === "codexDevice") {
+      if ($("codexstat")) { $("codexstat").textContent = "Waiting for approval…"; $("codexstat").style.display = ""; }
+      systemCard("ChatGPT sign-in: open " + (m.url || "https://chatgpt.com/codex/device") + " and enter code " + (m.code || "?") + " — this panel updates when you approve.");
+    }
+    else if (m.type === "codexLoginDone") {
+      if (m.ok) {
+        if ($("codexstat")) { $("codexstat").textContent = "Signed in with ChatGPT ✓"; $("codexstat").style.display = ""; }
+        systemCard("Signed in with ChatGPT — Codex models are ready.");
+        try { post({ action: "getProvider" }); } catch (epd) {}
+        try { if (curDynamic) post({ action: "refreshModels" }); } catch (epr) {}
+      } else {
+        if ($("codexstat")) { $("codexstat").textContent = "Sign-in failed."; $("codexstat").style.display = ""; }
+        systemCard(m.error || "ChatGPT sign-in failed — try again from Settings → Sign in with ChatGPT.");
+      }
+    }
+    else if (m.type === "codexStatus") {
+      const on = !!m.signedIn;
+      if ($("codexstat") && curSlug === "codex") { $("codexstat").textContent = on ? "Signed in with ChatGPT ✓" : "Not signed in."; $("codexstat").style.display = ""; }
+      if ($("codexsignout")) $("codexsignout").style.display = (on && curSlug === "codex") ? "" : "none";
+      if ($("codexsignin") && curSlug === "codex") $("codexsignin").style.display = on ? "none" : "";
+    }
+
     else if (m.type === "usage") {
       if (!m.error) {
         usage = { in: m.tokensIn || 0, out: m.tokensOut || 0, agentMsgs: m.agentMsgs || 0, agentTokens: m.agentTokens || 0 };
@@ -5739,7 +5802,9 @@
         <option value="anthropic">Anthropic</option>
         <option value="opencode">OpenCode Zen — no key = free models only (public)</option>
         <option value="opencode-go">OpenCode Go — requires an OpenCode Go subscription key</option>
+        <option value="kilo">Kilo — rotating free models, no key needed (anonymous)</option>
         <option value="ollama">Ollama — local, no key needed</option>
+        <option value="codex">Codex — ChatGPT Plus/Pro subscription (sign in)</option>
       </select>
       <input class="obkey" id="obkey" aria-label="Provider key" placeholder="Paste a provider key (optional) — or Skip to stay keyless" />
       <select class="obkey" id="obmodel" aria-label="Model" style="display:none"></select>
@@ -5820,6 +5885,8 @@
         if (!pr || !isListableProv(pr.value) || !kv) return;
         if (pr.value === "opencode" && !kv.value.trim()) {
           if (st) st.textContent = "No key needed — free models only (public). Loading…";
+        } else if (pr.value === "codex") {
+          if (st && !kv.value.trim()) st.textContent = "No key needed to list — sign-in happens after setup. Loading…";
         } else if (!kv.value.trim()) {
           if (st) st.textContent = "Paste a key to load live models, or Continue with the default.";
           return;
@@ -5839,7 +5906,7 @@
               rl = o.querySelector("#obreload"), st = o.querySelector("#obmstat"),
               kv = o.querySelector("#obkey");
         const canList = pr && isListableProv(pr.value);
-        const noKey = pr && pr.value === "ollama";
+        const noKey = pr && (pr.value === "ollama" || pr.value === "codex");
         if (kv) kv.style.display = noKey ? "none" : "";
         if (md) md.style.display = canList ? "" : "none";
         if (rl) rl.style.display = canList ? "" : "none";

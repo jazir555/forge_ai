@@ -70,6 +70,14 @@ namespace Forge.Providers
             {
                 apiKey = "public";
             }
+            // Kilo AI gateway free tier: keyless with the literal bearer token "anonymous".
+            // Default only (never forced): a user key (FORGE_PROVIDER_KEY_KILO or the key
+            // file) still wins when present and unlocks the paid catalog + higher limits.
+            if (string.Equals(slug, "kilo", System.StringComparison.OrdinalIgnoreCase)
+                && string.IsNullOrWhiteSpace(apiKey))
+            {
+                apiKey = "anonymous";
+            }
 
             if (OpenCodeCliClient.IsKeylessCliRoute(slug, baseUrl, apiKey))
                 return new OpenCodeCliClient(apiKey, baseUrl, model);
@@ -85,9 +93,13 @@ namespace Forge.Providers
                 case "openrouter":
                 case "nvidia":
                 case "ollama":
-                case "opencode":
-                case "opencode-go":
-                    return new OpenAiCompatibleClient(apiKey, baseUrl, model);
+            case "opencode":
+            case "opencode-go":
+                return new OpenAiCompatibleClient(apiKey, baseUrl, model);
+            case "kilo":
+                return new OpenAiCompatibleClient(apiKey, baseUrl, model);
+            case "codex":
+                return new OpenAiResponsesClient(apiKey, baseUrl, model);
                 case "anthropic":
                     return new AnthropicClient(apiKey, baseUrl, model);
                 default:
@@ -194,6 +206,7 @@ namespace Forge.Providers
             if (bu.Contains("api.openai.com")) return "gpt-6-luna";
             if (bu.Contains("api.anthropic.com")) return "claude-haiku-4-5";
             if (bu.Contains("opencode.ai/zen")) return "glm-5.3-flash";
+            if (bu.Contains("ai-gateway.kilo.ai")) return "kilo-auto/free";
             return null;
         }
 
@@ -226,7 +239,7 @@ namespace Forge.Providers
         }
 
         private static readonly string[] ReasoningEffortYesSlugs = { "openai", "openrouter", "xai", "grok" };
-        private static readonly string[] ReasoningEffortNoSlugs = { "deepseek", "anthropic", "ollama", "nvidia", "opencode", "opencode-go" };
+        private static readonly string[] ReasoningEffortNoSlugs = { "deepseek", "anthropic", "ollama", "nvidia", "opencode", "opencode-go", "kilo", "codex" };
         private static readonly string[] ByokSlugs = { "openai", "deepseek", "openrouter", "anthropic", "xai", "grok", "nvidia", "opencode-go" };
         private static readonly string[] FreeSlugs = { "opencode", "ollama", "local", "public" };
 
@@ -253,11 +266,11 @@ namespace Forge.Providers
         {
             string bu = (baseUrl ?? "").Trim().ToLowerInvariant();
             if (bu.Contains("deepseek") || bu.Contains("anthropic") || bu.Contains("ollama")
-                || bu.Contains("nvidia") || bu.Contains("opencode")) return false;
+                || bu.Contains("nvidia") || bu.Contains("opencode") || bu.Contains("chatgpt.com")) return false;
             string slug = null;
             try { slug = SlugFor(null, bu); } catch { slug = null; }
             string sl = (slug ?? "").Trim().ToLowerInvariant();
-            if (sl == "deepseek" || sl == "anthropic" || sl == "ollama" || sl == "nvidia" || sl == "opencode" || sl == "opencode-go") return false;
+            if (sl == "deepseek" || sl == "anthropic" || sl == "ollama" || sl == "nvidia" || sl == "opencode" || sl == "opencode-go" || sl == "codex") return false;
             if (bu.Contains("api.x.ai") || bu.Contains("xai") || bu.Contains("grok")) return true;
             string m = (model ?? "").Trim().ToLowerInvariant();
             if (m.Contains("deepseek")) return false;
@@ -271,7 +284,7 @@ namespace Forge.Providers
             try
             {
                 string sl = (slug ?? "").Trim().ToLowerInvariant();
-                if (sl == "deepseek" || sl == "anthropic" || sl == "ollama" || sl == "nvidia" || sl == "opencode" || sl == "opencode-go") return false;
+                if (sl == "deepseek" || sl == "anthropic" || sl == "ollama" || sl == "nvidia" || sl == "opencode" || sl == "opencode-go" || sl == "codex") return false;
                 if (!string.IsNullOrWhiteSpace(sl))
                 {
                     string ck = null;
@@ -353,9 +366,11 @@ namespace Forge.Providers
                     return new OpenAiResponsesClient(key, baseUrl, modelId);
                 if (string.Equals(path, "messages", StringComparison.OrdinalIgnoreCase))
                     return new AnthropicClient(key, baseUrl, modelId);
-                if (string.Equals((slug ?? "").Trim(), "anthropic", StringComparison.OrdinalIgnoreCase))
-                    return new AnthropicClient(key, baseUrl, modelId);
-                return new OpenAiCompatibleClient(key, baseUrl, modelId);
+            if (string.Equals((slug ?? "").Trim(), "anthropic", StringComparison.OrdinalIgnoreCase))
+                return new AnthropicClient(key, baseUrl, modelId);
+            if (string.Equals((slug ?? "").Trim(), "codex", StringComparison.OrdinalIgnoreCase))
+                return new OpenAiResponsesClient(key, baseUrl, modelId);
+            return new OpenAiCompatibleClient(key, baseUrl, modelId);
             }
             catch (ProviderException) { throw; }
             catch { return new OpenAiCompatibleClient(key, baseUrl, modelId); }
@@ -481,6 +496,12 @@ namespace Forge.Providers
                 if (m.Contains("glm-5.3-flash-free")) return Tuple.Create(200000, true);
                 if (m.Contains("glm-5") || m.Contains("glm5")) return Tuple.Create(m.Contains("-free") ? 200000 : 1000000, false);
                 if (m.Contains("glm-4")) return Tuple.Create(200000, false);
+                // Kilo AI gateway free tier (context_windows reported by GET /models, exact).
+                if (m.Contains("ernie")) return Tuple.Create(1024000, true);
+                if (m.Contains("nemotron")) return Tuple.Create(m.Contains("nano") ? 256000 : 1000000, true);
+                if (m.Contains("lfm-") || m.Contains("flint")) return Tuple.Create(262144, true);
+                if (m.Contains("kilo-auto") || m.Contains("glyph-cluster")) return Tuple.Create(256000, true);
+                if (m.Contains("scaledown/") || m.Contains("openrouter/free")) return Tuple.Create(m.Contains("scaledown") ? 1000000 : 200000, true);
                 if (m.Contains("llama") || m.Contains("qwen") || m.Contains("mistral") ||
                     m.Contains("gemma") || m.Contains("phi") || m.Contains("nvidia") ||
                     m.Contains("ollama")) return Tuple.Create(128000, false); // local/open weights vary by build
@@ -539,6 +560,8 @@ namespace Forge.Providers
                 case "ollama": return "Ollama";
                 case "opencode": return "OpenCode Zen";
                 case "opencode-go": return "OpenCode Go";
+                case "kilo": return "Kilo";
+                case "codex": return "Codex";
                 default: return "the provider";
             }
         }
@@ -574,12 +597,20 @@ namespace Forge.Providers
             if (env == null) return null;
             if (string.Equals(slug, "opencode-go", StringComparison.OrdinalIgnoreCase))
                 return "OpenCode Go subscription required — save your OpenCode Go key in Settings → API key (or set " + env + "), then resend.";
+            if (string.Equals(slug, "codex", StringComparison.OrdinalIgnoreCase) || CodexAuth.IsCodexUrl(baseUrl))
+                return "Not signed in with ChatGPT — use Settings → Sign in with ChatGPT (Plus/Pro subscription), then resend.";
             return "No API key saved for " + display + " — save one in Settings → API key (or set " + env + "), then resend.";
         }
 
         /// <summary>Auth-rejection (HTTP 401/403) naming the right key target for the current slug.</summary>
         public static string AuthRefusedMessage(string provider, string baseUrl, int code)
         {
+            try
+            {
+                if (CodexAuth.IsCodexUrl(baseUrl))
+                    return "ChatGPT sign-in expired or was revoked (HTTP " + code + ") — Sign in with ChatGPT again from Settings, then resend.";
+            }
+            catch { }
             string env = null, display = "the provider";
             try { env = KeyEnvFor(provider, baseUrl); } catch { env = null; }
             try { display = DisplayNameFor(provider, baseUrl); } catch { }
@@ -652,9 +683,12 @@ namespace Forge.Providers
             catch { }
             if (p == "anthropic") return "anthropic";
             if (p == "ollama") return "ollama";
+            if (p == "codex") return "codex";
             if (bu.Contains("integrate.api.nvidia.com")) return "nvidia";
             if (bu.Contains("openrouter.ai")) return "openrouter";
             if (bu.Contains("opencode.ai")) return bu.Contains("/zen/go") ? "opencode-go" : "opencode";
+            if (bu.Contains("ai-gateway.kilo.ai")) return "kilo";
+            if (bu.Contains("chatgpt.com/backend-api/codex")) return "codex";
             if (bu.Contains("api.deepseek.com")) return "deepseek";
             if (bu.Contains("api.openai.com")) return "openai";
             if (bu.Contains("localhost") || bu.Contains("127.0.0.1") || bu.Contains("::1")) return "ollama";

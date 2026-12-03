@@ -2153,6 +2153,8 @@ namespace Forge.SolidWorks
                     try { key = (string)msg.key; } catch { }
                     try { provider = (string)msg.provider; } catch { }
                     try { model = (string)msg.model; } catch { }
+                    if (string.Equals(SanitizeCustomSlug(provider), "codex", StringComparison.OrdinalIgnoreCase))
+                    { Send(new { type = "error", message = "Codex uses ChatGPT sign-in, not an API key — use Settings → Sign in with ChatGPT, then resend." }); return; }
                     if (string.IsNullOrWhiteSpace(key))
                     { Send(new { type = "answer", answer = "No key entered — staying on the keyless local path." }); return; }
                     try
@@ -2209,6 +2211,88 @@ namespace Forge.SolidWorks
                     catch (Exception ex) { Send(new { type = "error", message = "Couldn't remove the saved key (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
                 }
 
+                // ChatGPT (Codex) sign-in: browser PKCE flow. The host starts a localhost
+                // callback listener, returns the authorize URL for the panel to open, and
+                // completes the exchange in the background — the panel never sees secrets.
+                else if (action == "codexLogin")
+                {
+                    try
+                    {
+                        var pkce = Forge.Providers.CodexAuth.GeneratePkce();
+                        string state = Forge.Providers.CodexAuth.NewState();
+                        string redirectUri = "http://127.0.0.1:" + Forge.Providers.CodexAuth.OAuthPort + "/auth/callback";
+                        string url = Forge.Providers.CodexAuth.BuildAuthorizeUrl(redirectUri, pkce, state);
+                        string st = state, ru = redirectUri; var pc = pkce;
+                        Task.Run(async () =>
+                        {
+                            try
+                            {
+                                using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(5)))
+                                {
+                                    string code = await Forge.Providers.CodexAuth.WaitForCallbackAsync(Forge.Providers.CodexAuth.OAuthPort, st, cts.Token).ConfigureAwait(false);
+                                    if (string.IsNullOrWhiteSpace(code))
+                                    { Send(new { type = "codexLoginDone", ok = false, error = "Sign-in timed out or was cancelled — try again from Settings → Sign in with ChatGPT." }); return; }
+                                    try
+                                    {
+                                        await Forge.Providers.CodexAuth.ExchangeCodeAsync(code, ru, pc.Verifier, System.Threading.CancellationToken.None).ConfigureAwait(false);
+                                        Send(new { type = "codexLoginDone", ok = true });
+                                    }
+                                    catch (Exception ex) { Send(new { type = "codexLoginDone", ok = false, error = "ChatGPT sign-in failed (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                                }
+                            }
+                            catch (Exception ex) { Send(new { type = "codexLoginDone", ok = false, error = "ChatGPT sign-in failed (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                        });
+                        Send(new { type = "codexLogin", opened = true, url = url });
+                        try
+                        {
+                            // The panel (WebView2) cannot reliably pop an external browser,
+                            // so the host opens the ChatGPT authorize page directly.
+                            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+                        }
+                        catch (Exception ex) { Send(new { type = "answer", answer = "Couldn't open the browser (" + BoundDetail(ex.Message, 160) + ") — open this URL manually to sign in: " + url }); }
+                    }
+                    catch (Exception ex) { Send(new { type = "codexLoginDone", ok = false, error = "Couldn't start ChatGPT sign-in (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                }
+
+                // Headless alternative (parity with Kilo): the panel shows the user code,
+                // the host polls until approval, then stores the tokens.
+                else if (action == "codexDeviceLogin")
+                {
+                    Task.Run(async () =>
+                    {
+                        try
+                        {
+                            var start = await Forge.Providers.CodexAuth.DeviceFlowStartAsync(System.Threading.CancellationToken.None).ConfigureAwait(false);
+                            Send(new { type = "codexDevice", url = start.VerifyUrl, code = start.UserCode });
+                            using (var cts = new System.Threading.CancellationTokenSource(TimeSpan.FromMinutes(10)))
+                            {
+                                try
+                                {
+                                    await Forge.Providers.CodexAuth.DeviceFlowPollAsync(start, cts.Token).ConfigureAwait(false);
+                                    Send(new { type = "codexLoginDone", ok = true });
+                                }
+                                catch (OperationCanceledException) { Send(new { type = "codexLoginDone", ok = false, error = "Device sign-in timed out — the code expired; start over from Settings → Sign in with ChatGPT." }); }
+                                catch (Exception ex) { Send(new { type = "codexLoginDone", ok = false, error = "ChatGPT sign-in failed (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                            }
+                        }
+                        catch (Exception ex) { Send(new { type = "codexLoginDone", ok = false, error = "Couldn't start device sign-in (" + BoundDetail(ex.Message, 200) + ") — try again." }); }
+                    });
+                }
+
+                else if (action == "codexStatus")
+                {
+                    bool signedIn = false;
+                    try { signedIn = Forge.Providers.CodexAuth.IsSignedIn(); } catch { signedIn = false; }
+                    Send(new { type = "codexStatus", signedIn = signedIn });
+                }
+
+                else if (action == "codexLogout")
+                {
+                    try { Forge.Providers.CodexAuth.Clear(); } catch { }
+                    Send(new { type = "codexStatus", signedIn = false });
+                    Send(new { type = "answer", answer = "Signed out of ChatGPT — Sign in with ChatGPT again when you need Codex models." });
+                }
+
                 // Dynamic model list: the panel asks the host to GET {baseUrl}/models with the
                 // pasted key (no browser CORS issues, key never touches page storage) and returns
                 // the servable chat-model ids so the user picks from what's live right now.
@@ -2227,16 +2311,37 @@ namespace Forge.SolidWorks
                     // OpenAI-style Bearer /models list — fail fast with guidance instead of a raw HTTP error.
                     if (string.Equals(preset.Provider, "anthropic", StringComparison.OrdinalIgnoreCase))
                     { Send(new { type = "models", models = new string[0], modelMeta = new JArray(), error = "This endpoint has no OpenAI-style model list — add the model id under Custom models instead." }); return; }
-                    // Ollama and OpenCode Zen serve /models with no key (same exemption as
-                    // refreshModels): only keyed providers fail closed here. OpenCode's keyless
-                    // GET /models uses the literal bearer token "public" (free models only).
+                    // Ollama, OpenCode Zen, and Kilo serve /models with no key (same exemption
+                    // as refreshModels): only keyed providers fail closed here. OpenCode's keyless
+                    // GET /models uses the literal bearer token "public" (free models only);
+                    // Kilo's keyless list uses "anonymous" (rotating free tier only).
                     bool flocal = string.Equals(fslug, "ollama", StringComparison.OrdinalIgnoreCase)
-                               || string.Equals(fslug, "opencode", StringComparison.OrdinalIgnoreCase);
+                               || string.Equals(fslug, "opencode", StringComparison.OrdinalIgnoreCase)
+                               || string.Equals(fslug, "kilo", StringComparison.OrdinalIgnoreCase);
+                    // Codex serves a static subscription list (no /models on the backend):
+                    // listing never needs a key. Sign-in is enforced at run time instead.
+                    bool fcodex = string.Equals(fslug, "codex", StringComparison.OrdinalIgnoreCase);
+                    if (fcodex)
+                    {
+                        // Dynamic Codex roster (models.dev, Kilo-rule filtered; baked fallback).
+                        List<string> codexIds = null;
+                        try { codexIds = await Forge.Providers.CodexAuth.GetCodexModelIdsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false); }
+                        catch { codexIds = null; }
+                        if (codexIds == null || codexIds.Count == 0) codexIds = new List<string>(Forge.Providers.CodexAuth.AllowedModels);
+                        string fselx = null;
+                        try { var rcfgx = ReadForgeConfig(); string rmx = (string)rcfgx["model"]; if (!string.IsNullOrWhiteSpace(rmx)) fselx = rmx.Trim(); } catch { }
+                        if (string.IsNullOrWhiteSpace(fselx) || !codexIds.Exists(x => string.Equals(x, fselx, StringComparison.OrdinalIgnoreCase))) fselx = preset.Model;
+                        Send(new { type = "models", models = codexIds.ToArray(), modelMeta = ModelMetaArray(codexIds.ToArray(), fslug, null), selected = fselx });
+                        return;
+                    }
                     if (string.IsNullOrWhiteSpace(key)) key = StoredProviderKeyForSlug(fslug, preset.Provider);
                     if (string.IsNullOrWhiteSpace(key) && !flocal)
                     { Send(new { type = "models", models = new string[0], modelMeta = new JArray(), error = "nokey" }); return; }
                     // Always force "public" for keyless OpenCode Zen — a stale stored key would 401.
                     if (string.Equals(fslug, "opencode", StringComparison.OrdinalIgnoreCase)) key = "public";
+                    // Kilo: default to "anonymous", never force — a stored user key still wins
+                    // when present and unlocks the paid catalog + higher limits.
+                    if (string.Equals(fslug, "kilo", StringComparison.OrdinalIgnoreCase) && string.IsNullOrWhiteSpace(key)) key = "anonymous";
                     try
                     {
                         var ids = await FetchServableModels(preset.BaseUrl, (key ?? "").Trim(), fslug);
@@ -2305,6 +2410,10 @@ namespace Forge.SolidWorks
                         string dispName = ProviderFactory.DisplayNameFor(p, preset.BaseUrl);
                         string freeClause = string.Equals(slug, "opencode", StringComparison.OrdinalIgnoreCase)
                             ? " — no key needed, free models only (public)."
+                            : string.Equals(slug, "kilo", StringComparison.OrdinalIgnoreCase)
+                            ? " — no key needed, rotating free models (anonymous)."
+                            : string.Equals(slug, "codex", StringComparison.OrdinalIgnoreCase)
+                            ? " — ChatGPT Plus/Pro subscription required (Settings → Sign in with ChatGPT)."
                             : " — pick another model from the pill if you like.";
                         Send(new { type = "answer", answer = "Provider switched to " + dispName + " (" + slug + ") · " + (keptModel ?? preset.Model) + freeClause });
                     }
@@ -2328,7 +2437,24 @@ namespace Forge.SolidWorks
                         // under the openai-compatible client-id file) would 401 and read as nokey.
                         bool ropencode = string.Equals(rslug, "opencode", StringComparison.OrdinalIgnoreCase);
                         if (ropencode) key = "public";
-                        if (string.IsNullOrWhiteSpace(key) && !rlocal && !ropencode) throw new Exception("No key saved for " + (rslug ?? p) + " — save one in Settings → API key (or set " + (Forge.Providers.ProviderFactory.EnvSlug(rslug) == null ? "FORGE_PROVIDER_KEY" : "FORGE_PROVIDER_KEY_" + Forge.Providers.ProviderFactory.EnvSlug(rslug)) + "), then Refresh.");
+                        // Kilo keyless path: GET /models uses "anonymous" when no user key is
+                        // stored (rotating free tier). A stored key still wins when present.
+                        bool rkilo = string.Equals(rslug, "kilo", StringComparison.OrdinalIgnoreCase);
+                        if (rkilo && string.IsNullOrWhiteSpace(key)) key = "anonymous";
+                        // Codex serves the static subscription list: re-emit it on refresh.
+                        bool rcodex = string.Equals(rslug, "codex", StringComparison.OrdinalIgnoreCase);
+                        if (rcodex)
+                        {
+                            List<string> rcodexIds = null;
+                            try { rcodexIds = await Forge.Providers.CodexAuth.GetCodexModelIdsAsync(System.Threading.CancellationToken.None).ConfigureAwait(false); }
+                            catch { rcodexIds = null; }
+                            if (rcodexIds == null || rcodexIds.Count == 0) rcodexIds = new List<string>(Forge.Providers.CodexAuth.AllowedModels);
+                            string rselx = null;
+                            try { rselx = (string)cfg["model"]; } catch { rselx = null; }
+                            Send(new { type = "models", models = rcodexIds.ToArray(), modelMeta = ModelMetaArray(rcodexIds.ToArray(), rslug, null), selected = rselx });
+                            return;
+                        }
+                        if (string.IsNullOrWhiteSpace(key) && !rlocal && !ropencode && !rkilo) throw new Exception("No key saved for " + (rslug ?? p) + " — save one in Settings → API key (or set " + (Forge.Providers.ProviderFactory.EnvSlug(rslug) == null ? "FORGE_PROVIDER_KEY" : "FORGE_PROVIDER_KEY_" + Forge.Providers.ProviderFactory.EnvSlug(rslug)) + "), then Refresh.");
                         var ids = await FetchServableModels(baseUrl, (key ?? "").Trim(), rslug);
                         var rawMap = await FetchRawMapAsync(baseUrl, (key ?? "").Trim());
                         string rsel = null;
@@ -3277,7 +3403,7 @@ namespace Forge.SolidWorks
         //      {provider, baseUrl, model} -- the API key is NEVER in the file -- and stores the key via
         //      KeyStore (DPAPI, current-user). Presets match the README's student instructions exactly so
         //      the onboarding key box configures a real, working provider. ----
-        private static readonly string[] KnownSlugs = { "deepseek", "openrouter", "nvidia", "openai", "anthropic", "ollama", "opencode", "opencode-go" };
+        private static readonly string[] KnownSlugs = { "deepseek", "openrouter", "nvidia", "openai", "anthropic", "ollama", "opencode", "opencode-go", "kilo", "codex" };
 
         private static void SaveProviderKey(string provider, string key, string model = null)
         {
@@ -4116,8 +4242,8 @@ namespace Forge.SolidWorks
         {
             string p = (provider ?? "").Trim().ToLowerInvariant();
             return p == "openai-compatible" || p == "openai" || p == "deepseek" || p == "openrouter"
-                || p == "nvidia" || p == "ollama" || p == "opencode" || p == "opencode-go"
-                || p == "anthropic" || p == "xai" || p == "grok";
+                || p == "nvidia" || p == "ollama" || p == "opencode" || p == "opencode-go" || p == "kilo"
+                || p == "anthropic" || p == "xai" || p == "grok" || p == "codex";
         }
 
         // Map a stored provider/baseUrl back to the onboarding slug so settings can show it
@@ -4149,6 +4275,7 @@ namespace Forge.SolidWorks
             catch { }
             if (p == "anthropic") return "anthropic";
             if (p == "ollama") return "ollama";
+            if (p == "codex") return "codex";
             // Ollama presets store the client id "openai-compatible" with a localhost
             // baseUrl — map those back to the "ollama" slug so the settings dropdown,
             // pill, and key check round-trip instead of showing "openai-compatible".
@@ -4156,6 +4283,8 @@ namespace Forge.SolidWorks
             if (bu.Contains("integrate.api.nvidia.com")) return "nvidia";
             if (bu.Contains("openrouter.ai")) return "openrouter";
             if (bu.Contains("opencode.ai")) return bu.Contains("/zen/go") ? "opencode-go" : "opencode";
+            if (bu.Contains("ai-gateway.kilo.ai")) return "kilo";
+            if (bu.Contains("chatgpt.com/backend-api/codex")) return "codex";
             if (bu.Contains("api.deepseek.com")) return "deepseek";
             if (bu.Contains("api.openai.com")) return "openai";
             if (p == "openai-compatible") return "openai-compatible";
@@ -4420,15 +4549,24 @@ namespace Forge.SolidWorks
                     var data = JObject.Parse(text)["data"] as JArray;
                     if (data == null) throw new ProviderException("The provider returned a model list Forge couldn't read — try Refresh again; if it repeats, set the model manually.");
                     bool go = string.Equals(chatFilterSlug, "opencode-go", StringComparison.OrdinalIgnoreCase);
+                    bool kilo = string.Equals(chatFilterSlug, "kilo", StringComparison.OrdinalIgnoreCase);
                     string[] families = go ? OpenCodeGoChatFamilies
                         : (string.Equals(chatFilterSlug, "opencode", StringComparison.OrdinalIgnoreCase) ? OpenCodeChatFamilies : null);
+                    // Kilo AI gateway serves chat, embeddings, and speech models from one
+                    // list and rotates the zero-price set: keep only the free entries.
+                    string[] kiloNonChatHints = { "whisper", "transcrib", "tts", "text-to-speech" };
                     foreach (var e in data)
                     {
                         string id = (string)e["id"];
                         if (string.IsNullOrWhiteSpace(id)) continue;
                         string lc = id.ToLowerInvariant();
-                        bool skip = false;
-                        foreach (var h in NonChatModelHints) { if (System.Text.RegularExpressions.Regex.IsMatch(lc, "(?<![a-z0-9])" + h + "(?![a-z0-9])")) { skip = true; break; } }
+                    bool skip = false;
+                    foreach (var h in NonChatModelHints) { if (System.Text.RegularExpressions.Regex.IsMatch(lc, "(?<![a-z0-9])" + h + "(?![a-z0-9])")) { skip = true; break; } }
+                    if (!skip && kilo)
+                    {
+                        foreach (var h in kiloNonChatHints) { if (System.Text.RegularExpressions.Regex.IsMatch(lc, "(?<![a-z0-9])" + h + "(?![a-z0-9])")) { skip = true; break; } }
+                    }
+                    if (!skip && kilo && !IsKiloFreeEntry(e, id)) skip = true;
                     if (!skip && families != null)
                     {
                         string name = lc;
@@ -4489,6 +4627,8 @@ namespace Forge.SolidWorks
                 case "openrouter": return new ProviderPreset("openai-compatible", "https://openrouter.ai/api/v1", "openai/gpt-4o-mini");
                 case "opencode":   return new ProviderPreset("openai-compatible", "https://opencode.ai/zen/v1", "glm-5.3-flash");
                 case "opencode-go": return new ProviderPreset("openai-compatible", "https://opencode.ai/zen/go/v1", "glm-5.3-flash");
+                case "kilo":       return new ProviderPreset("openai-compatible", "https://ai-gateway.kilo.ai/api/v1", "kilo-auto/free");
+                case "codex":      return new ProviderPreset("codex", "https://chatgpt.com/backend-api/codex", "gpt-5.5");
                 case "nvidia":     return new ProviderPreset("openai-compatible", "https://integrate.api.nvidia.com/v1", "moonshotai/kimi-k3.1-pro");
                 case "openai":     return new ProviderPreset("openai-compatible", "https://api.openai.com/v1", "gpt-6-luna"); // gpt-4o-mini snapshot shuts down 2027-01-14
                 case "anthropic":  return new ProviderPreset("anthropic", "https://api.anthropic.com/v1", "claude-3-5-sonnet-20241022");
@@ -7096,19 +7236,55 @@ namespace Forge.SolidWorks
             return clean.ToArray();
         }
 
+        // Kilo AI gateway free-tier gate: the rotating zero-price set is authoritative
+        // in the catalog entry (isFree, or prompt+completion pricing of 0). The id markers
+        // (:free, /free, -free) are a fallback for entries without pricing data — e.g. the
+        // glyph-cluster free model, which carries no free marker in its id.
+        private static bool IsKiloFreeEntry(JToken entry, string id)
+        {
+            try
+            {
+                var o = entry as JObject;
+                if (o != null)
+                {
+                    JToken isf = o["isFree"];
+                    if (isf != null && isf.Type == JTokenType.Boolean && (bool)isf) return true;
+                    JObject p = Forge.Providers.ProviderFactory.ModelInfo("kilo", id ?? "", o)["pricing"] as JObject;
+                    if (p != null)
+                    {
+                        bool hasIn = p["input"] != null && p["input"].Type != JTokenType.Null;
+                        bool hasOut = p["output"] != null && p["output"].Type != JTokenType.Null;
+                        if (hasIn || hasOut)
+                        {
+                            double din = 1, dout = 1;
+                            try { if (hasIn) din = (double)p["input"]; } catch { din = 1; }
+                            try { if (hasOut) dout = (double)p["output"]; } catch { dout = 1; }
+                            if ((!hasIn || din == 0) && (!hasOut || dout == 0)) return true;
+                            return false;
+                        }
+                    }
+                }
+            }
+            catch { }
+            string m = (id ?? "").Trim().ToLowerInvariant();
+            return m.Contains(":free") || m.Contains("/free") || m.Contains("-free");
+        }
+
         private static bool IsFreeModel(string id, string slug)
         {
             string m = (id ?? "").Trim().ToLowerInvariant();
-            if (m.Contains("-free") || m.Contains(":free") || m.Contains("free-")) return true;
+            if (m.Contains("-free") || m.Contains(":free") || m.Contains("free-") || m.Contains("/free")) return true;
             if (string.Equals(slug, "opencode", StringComparison.OrdinalIgnoreCase) && m.Contains("flash")) return true;
             return false;
         }
+
+        // (Codex roster lives in CodexAuth: baked ALLOWED_MODELS + live models.dev admissions.)
 
         private static bool IsByokSlug(string slug)
         {
             string s = (slug ?? "").Trim().ToLowerInvariant();
             if (s.Length == 0) return true;
-            if (s == "opencode" || s == "ollama") return false;
+            if (s == "opencode" || s == "ollama" || s == "kilo" || s == "codex") return false;
             return true;
         }
 
@@ -7154,6 +7330,31 @@ namespace Forge.SolidWorks
                 try { reasoning = ProviderFactory.IsReasoningModel(id); } catch { }
                 try { temperature = ProviderFactory.SupportsTemperature(id); } catch { }
             }
+            // Kilo free tier is data-driven (rotating zero-price set), not id-driven:
+            // mark free from the catalog entry so unmarked free models (glyph-cluster)
+            // still badge correctly. Never unmarks: id-matched models stay free.
+            try
+            {
+                if (!free && string.Equals(slug, "kilo", StringComparison.OrdinalIgnoreCase) && raw != null
+                    && IsKiloFreeEntry(raw, id)) free = true;
+            }
+            catch { }
+            // Codex subscription context: live catalog windows when known (models.dev limits;
+            // gpt-5.5 pinned to Kilo's 400k/128k Codex override), else the shared defaults.
+            try
+            {
+                if (string.Equals(slug, "codex", StringComparison.OrdinalIgnoreCase))
+                {
+                    var wins = Forge.Providers.CodexAuth.GetKnownWindows();
+                    string kl = (id ?? "").Trim().ToLowerInvariant();
+                    Tuple<int, int> w = null;
+                    if (!string.IsNullOrEmpty(kl) && wins != null && wins.TryGetValue(kl, out w) && w != null && w.Item1 > 0)
+                    {
+                        window = w.Item1; exact = true; maxOut = w.Item2 > 0 ? w.Item2 : maxOut;
+                    }
+                }
+            }
+            catch { }
             if (pricing == null) pricingUnknown = true;
             bool effortSupported = false;
             try

@@ -110,11 +110,17 @@ Forge reads chat settings from `%APPDATA%\Forge\config.json`. **Provider API key
 | `anthropic` | `FORGE_PROVIDER_KEY_ANTHROPIC` |
 | `opencode` | `FORGE_PROVIDER_KEY_OPENCODE` (also `OPENCODE_API_KEY`, Kilo parity; no key → `public`, free models only) |
 | `opencode-go` | `FORGE_PROVIDER_KEY_OPENCODE_GO` (also `OPENCODE_API_KEY`, Kilo parity; key required → `OpenCode Go subscription required`, never `public`) |
+| `kilo` | `FORGE_PROVIDER_KEY_KILO` (optional; no key → `anonymous`, rotating free models only) |
+| `codex` | — (ChatGPT Plus/Pro subscription; Settings → Sign in with ChatGPT, no API key) |
 | `ollama` | — (local, no key) |
 
 `opencode` targets the OpenCode Zen gateway at `https://opencode.ai/zen/v1` using OpenAI-compatible chat completions. Scope: the chat-completions model families (`glm` / `kimi` / `minimax` / `deepseek` / `qwen` / `grok` / `nemotron` / `ling` / `mimo` / `big-pickle`, per `OpenCodeChatFamilies`) — zen's GPT-family models use `/v1/responses` and claude/qwen-plus use `/v1/messages`, which the `opencode` preset does not implement (those wire paths exist only on `opencode-go`). No key is required: the gateway serves zero-cost models with the `public` bearer token.
 
 `opencode-go` targets the sibling OpenCode Go subscription gateway at `https://opencode.ai/zen/go/v1` and routes per model id (`ProviderFactory.WirePathFor` / `ResolveFor`): chat-completions families (`glm` / `kimi` / `deepseek` / `mimo` / `longcat` / `hy` / `space-bunny` / `minimax`, per `OpenCodeGoChatFamilies` — digit-suffixed ids such as `hy3-preview`, `hy4` and `minimax-m3` are grouped under their leading family) stay on OpenAI-compatible chat; Responses-only `grok-*`, `gpt-*-luna`, `muse-spark-*` go through the `OpenAiResponsesClient` (POST `<base>/responses`, `IsResponsesModel`); Messages-only `qwen3.7`/`3.8` and `qwen3.*-max/plus`, `jev`, `claude-*`, `gemini-*` go through `AnthropicClient` pointed at the zen/go base URL (`IsGoMessagesModel`). The model picker lists all three families (the family filter admits any id whose wire path is not `chat`). A paid subscription key is still required (no `public` fallback — with no key Forge refuses with `OpenCode Go subscription required`), and `x-opencode-session` is now stamped per run (`ProviderOptions.SessionId` preferred over the static provider, so concurrent runs never share a session id). Subscription usage/limits are surfaced through the `usageGo` panel→host action: with `opencode-go` active the context popover shows a Usage affordance that posts `{action:"usageGo"}`, and the host replies `{type:"usageGo", meters:{rolling,weekly,monthly}, rawAvailable}` (or an `error` when the provider is not opencode-go / no key / no subscription), rendered as a compact card with percent used, status (`ok` / `rate-limited`) and localized reset time per meter — three meters, no spend/cost breakdown — plus a "limits not reported by the gateway" note when `rawAvailable` is false. Unknown Go model ids use the approximate 128k context-window fallback — no per-model window numbers are invented.
+
+`kilo` targets the Kilo AI gateway at `https://ai-gateway.kilo.ai/api/v1` using OpenAI-compatible chat completions. No key is required: the gateway serves a rotating zero-price set with the `anonymous` bearer token (default model `kilo-auto/free`, the gateway's free auto-router). The model picker lists only the free entries — filtered live from `GET /models` by `isFree` / zero pricing / `:free`-style ids plus the shared non-chat guards — and badges them from the same catalog data, so unmarked free models (e.g. `stealth/glyph-cluster`) still show correctly. A saved `FORGE_PROVIDER_KEY_KILO` is honored when present and unlocks the paid catalog + higher limits (never forced to `anonymous`; contrast `opencode`, which always forces `public`).
+
+`codex` is the ChatGPT Plus/Pro subscription path (Kilo parity with Kilo's Codex provider): OAuth 2.0 PKCE against `https://auth.openai.com` (same client id and scopes as Kilo), tokens stored DPAPI-encrypted, and transport through the Codex Responses endpoint `https://chatgpt.com/backend-api/codex/responses` with the OAuth access token plus the `ChatGPT-Account-Id` header. No API key is involved — `saveKey` refuses `codex`, and there is no `FORGE_PROVIDER_KEY_CODEX`. Sign in from Settings → Sign in with ChatGPT (browser flow on localhost:1455, or the headless device code at `chatgpt.com/codex/device`); the picker serves a live roster: Kilo's allow-list plus models.dev admissions under Kilo's rule (gpt major > 5 or 5.minor > 4, minus `gpt-5.5-pro`/`gpt-5.6`, chat type only, never deprecated), cached 24h with baked fallback. Runs refresh an expired access token automatically; a revoked refresh token reports "sign in again". Context windows come from the catalog when known (`gpt-5.5` pinned to Kilo's 400k/128k Codex override).
 
 Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom slug like `corp-gw` maps to `FORGE_PROVIDER_KEY_CORP_GW` (`openai-compatible` is a reserved built-in slug — never use it as a custom slug).
 
@@ -126,6 +132,8 @@ Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom 
 | `openai` | `openai-compatible` |
 | `opencode` | `openai-compatible` |
 | `opencode-go` | `openai-compatible` |
+| `kilo` | `openai-compatible` |
+| `codex` | `codex` |
 | `ollama` | `openai-compatible` |
 | `anthropic` | `anthropic` |
 | `corp-gw` (custom example) | `openai-compatible` (or `anthropic`, per the custom `kind`) |
@@ -141,7 +149,7 @@ Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom 
    }
    ```
 
-`smallModel` is optional: rewrite chores (enhance, compaction summaries) use it when set, else a built-in cheap default per provider (DeepSeek→`deepseek-flash`, OpenAI→`gpt-6-luna`, Anthropic→`claude-haiku-4-5`; OpenCode Zen / OpenCode Go→`glm-5.3-flash`, the live-catalog default), else the current model.
+`smallModel` is optional: rewrite chores (enhance, compaction summaries) use it when set, else a built-in cheap default per provider (DeepSeek→`deepseek-flash`, OpenAI→`gpt-6-luna`, Anthropic→`claude-haiku-4-5`; OpenCode Zen / OpenCode Go→`glm-5.3-flash`, the live-catalog default; Kilo→`kilo-auto/free`, the gateway's free auto-router), else the current model.
 
 2. Set the provider API key as an environment variable — never in the config file:
 
@@ -157,6 +165,8 @@ Slugs normalize to uppercase with non-alphanumerics as underscores, so a custom 
 | OpenRouter | `openai-compatible` | `https://openrouter.ai/api/v1` |
 | OpenCode Zen | `openai-compatible` | `https://opencode.ai/zen/v1` |
 | OpenCode Go | `openai-compatible` | `https://opencode.ai/zen/go/v1` |
+| Kilo | `openai-compatible` | `https://ai-gateway.kilo.ai/api/v1` |
+| Codex (ChatGPT) | `codex` | `https://chatgpt.com/backend-api/codex` |
 | NVIDIA NIM | `openai-compatible` | `https://integrate.api.nvidia.com/v1` |
 | Ollama (local) | `openai-compatible` | `http://localhost:11434/v1` |
 

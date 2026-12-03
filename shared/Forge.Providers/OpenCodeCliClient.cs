@@ -106,7 +106,11 @@ namespace Forge.Providers
             }
             catch (Exception ex) { throw new ProviderException("Provider request failed (temporary workspace could not be created) — try again. (detail: " + Truncate(ex.Message) + ")", ex); }
             bool viaCmd = exe.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || exe.EndsWith(".bat", StringComparison.OrdinalIgnoreCase);
-            string args = BuildArgs(bare, sid, prompt, viaCmd);
+            // Prompt is delivered via stdin (CLI reads the message from stdin when no
+            // message arg is given). Never put user content in argv: Windows caps the
+            // command line at 32767 chars (cmd.exe at 8191) and Forge's real prompts
+            // (system + CAD context + history) exceed that, which hung runs.
+            string args = BuildArgs(bare, sid);
             var psi = new ProcessStartInfo();
             if (viaCmd)
             {
@@ -139,7 +143,23 @@ namespace Forge.Providers
                 proc.StartInfo = psi;
                 try { proc.Start(); }
                 catch (Exception ex) { throw new ProviderException("OpenCode CLI could not be started (" + Truncate(ex.Message) + ") — reinstall the OpenCode CLI and try again.", ex); }
-                try { proc.StandardInput.Close(); } catch { }
+                Task stdinTask = null;
+                try
+                {
+                    string stdinPrompt = prompt ?? "";
+                    StreamWriter stdinWriter = null;
+                    try { stdinWriter = proc.StandardInput; } catch { stdinWriter = null; }
+                    if (stdinWriter != null)
+                    {
+                        stdinTask = Task.Run(async () =>
+                        {
+                            try { await stdinWriter.WriteAsync(stdinPrompt).ConfigureAwait(false); }
+                            catch { }
+                            try { stdinWriter.Close(); } catch { }
+                        });
+                    }
+                }
+                catch { try { proc.StandardInput.Close(); } catch { } }
                 timer = new Timer(delegate(object state) { timedOut = true; KillTree(proc); }, null, CliTimeout, Timeout.InfiniteTimeSpan);
                 if (timedOut) { KillTree(proc); throw new ProviderException(TimeoutMessage); }
                 var err = new StringBuilder(1024);
@@ -171,6 +191,10 @@ namespace Forge.Providers
                 catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                 catch (ObjectDisposedException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
                 catch (IOException) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
+                // Prompt was handed to stdin above; by stdout-EOF the write has
+                // completed or faulted (proc death breaks the pipe). Observe it here
+                // so a failed delivery surfaces via the exit-code/output checks below.
+                try { if (stdinTask != null) await stdinTask.ConfigureAwait(false); } catch { }
                 ct.ThrowIfCancellationRequested();
                 if (timedOut) throw new ProviderException(TimeoutMessage);
                 try
@@ -336,17 +360,13 @@ namespace Forge.Providers
             return m.Trim();
         }
 
-        private static string BuildArgs(string bare, string sid, string prompt, bool viaCmd)
+        private static string BuildArgs(string bare, string sid)
         {
-            string p = prompt ?? "";
-            if (viaCmd) p = p.Replace("%", "%%");
             var sb = new StringBuilder();
             sb.Append("run --standalone --model ");
             sb.Append(QuoteArg("opencode/" + bare));
             sb.Append(" --format json --archived");
             if (!string.IsNullOrWhiteSpace(sid)) { sb.Append(" --session "); sb.Append(QuoteArg(sid.Trim())); }
-            sb.Append(" -- ");
-            sb.Append(QuoteArg(p));
             return sb.ToString();
         }
 
