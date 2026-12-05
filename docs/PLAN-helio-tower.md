@@ -1,0 +1,186 @@
+# Plan: HelioPure Tower — gravity-fed seawater distillation
+
+**Status: design and CAD build in progress.** The intended application is
+seawater to household drinking water. This plan is not a certified treatment
+specification and no tower performance or water quality has been demonstrated.
+The independent [Halo80 checkpoint](../HelioPure_Halo/checkpoints/Halo80_2026-12-04_pre_tower/CHECKPOINT.md)
+preserves the preceding atmospheric-water assembly.
+
+## Design objective and physical principle
+
+Build one vertical all-in-one tower with a top raw-seawater feed, a stack of
+reusable seven-cell honeycomb modules, and one enclosed product reservoir at the
+bottom. Feed water moves down alternating, stepped channels by gravity. Each
+stage spreads saline water across fine distribution grooves and a wetting layer;
+a vapor-selective barrier and an isolated condenser provide the desalination
+barrier. Distillate flows down a **separate** clean-water manifold to the bottom
+reservoir. Concentrated brine follows a separate drain to an external, appropriate
+disposal point. The salt path must never join the product path.
+
+The grooves distribute flow and can shorten transport distances; they do **not**
+by themselves reject dissolved sodium. The proposed salt separation is evaporation
+and condensation, with a hydrophobic vapor barrier and droplet control to reduce
+liquid carryover. Membrane wetting, leaks, aerosols and volatile contaminants can
+defeat that separation. Gravity circulates the feed inside the tower, but feed
+must be raised to the top and heat and cooling are still required. A meter of
+seawater head is only about 0.10 bar; seawater reverse osmosis typically uses
+roughly 55–69 bar, so a gravity-only RO cartridge would not meet this application.
+[US DOE desalination overview](https://www.energy.gov/cmei/ito/desalination-basics),
+[DOE pressure comparison](https://www.energy.gov/sites/default/files/2019/09/f66/73355-7.pdf).
+
+The geometry is informed by published work on [salt-rejecting passive solar
+distillation](https://arxiv.org/abs/2305.09853), [multistage heat reuse](https://www.nature.com/articles/s41467-025-64897-8)
+and [multicellular salt-management architecture](https://www.nature.com/articles/s41467-026-75913-w).
+These are inspiration and research evidence, not performance specifications for
+the tower. The prior Halo80 proof checks projected regions in the previous
+assembly; it does not prove this tower's packing or performance. A new,
+[machine-checked coordinate certificate](../HelioPure_Halo/HaloTower/tower_layout_certificate.lean)
+checks the seven tower cell centers. It does not formalize SolidWorks geometry,
+fluid paths, heat transfer, sodium rejection or safety.
+
+## Preliminary design case
+
+Use **10 L/day of product** as a provisional household drinking-water design
+target, not a claim that this meets all household needs. Screen against feed at
+35 g/L total salt and 10,500 mg/L sodium, with 25% water recovery. Under an
+assumed 99.9% salt and sodium rejection, the ideal mass balance is:
+
+| Quantity | Conditional value |
+|---|---:|
+| Raw seawater | 40 L/day |
+| Product | 10 L/day |
+| Brine reject | 30 L/day |
+| Brine total salt | about 46.7 g/L |
+| Product sodium | 10.5 mg/L if the sodium target is actually met |
+
+The feed composition, recovery and rejection are assumptions to test. Sodium
+alone does not determine whether water is safe. Feed pretreatment, barrier
+integrity, microbes, volatile chemicals, boron, product storage, remineralization
+and disinfection require a source-specific water-safety design and independent
+testing. [WHO desalination safety guidance](https://www.who.int/publications/i/item/WHO-HSE-WSH-11.03).
+
+For an illustrative 500 W heater operating eight hours, the heat input is
+14.4 MJ/day. Ten liters of vaporization at an assumed 2.45 MJ/L entails 24.5 MJ
+of latent transfer, so an effective gain-output ratio of at least **1.70** is
+needed before sensible heat and other losses. This requires measured heat reuse;
+an eight-layer drawing is not evidence that the tower achieves it. A hypothetical
+1 m² collector receiving 4.5 kWh/m²/day and delivering 65% as useful heat would
+require a ratio of at least 2.33 before losses. The heater, collector and cooling
+requirements must be engineered to the actual site. A compact tower's top area
+alone must not be treated as a 1 m² solar collector.
+
+The modeled top feed vessel has about 11.9 L of gross geometric capacity; the
+bottom product vessel has about 14.6 L before allowances for headspace, outlets
+and usable volume. At 40 L/day of feed, the top vessel would require at least
+3.37 full-volume equivalents per day, plus a way to lift or supply the source
+water. The usability and energy cost of filling are not yet engineered.
+
+The actual channel and header openings expose approximately 0.0258 m² over
+56 cells. If that were the only wet membrane area, the 10 L/day target over
+eight hours would require about 48.4 L/m²/hour. A proposed porous wick under
+each membrane could spread water across up to about 0.149 m² in total, lowering
+the required flux to about 8.4 L/m²/hour **if fully wet and active**. Neither
+wetting nor vapor flux is demonstrated. The CAD wick and membrane are solid
+envelopes; their pores, transport properties and liquid-entry pressure are
+not represented.
+
+## Intended architecture
+
+```mermaid
+flowchart TD
+    F[Top seawater feed] --> P[Coarse and fine pretreatment]
+    P --> S[Eight gravity-fed honeycomb layers]
+    S --> B[Concentrated brine drain]
+    H[Controlled heat input] --> S
+    S -->|Water vapor| C[Isolated condensers and cooling]
+    C -->|Condensate only| D[Off-spec diversion and post-treatment]
+    D --> T[Bottom product reservoir]
+```
+
+The drawing is a process concept, not a verified piping and instrumentation
+diagram. The product manifold must remain physically separate from brine.
+
+1. **Feed and pretreatment:** refillable top feed vessel, removable coarse screen,
+   replaceable fine prefilter, air break, level/overflow control and accessible
+   service isolation. These elements protect the process; they are not sodium filters.
+2. **Layer-cake core:** eight nominal stages, each with seven hexagonal cells in
+   the established center-plus-six arrangement. Feed should be distributed to
+   the seven cells **in parallel**, then cascade down to the next stage. The
+   cell surfaces are stepped by 2 mm and stages by 65 mm. No working feed or
+   reject manifolds, interstage cascade connections or overflow controls have
+   yet been modeled. Each stage needs a separately sealed brine boundary,
+   cleanable surfaces and a drainable vapor space. Stage count is a design
+   variable until the thermal balance is proven.
+3. **Microfluidic distribution:** four nominal 1.2 mm-wide × 0.8 mm-deep grooves
+   in each reusable cell, with protected inlet and outlet distribution. These are
+   proposed **actual CAD grooves**, not a nanoscale-selective membrane model.
+   An equal-flow, fully developed closed-channel screen for 28 parallel 45 mm
+   grooves at the assumed feed rate gives about 83 Pa (8.2 mm of seawater head)
+   per stage. In contrast, seven identical cells in series at the same flow
+   would need about 4,051 Pa, or 403 mm of head, for the straight channels alone;
+   the 12 mm total step across cells cannot supply it. This rules out assuming
+   a seven-cell serial path will meet the target. Both estimates exclude
+   manifolds, bends, partial wetting, unequal distribution and fouling; the
+   complete hydraulic design is unverified.
+4. **Thermal separation:** a controllable, isolated heat-input module and
+   adjacent vapor/condenser layers intended to transfer condensation heat to
+   the next stage. Model real, continuous heat-transfer interfaces and separate
+   brine, vapor and distillate channels. The current polymer bed and ring contact
+   are layout placeholders, not evidence of adequate heat transfer to the next
+   stage. Provide a terminal heat sink, thermal
+   insulation, pressure relief and over-temperature protection. Any electric
+   components require an appropriately certified wet-location design.
+5. **Product train:** independent condensate gutters and manifold, normally
+   diverting off-spec product away from the clean tank, with conductivity and
+   temperature monitoring. Conductivity is an operational salt indicator, not
+   a complete safety test. Specify validated post-treatment and remineralization
+   only after feed and product testing; do not mix raw seawater into product.
+6. **Waste and service:** isolated brine drain, removable scaling-prone modules,
+   clean-in-place access, replaceable seals and safe handling of concentrate.
+   Disposal must suit the site and local requirements.
+
+## CAD build sequence
+
+- **Current concept:** the new `HelioPure_Halo/HaloTower/` project has a native
+  eight-stage assembly, a separate open-stage detail, real cell grooves and
+  ports, stepped supports, conceptual wick/membrane/edge seals, condensers,
+  gutter and downcomer envelopes, a top feed vessel and one bottom product
+  vessel. Current placements are fixed, not mechanically mated. SolidWorks
+  reports no overlapping solids, which does not establish a leak-tight or
+  functional assembly. See the project build-status file for exact counts and
+  limitations.
+- **Complete the fluid paths:** design two physically separate parallel-cell
+  manifolds in each stage; connect them in a descending cascade with controlled
+  brine overflow and a drain. Add sealed ports, vents and service access. The
+  current downcomers are narrow 1.0 mm bore layout placeholders, have unsealed
+  clearance gaps and interstage falls, and need a larger, vented, cleanable,
+  pressure-tested redesign. Do not treat their geometry as an isolated potable
+  path.
+- **Complete separation and heat recovery:** specify actual wick and hydrophobic
+  membrane materials, perimeter compression and leak tests; design continuous
+  heat-transfer interfaces, a heat source, terminal cooling, controls, guards,
+  reliefs and cleaning. Verify that materials tolerate seawater, temperature,
+  cleaning chemistry and intended contact with drinking water.
+- **Complete service and commercial design:** add pretreatment, source-feed
+  lifting, concentrate handling, off-spec diversion, post-treatment, tank outlet,
+  level controls, food-contact components, fasteners and structural support.
+  Model maintenance clearances and estimate product cost using measured output.
+  Use the inherited 80-distinct-part goal for meaningful designs and reusable
+  hardware, not decorative part-count padding.
+- **Verify releases:** check native references, interferences, critical contacts,
+  seals, gravity elevations, service access and STEP reimport. Document fixed
+  versus mated components and every simplified or omitted geometry.
+
+## Release gates and calculations
+
+[analyze_tower.py](../HelioPure_Halo/HaloTower/analyze_tower.py) generates the
+[mass, heat and channel screen](../HelioPure_Halo/HaloTower/tower_sizing_screen.json).
+Before any performance or drinking-water claim, test stage heat balance and
+actual gain-output ratio, 24-hour yield, sodium and other contaminant rejection,
+water quality, hydraulic distribution, fouling, membrane wetting, brine disposal,
+cleaning, structure, electrical safety and lifetime cost. A qualified water
+professional must define the applicable site-specific treatment and verification.
+For commercial viability compare measured lifetime cost per liter against a
+specified alternative, including capital, energy, maintenance, membrane
+replacement, source-water lifting, brine disposal, testing and labor. No lower
+cost or output claim is established by the present concept.

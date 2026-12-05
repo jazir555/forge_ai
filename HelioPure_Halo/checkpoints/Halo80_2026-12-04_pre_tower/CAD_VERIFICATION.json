@@ -1,0 +1,23 @@
+{
+  "core_instances": 117,
+  "panel_subassemblies": 4,
+  "parts_per_panel": 68,
+  "physical_part_instances": 389,
+  "distinct_part_files": 80,
+  "all_referenced_part_files_exist": true,
+  "panel_transforms_match_manifest": true,
+  "central_and_panel_gel_dimensions_match_layout_assumptions": true,
+  "all_components_fixed_without_mates": true,
+  "base_mount_insert_contacts_checked": 8,
+  "step_ap214_unique_breps": 80,
+  "step_hierarchical_occurrences": 189,
+  "scope": "CAD snapshot, nominal geometry and STEP text only; not engineering validation.",
+  "live_nested_inventory_matches_snapshot": true,
+  "step_reimport_top_level_components": 121,
+  "step_reimport_bbox_mm": [
+    1226.0,
+    493.0,
+    1126.0
+  ],
+  "step_reimport_interferences": 0
+}

@@ -1,0 +1,76 @@
+{
+  "assumptions": {
+    "product_l_day_target": 10.0,
+    "recovery_fraction_assumed": 0.25,
+    "seawater_total_salt_g_l_assumed": 35.0,
+    "feed_sodium_mg_l_assumed": 10500.0,
+    "salt_and_sodium_rejection_fraction_target": 0.999
+  },
+  "mass_balance": {
+    "feed_l_day": 40.0,
+    "brine_reject_l_day": 30.0,
+    "product_salt_g_l_if_target_met": 0.03500000000000003,
+    "product_sodium_mg_l_if_target_met": 10.500000000000009,
+    "brine_salt_g_l_if_target_met": 46.655,
+    "note": "Ideal salt balance only; no prediction of actual rejection, recovery, other contaminants or product safety."
+  },
+  "energy_screen": {
+    "latent_mj_l_assumed": 2.45,
+    "product_latent_mj_day": 24.5,
+    "heater_w_assumed": 500.0,
+    "heater_hours_day_assumed": 8.0,
+    "heater_input_mj_day": 14.4,
+    "minimum_effective_gain_output_ratio_before_losses": 1.7013888888888888,
+    "solar_insolation_kwh_m2_day_assumed": 4.5,
+    "solar_aperture_m2_assumed": 1.0,
+    "solar_useful_heat_fraction_assumed": 0.65,
+    "solar_useful_heat_mj_day": 10.530000000000001,
+    "minimum_effective_gain_output_ratio_at_solar_assumptions_before_losses": 2.326685660018993,
+    "note": "No stage heat-transfer model, heat leak, sensible heat, fouling, or cooling validation; GOR is a necessary screening requirement."
+  },
+  "gravity_and_channels": {
+    "one_m_seawater_static_head_bar": 0.1005525,
+    "rectangular_channel_width_mm": 1.2,
+    "height_mm": 0.8,
+    "length_mm": 45.0,
+    "parallel_channels_assumed": 28,
+    "feed_hours_day_assumed": 8.0,
+    "viscosity_pa_s_assumed": 0.0011,
+    "reynolds_approx": 46.221139971139976,
+    "channel_pressure_drop_pa_approx": 82.68309344211822,
+    "channel_head_mm_approx": 8.222877943573579,
+    "seven_cells_serial_pressure_drop_pa_approx": 4051.471578663793,
+    "seven_cells_serial_head_mm_approx": 402.92101923510535,
+    "nominal_12mm_step_head_pa": 120.663,
+    "note": "Fully developed laminar closed-channel estimate with equal flow; not an estimate of complete device head or actual salt rejection."
+  },
+  "geometry_area_screen": {
+    "stages": 8,
+    "cells_per_stage": 7,
+    "channel_and_header_open_area_mm2_per_cell": 460.8,
+    "total_open_area_m2_if_only_grooves_wet": 0.0258048,
+    "required_flux_l_m2_h_if_only_grooves_wet": 48.4406001984127,
+    "nominal_inner_wick_area_mm2_per_cell": 2660.4300404257956,
+    "total_wick_area_m2_if_fully_wet": 0.14898408226384455,
+    "required_flux_l_m2_h_if_full_wick_active": 8.390158069278183,
+    "note": "Geometric upper bounds, not active-area or yield predictions. Require membrane vapor flux, full wetting, seals and heat-transfer tests."
+  },
+  "p2_manifold_illustrative_screen": {
+    "rectangular_manifold_width_mm": 6,
+    "rectangular_manifold_depth_mm": 2,
+    "assumed_length_per_manifold_mm": 300,
+    "full_stage_flow_l_h_assumed": 5.0,
+    "one_manifold_full_flow_pressure_drop_pa": 145.042194092827,
+    "longest_sleeve_bore_mm": 1.2,
+    "longest_sleeve_length_mm": 16.2,
+    "one_sleeve_equal_flow_pressure_drop_pa": 69.47239579408132,
+    "two_manifolds_two_sleeves_one_cell_head_mm_approx": 50.890059741521576,
+    "note": "Illustrative laminar components, not a network solution; excludes entrance losses, feed risers, connections, unequal flows, air, fouling and changes in stage flow."
+  },
+  "gross_vessel_capacity_screen": {
+    "feed_tank_l": 11.880168238998824,
+    "product_tank_l": 14.595635265055696,
+    "ideal_full_feed_tank_equivalents_per_day": 3.366955685753059,
+    "note": "Cylindrical geometric capacities, before usable-volume allowances, internals, vents or operation."
+  }
+}

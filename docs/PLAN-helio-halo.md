@@ -1,5 +1,13 @@
 # Plan: HelioPure Halo — Sculptural Solar Atmospheric-Water Harvester
 
+## Current pivot — seawater tower
+
+The current project direction is the all-in-one gravity-fed seawater
+distillation tower described in [PLAN-helio-tower.md](PLAN-helio-tower.md).
+The preceding 80-part design is independently preserved in the
+[Halo80 checkpoint](../HelioPure_Halo/checkpoints/Halo80_2026-12-04_pre_tower/CHECKPOINT.md).
+The revisions below are retained as historical context.
+
 ## Halo80 revision — 2026-12-04
 
 The current concept adds four reusable solar-sorbent panels around the Halo50

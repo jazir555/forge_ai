@@ -3,7 +3,8 @@
 **Development concept, not a production release or validated water purifier.** The full design contains 80 distinct part files and 389 physical part instances: 117 inherited core parts plus four 68-part panel instances. Each panel has 30 new part designs and reuses the core's M4 bolt design. Assembly files are not counted as parts.
 
 - [Native assembly](HelioPure_Halo80.SLDASM), [panel subassembly](W80_PANEL.SLDASM), [STEP AP214](HelioPure_Halo80_AP214.step), and [isometric view](views/halo80_iso.png).
-- [Design and cost basis](ARCHITECTURE.md), [scale calculation](scale_analysis.json), [test plan](PROTOTYPE_TEST_PLAN.md), and [CAD verification record](CAD_VERIFICATION.json).
+- [Capture-phase view](views/halo80_capture_iso.png) and [capture-state assembly](HelioPure_Halo80_Capture.SLDASM) show the four panel covers removed while the core cover remains fitted. This is a separate illustrative state; it does not simulate cover motion or storage.
+- [Design and cost basis](ARCHITECTURE.md), [scale calculation](scale_analysis.json), [test plan](PROTOTYPE_TEST_PLAN.md), [Lean certificate](layout_certificate.lean), [CAD verification record](CAD_VERIFICATION.json), and [live nested inventory](LIVE_INVENTORY.json).
 - [Independent Halo50 checkpoint](../checkpoints/Halo50_2026-12-04/CHECKPOINT.md).
 
 Quantities include all four copies of the panel. File names are the modeled parts, not validated supplier selections or manufacturing specifications.

@@ -1,0 +1,44 @@
+{
+  "design_geometry": {
+    "panel_count": 4,
+    "gel_gross_face_per_panel_m2": 0.09507600000000002,
+    "gel_exposed_face_per_panel_m2": 0.09370800000000001,
+    "gel_face_50_m2": 0.0285005285533666,
+    "gel_face_80_m2": 0.40333252855336665,
+    "gel_area_multiple": 14.151756091054086,
+    "panel_vessel_geometric_capacity_l_each_approx": 0.7413907335059624,
+    "panel_vessels_geometric_capacity_l_total_approx": 2.9655629340238496,
+    "solar_aperture_50_m2": 0.0804247719318987,
+    "solar_aperture_80_m2": 0.5004247719318987,
+    "aperture_multiple": 6.222271570202816
+  },
+  "ideal_solar_only": {
+    "insolation_kwh_m2_day_assumed": 4.5,
+    "latent_mj_l_assumed": 2.45,
+    "l_day_50": 0.5317882878762281,
+    "l_day_80": 3.3089311450190855,
+    "note": "All incident solar energy treated as latent heat; not a predicted yield or bound if other heat contributes."
+  },
+  "hypothetical_cost_example": {
+    "latent_conversion_efficiency_assumed_for_both": 0.2,
+    "availability_assumed": 0.8,
+    "discount_rate_assumed": 0.08,
+    "years_assumed": 5,
+    "halo50": {
+      "capex_usd_assumed": 75,
+      "annual_maintenance_usd_assumed": 10,
+      "operating_yield_l_day_assumed": 0.10635765757524562,
+      "cost_usd_per_l_if_assumptions_hold": 0.9268363595042555
+    },
+    "halo80": {
+      "capex_usd_assumed": 150,
+      "annual_maintenance_usd_assumed": 20,
+      "operating_yield_l_day_assumed": 0.6617862290038171,
+      "cost_usd_per_l_if_assumptions_hold": 0.2979093242868681
+    },
+    "relative_cost_reduction_if_all_assumptions_hold": 0.6785739777772494,
+    "yield_l_per_operating_day_to_reach_half_of_nonmatched_021_benchmark": 1.8776408409988734,
+    "fraction_of_ideal_solar_example_needed_for_that_target": 0.5674463319749868,
+    "note": "No supplier quotes, measured yields, treatment costs, durability or validated efficiencies; not proof of a cost advantage."
+  }
+}

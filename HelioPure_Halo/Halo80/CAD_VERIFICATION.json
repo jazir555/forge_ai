@@ -12,6 +12,7 @@
   "step_ap214_unique_breps": 80,
   "step_hierarchical_occurrences": 189,
   "scope": "CAD snapshot, nominal geometry and STEP text only; not engineering validation.",
+  "live_nested_inventory_matches_snapshot": true,
   "step_reimport_top_level_components": 121,
   "step_reimport_bbox_mm": [
     1226.0,
