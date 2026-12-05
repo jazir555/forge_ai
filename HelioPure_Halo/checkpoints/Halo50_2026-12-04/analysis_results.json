@@ -1,0 +1,70 @@
+{
+  "geometry": {
+    "cup_count": 7,
+    "cup_od_mm": 78,
+    "minimum_gap_mm": 2,
+    "gel_area_m2": 0.0285005285533666,
+    "cup_plan_area_m2": 0.033448536982770526,
+    "support_plate_area_m2": 0.04908738521234052,
+    "finite_plate_cup_fraction": 0.681408,
+    "triangular_cell_fraction": 0.8621215103125766,
+    "square_cell_fraction_same_pitch": 0.7466191290796992,
+    "clear_aperture_m2": 0.0804247719318987
+  },
+  "conditional_solar_ceiling": {
+    "insolation_kwh_m2_day_assumed": 4.5,
+    "aperture_energy_kwh_day": 0.36191147369354415,
+    "latent_mj_l_assumed": 2.45,
+    "liters_day_if_all_solar_energy_became_latent_heat": 0.5317882878762281
+  },
+  "illustrative_area_linear_program": {
+    "capture_l_m2_day_assumed": 1.5,
+    "condense_l_m2_day_assumed": 1.2,
+    "target_l_day_assumed": 0.04,
+    "capture_area_m2": 0.02666666666666667,
+    "condense_area_m2": 0.03333333333333333,
+    "variable_area_cost_usd": 3.7333333333333334,
+    "cost_rates_usd_m2_assumed": [
+      40,
+      80
+    ],
+    "actual_gel_area_meets_example": true,
+    "aperture_meets_example": true
+  },
+  "illustrative_economics": {
+    "capex_usd_assumed": 75,
+    "maintenance_usd_year_assumed": 10,
+    "discount_rate": 0.08,
+    "lifetime_years": 5,
+    "availability": 0.8,
+    "daily_operating_yield_l_needed_for_1_usd_per_l": 0.09857614415244086
+  },
+  "conditional_target_load_case": {
+    "cycles_per_operating_day_assumed": 1,
+    "water_density_kg_l_assumed": 1,
+    "recovery_fraction_assumed": 1,
+    "gel_thickness_mm": 6.0,
+    "dry_bulk_density_kg_m3_assumed": 1000,
+    "dry_gel_mass_kg_assumed": 0.1710031713201996,
+    "working_capacity_kg_water_per_kg_dry_gel_needed": 0.5764579884185845,
+    "desorption_hours_assumed": 6,
+    "average_latent_heat_w": 11.181090424698153,
+    "sloped_inner_cover_area_m2_approx": 0.11871274403691558,
+    "average_latent_flux_w_m2": 94.18610036695992,
+    "illustrative_cover_to_ambient_delta_k_for_h_5_10_20_w_m2k": {
+      "5": 18.837220073391983,
+      "10": 9.418610036695991,
+      "20": 4.709305018347996
+    }
+  },
+  "nonmatched_literature_cost_screen": {
+    "published_example_usd_l": 0.21,
+    "half_example_usd_l": 0.105,
+    "operating_yield_l_day_needed_to_match_at_assumed_costs": 0.4694102102497184,
+    "operating_yield_l_day_needed_to_halve_at_assumed_costs": 0.9388204204994368,
+    "required_yield_for_half_as_multiple_of_ideal_solar_example": 1.7654025895319154,
+    "maximum_capex_usd_for_half_at_ideal_solar_yield": 25.172555114177396,
+    "comparison": "Different study, climate, scale, service and cost boundaries; not a matched product comparison."
+  },
+  "limits": "Model coefficients, materials cost, efficiency, yield, durability and water quality are not validated."
+}

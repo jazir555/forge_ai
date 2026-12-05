@@ -1,0 +1,17 @@
+{
+  "closed_assembly_instances": 117,
+  "distinct_referenced_part_files": 50,
+  "all_component_files_exist": true,
+  "all_components_fixed_and_no_mates": true,
+  "seven_positions_for_each_cartridge_layer_match_lean_micrometre_centers": true,
+  "step_ap214_occurrences": 117,
+  "step_ap214_distinct_manifold_breps": 50,
+  "step_reimport_components": 117,
+  "step_reimport_bounding_box_mm": [
+    500,
+    493,
+    400
+  ],
+  "step_reimport_solid_interferences": 0,
+  "scope": "CAD and finite geometry only; no physical, thermal, water safety or commercial validation."
+}

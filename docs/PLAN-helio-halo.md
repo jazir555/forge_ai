@@ -1,5 +1,94 @@
 # Plan: HelioPure Halo — Sculptural Solar Atmospheric-Water Harvester
 
+## Halo80 revision — 2026-12-04
+
+The current concept adds four reusable solar-sorbent panels around the Halo50
+core: **80 distinct part designs and 389 part instances**, including four
+68-part panel subassemblies. The 50-part version is independently packaged in
+the [Halo50 checkpoint](../HelioPure_Halo/checkpoints/Halo50_2026-12-04/CHECKPOINT.md).
+
+- [Halo80 native assembly](../HelioPure_Halo/Halo80/HelioPure_Halo80.SLDASM),
+  [AP214 export](../HelioPure_Halo/Halo80/HelioPure_Halo80_AP214.step), and
+  [isometric view](../HelioPure_Halo/Halo80/views/halo80_iso.png). A separate
+  [capture-state assembly](../HelioPure_Halo/Halo80/HelioPure_Halo80_Capture.SLDASM)
+  and [view](../HelioPure_Halo/Halo80/views/halo80_capture_iso.png) show the
+  panel covers removed while the central cover remains fitted.
+- [Architecture, measured CAD geometry and cost sensitivity](../HelioPure_Halo/Halo80/ARCHITECTURE.md),
+  [modeled bill of materials](../HelioPure_Halo/Halo80/BOM_AND_BUILD_STATUS.md),
+  [prototype test plan](../HelioPure_Halo/Halo80/PROTOTYPE_TEST_PLAN.md), and
+  [finite-layout Lean certificate](../HelioPure_Halo/Halo80/layout_certificate.lean).
+
+The nominal exposed gel area is 0.4033 m², approximately 14.15 times Halo50;
+the gross projected aperture is 0.5004 m², approximately 6.22 times Halo50.
+The native panel and assembly, and the reimported STEP assembly, reported no
+solid overlaps. The eight modeled base mounting inserts contact the skid. These
+checks do not establish joint strength, sealing, actual yield or water safety.
+
+An example with equal 20% assumed solar conversion and doubled assumed costs
+gives about 68% lower cost per liter than the illustrative Halo50 case. It is a
+sensitivity calculation, not a measured or quoted commercial advantage; the
+389 instances may add significant labor. Sorbent fabrication, cycle performance,
+venting, weather behavior, structural qualification, treatment and matched-cost
+comparison remain release gates.
+
+---
+
+## Halo50 checkpoint — 2026-12-04
+
+The preceding design is a **50-distinct-part, 117-instance concept assembly** in
+[`HelioPure_Halo/Halo50/`](../HelioPure_Halo/Halo50/). The original plan below is retained
+as historical design context; its thermoelectric and photovoltaic recipes are not the
+current Halo50 mechanism.
+
+The current concept uses seven removable layered sorbent cartridges on an insulated
+platform within a condensate collector. With the clear cover removed, the cartridges
+are exposed to ambient air. With the cover and clips fitted, solar heat is intended to
+release water vapor, which can condense on the cover and drain to the collection vessel.
+The process has no powered cooler, fan, photovoltaic array or drive battery; an optional
+humidity/temperature indicator has its own coin cell. The proposed gel material and
+condensation behavior are research directions, not verified Halo50 performance.
+
+Current deliverables:
+
+- [Closed native assembly](../HelioPure_Halo/Halo50/HelioPure_Halo50.SLDASM),
+  [AP214 STEP](../HelioPure_Halo/Halo50/HelioPure_Halo50_AP214.step), and
+  [50-part inventory and build status](../HelioPure_Halo/Halo50/BOM_AND_BUILD_STATUS.md).
+- [Closed view](../HelioPure_Halo/Halo50/views/closed_iso.png),
+  [capture view](../HelioPure_Halo/Halo50/views/capture_iso.png), and a separate
+  [capture-state assembly](../HelioPure_Halo/Halo50/HelioPure_Halo50_Capture.SLDASM)
+  showing the cover and clips removed.
+- [Research, cost assumptions and outstanding engineering](../HelioPure_Halo/Halo50/RESEARCH_AND_ECONOMICS.md),
+  [reproducible analysis](../HelioPure_Halo/Halo50/analyze_design.py), and the
+  [Lean layout and conditional-cost certificate](../HelioPure_Halo/Halo50/packing_certificate.lean).
+- [Prototype test plan](../HelioPure_Halo/Halo50/PROTOTYPE_TEST_PLAN.md) covering the
+  experimental, structural, water-quality and economic gates.
+
+The closed assembly rebuilt and SolidWorks reported zero overlapping solid component
+pairs. Its components are fixed at nominal positions, without mates, and several parts
+are simplified envelopes. The checked Lean result establishes the stated cartridge and
+collar clearances, not thermal performance or the global optimality of this finite layout.
+The modeled 5 mm base uses 46.3% less aluminum mass than the preceding modeled base;
+structural adequacy and actual cost remain to be established.
+
+The current illustrative cost case also fails a demanding literature screen: matching
+half of a reported $0.21/L experimental estimate would require about 0.94 L per operating
+day at the assumed $75 initial cost and $10/year maintenance. That exceeds the 0.53 L/day
+ideal solar-only example for this aperture; the studies' conditions and cost boundaries
+are different, and environmental heat could change the bound. A significant cost advantage
+is therefore unproven and requires a revised design or validated, different assumptions.
+
+**Release gate:** This is not yet a physically validated, manufacturable, commercially
+proven or potable-water system. Before those claims, engineer the joints, retention,
+seals, venting, tolerances and electronics; test structure, wind, weather and cleaning;
+fabricate and test the sorbent and complete thermal/condensation cycle; independently
+test and treat water; and compare supplier-quoted lifecycle costs against a named system
+at equal output and water quality. The assumptions and target yield in the research
+document are examples, not demonstrated results.
+
+---
+
+## Historical plan (superseded by Halo50 above)
+
 A significantly more complex, elegant, physically-valid concept device. Complexity comes
 from **organic round-section lofts, curved revolves, a spiral-swept condenser, ribs, and
 fillets** — not stacked prisms. Built natively in SOLIDWORKS 2026 via the SolidWorks MCP.

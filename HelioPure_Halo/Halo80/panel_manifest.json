@@ -1,0 +1,924 @@
+{
+  "new_part_designs": 30,
+  "reused_core_part_designs": 1,
+  "instances_per_panel": 68,
+  "quantities": {
+    "B80_H3-HANDLE-BOLT": 6,
+    "W80-BOOT": 1,
+    "W80-BOTTLE-CRADLE-V3": 1,
+    "W80-BOTTLE-GASKET": 1,
+    "W80-BOTTLE-HANGER-V3": 1,
+    "W80-BOTTLE-LID": 1,
+    "W80-BOTTLE-V2": 1,
+    "W80-BRIDGE-V2": 2,
+    "W80-CLIP-PAD": 4,
+    "W80-COVER": 1,
+    "W80-COVER-CLIP": 4,
+    "W80-COVER-END": 2,
+    "W80-DRAIN": 1,
+    "W80-DRAIN-GASKET": 1,
+    "W80-FOOT-V2": 4,
+    "W80-GASKET-END": 2,
+    "W80-GASKET-LONG": 2,
+    "W80-GEL-CORE": 1,
+    "W80-GEL-LOWER": 1,
+    "W80-GEL-RAIL-V2": 3,
+    "W80-GEL-UPPER": 1,
+    "W80-GUTTER-SLOPE-V2": 2,
+    "W80-GUTTER-V2": 1,
+    "W80-M4-INSERT": 6,
+    "W80-POST": 4,
+    "W80-POST-COLLAR": 4,
+    "W80-STRAINER": 1,
+    "W80-TRAY": 1,
+    "W80-TRAY-END": 2,
+    "W80-VENT": 3,
+    "W80-VENT-MEMBRANE": 3
+  },
+  "placements": [
+    {
+      "part": "W80-TRAY",
+      "position_mm": [
+        0,
+        240,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-TRAY-END",
+      "position_mm": [
+        2,
+        242,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-TRAY-END",
+      "position_mm": [
+        2,
+        242,
+        173
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-LOWER",
+      "position_mm": [
+        4,
+        242,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-CORE",
+      "position_mm": [
+        4,
+        244,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-UPPER",
+      "position_mm": [
+        4,
+        247,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-RAIL-V2",
+      "position_mm": [
+        2,
+        248,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-RAIL-V2",
+      "position_mm": [
+        280,
+        248,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GUTTER-V2",
+      "position_mm": [
+        284,
+        242,
+        -173
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GUTTER-SLOPE-V2",
+      "position_mm": [
+        297,
+        243,
+        -173
+      ],
+      "rotation_deg": [
+        0,
+        -90,
+        0
+      ]
+    },
+    {
+      "part": "W80-GUTTER-SLOPE-V2",
+      "position_mm": [
+        285,
+        243,
+        173
+      ],
+      "rotation_deg": [
+        0,
+        90,
+        0
+      ]
+    },
+    {
+      "part": "W80-STRAINER",
+      "position_mm": [
+        291,
+        243,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-DRAIN-GASKET",
+      "position_mm": [
+        291,
+        239,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-DRAIN",
+      "position_mm": [
+        291,
+        229,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOOT",
+      "position_mm": [
+        291,
+        221,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOTTLE-GASKET",
+      "position_mm": [
+        291,
+        218,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOTTLE-LID",
+      "position_mm": [
+        291,
+        219,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOTTLE-V2",
+      "position_mm": [
+        291,
+        38,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOTTLE-CRADLE-V3",
+      "position_mm": [
+        291,
+        37,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BOTTLE-HANGER-V3",
+      "position_mm": [
+        245,
+        35,
+        -3
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT",
+      "position_mm": [
+        303,
+        218,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT-MEMBRANE",
+      "position_mm": [
+        303,
+        222,
+        0
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST",
+      "position_mm": [
+        10,
+        -20,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-FOOT-V2",
+      "position_mm": [
+        10,
+        -26,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        10,
+        -20,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        10,
+        -12,
+        -160
+      ],
+      "rotation_deg": [
+        180,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST-COLLAR",
+      "position_mm": [
+        10,
+        230,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST",
+      "position_mm": [
+        10,
+        -20,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-FOOT-V2",
+      "position_mm": [
+        10,
+        -26,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        10,
+        -20,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        10,
+        -12,
+        160
+      ],
+      "rotation_deg": [
+        180,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST-COLLAR",
+      "position_mm": [
+        10,
+        230,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST",
+      "position_mm": [
+        270,
+        -20,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-FOOT-V2",
+      "position_mm": [
+        270,
+        -26,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        270,
+        -20,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        270,
+        -12,
+        -160
+      ],
+      "rotation_deg": [
+        180,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST-COLLAR",
+      "position_mm": [
+        270,
+        230,
+        -160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST",
+      "position_mm": [
+        270,
+        -20,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-FOOT-V2",
+      "position_mm": [
+        270,
+        -26,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        270,
+        -20,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        270,
+        -12,
+        160
+      ],
+      "rotation_deg": [
+        180,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-POST-COLLAR",
+      "position_mm": [
+        270,
+        230,
+        160
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER",
+      "position_mm": [
+        0,
+        249,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GEL-RAIL-V2",
+      "position_mm": [
+        293.7727703843936,
+        269.42615879025817,
+        -171
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        -13.134022306396323
+      ]
+    },
+    {
+      "part": "W80-COVER-END",
+      "position_mm": [
+        0,
+        249,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER-END",
+      "position_mm": [
+        0,
+        249,
+        173
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GASKET-LONG",
+      "position_mm": [
+        0,
+        248,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GASKET-LONG",
+      "position_mm": [
+        298,
+        248,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GASKET-END",
+      "position_mm": [
+        2,
+        248,
+        -175
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-GASKET-END",
+      "position_mm": [
+        2,
+        248,
+        173
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER-CLIP",
+      "position_mm": [
+        0,
+        248,
+        -110
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-CLIP-PAD",
+      "position_mm": [
+        -2,
+        244,
+        -110
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER-CLIP",
+      "position_mm": [
+        300,
+        248,
+        -90
+      ],
+      "rotation_deg": [
+        0,
+        180,
+        0
+      ]
+    },
+    {
+      "part": "W80-CLIP-PAD",
+      "position_mm": [
+        300,
+        244,
+        -110
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER-CLIP",
+      "position_mm": [
+        0,
+        248,
+        90
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-CLIP-PAD",
+      "position_mm": [
+        -2,
+        244,
+        90
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-COVER-CLIP",
+      "position_mm": [
+        300,
+        248,
+        110
+      ],
+      "rotation_deg": [
+        0,
+        180,
+        0
+      ]
+    },
+    {
+      "part": "W80-CLIP-PAD",
+      "position_mm": [
+        300,
+        244,
+        90
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BRIDGE-V2",
+      "position_mm": [
+        -60,
+        30,
+        -170
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-BRIDGE-V2",
+      "position_mm": [
+        -60,
+        30,
+        90
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        -48,
+        17,
+        -120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        -48,
+        21,
+        -120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-M4-INSERT",
+      "position_mm": [
+        -48,
+        17,
+        120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "B80_H3-HANDLE-BOLT",
+      "position_mm": [
+        -48,
+        21,
+        120
+      ],
+      "rotation_deg": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT",
+      "position_mm": [
+        100,
+        289,
+        -172
+      ],
+      "rotation_deg": [
+        -90,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT-MEMBRANE",
+      "position_mm": [
+        100,
+        289,
+        -176
+      ],
+      "rotation_deg": [
+        -90,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT",
+      "position_mm": [
+        100,
+        289,
+        172
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ]
+    },
+    {
+      "part": "W80-VENT-MEMBRANE",
+      "position_mm": [
+        100,
+        289,
+        176
+      ],
+      "rotation_deg": [
+        90,
+        0,
+        0
+      ]
+    }
+  ]
+}
