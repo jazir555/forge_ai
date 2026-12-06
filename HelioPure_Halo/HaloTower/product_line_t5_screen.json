@@ -1,0 +1,16 @@
+{
+  "assumptions": {
+    "product_l_day_target": 10.0,
+    "operating_hours": 8,
+    "equal_columns": 2,
+    "per_column_l_h": 0.625,
+    "full_flow_length_m_assumed": 0.654,
+    "water_viscosity_pa_s_assumed": 0.001
+  },
+  "p3_1mm_bore_drop_pa": 4626.103679204424,
+  "t5_2p4mm_bore_drop_pa": 139.4345485871319,
+  "p3_ideal_head_mm_water": 471.57020175376397,
+  "t5_ideal_head_mm_water": 14.213511578708653,
+  "ideal_straight_tube_drop_ratio": 33.17759999999998,
+  "scope": "Fully developed laminar, equal flow in two clean, filled circular tubes; excludes gutter entries, distributed inflow, bends, joints, capillarity, air, biofilm, fouling and actual measured product. Not a yield, safety or cost prediction."
+}

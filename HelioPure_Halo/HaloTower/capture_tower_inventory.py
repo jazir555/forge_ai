@@ -40,6 +40,8 @@ report = {"assembly": str(expected), "component_nodes": len(components),
           "scope": "Live SolidWorks component inventory, not physical qualification."}
 if "_T4_Clamped_" in expected.name:
     output = "T4_CLAMP_INVENTORY.json"
+elif "_T5_" in expected.name:
+    output = "TOWER_INVENTORY_T5.json"
 elif "_P3_" in expected.name:
     output = "TOWER_INVENTORY_P3.json"
 elif "_P2_" in expected.name:

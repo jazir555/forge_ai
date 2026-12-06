@@ -1,0 +1,31 @@
+{
+  "scenario": "ILLUSTRATIVE INPUTS ONLY; not quotations, measured yield, or a commercial claim",
+  "discounted_water_liters": 11372.360308225343,
+  "discounted_capital_usd": 500.0,
+  "discounted_electricity_usd": 716.4586994181966,
+  "discounted_other_annual_costs_usd": 871.880956963943,
+  "discounted_replacements_usd": 75.13148009015775,
+  "discounted_total_usd": 2163.4711364722975,
+  "cost_usd_per_liter_if_assumptions_hold": 0.19023941185784565,
+  "assumed_comparator_usd_per_liter": 0.2,
+  "maximum_initial_capital_for_parity_usd": 611.0009251727713,
+  "yield_sensitivity": [
+    {
+      "daily_liters": 5.0,
+      "cost_usd_per_liter": 0.3804788237156913
+    },
+    {
+      "daily_liters": 7.5,
+      "cost_usd_per_liter": 0.25365254914379415
+    },
+    {
+      "daily_liters": 10.0,
+      "cost_usd_per_liter": 0.19023941185784565
+    },
+    {
+      "daily_liters": 12.5,
+      "cost_usd_per_liter": 0.1521915294862765
+    }
+  ],
+  "scope": "Purely conditional arithmetic, not a quote, measured cost or evidence of potable output. Uses constant annual yield and expenses; include all site-specific capital, treatment, financing, labor, testing, maintenance and disposal costs before comparison. Energy, productivity, service life and comparator are unverified inputs."
+}

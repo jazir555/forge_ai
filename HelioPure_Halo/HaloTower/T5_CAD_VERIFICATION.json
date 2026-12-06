@@ -1,0 +1,169 @@
+{
+  "source": "SolidWorks MCP log and resolved T5 inventory",
+  "solid_interference_counts": {
+    "regular_stage": 0,
+    "top_stage": 0,
+    "native_tower": 0,
+    "step_reimport": 0
+  },
+  "step_ap214": {
+    "top_level_components": 25,
+    "bounding_box_mm": [
+      340.0,
+      1069.0,
+      340.0
+    ]
+  },
+  "native_inventory": {
+    "part_instances": 617,
+    "unique_part_files": 46,
+    "stage_subassembly_instances": 8,
+    "suppressed_component_nodes": 0,
+    "lightweight_component_nodes": 0,
+    "missing_references": [],
+    "external_references": []
+  },
+  "sampled_points": [
+    {
+      "component": "T5-FEED-MANIFOLD-1",
+      "point_mm": [
+        -108,
+        -2.5,
+        -81
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.5
+    },
+    {
+      "component": "T5-REJECT-MANIFOLD-1",
+      "point_mm": [
+        -108,
+        -4.5,
+        -81
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 1.5
+    },
+    {
+      "component": "T5-MANIFOLD-BACK-COVER-1",
+      "point_mm": [
+        -108,
+        -7,
+        -81
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 1.0
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-FEED-MANIFOLD-1",
+      "point_mm": [
+        -108,
+        307,
+        -81
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 1.0
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-REJECT-MANIFOLD-1",
+      "point_mm": [
+        108,
+        303.5,
+        81
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 1.772
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-GLAND-L2-1",
+      "point_mm": [
+        -106.1,
+        374,
+        -81
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.3
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-2/T5-MANIFOLD-BACK-COVER-1",
+      "point_mm": [
+        -108,
+        374,
+        -81
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 2.2
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-GLAND-L2-2",
+      "point_mm": [
+        1.9,
+        373,
+        128
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.3
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-PRODUCT-RISER-1",
+      "point_mm": [
+        0,
+        372.5,
+        128
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 1.2
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5_TOP-1/T5-PRODUCT-END-PLUG-2",
+      "point_mm": [
+        0,
+        883.5,
+        -128
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.5
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-PRODUCT-RISER-1",
+      "point_mm": [
+        0,
+        345.7,
+        126.6
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 0.5
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-PRODUCT-RISER-1",
+      "point_mm": [
+        0,
+        345.7,
+        129.4
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.2
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-PRODUCT-RISER-2",
+      "point_mm": [
+        0,
+        345.7,
+        -126.6
+      ],
+      "inside": false,
+      "nearest_surface_distance_mm": 0.5
+    },
+    {
+      "component": "HelioPure_Tower_Stage_T5-1/T5-PRODUCT-RISER-2",
+      "point_mm": [
+        0,
+        345.7,
+        -129.4
+      ],
+      "inside": true,
+      "nearest_surface_distance_mm": 0.2
+    }
+  ],
+  "scope": "Logged geometry checks and point samples only. These do not prove a continuous or leak-tight fluid path, seal compression, valid materials, heat transfer, water safety, performance or cost."
+}

@@ -1,0 +1,9 @@
+{
+  "nominal_clearances_mm": {
+    "brine_tube_to_gutter_outer_mm": 0.9000000000000057,
+    "product_gland_to_thermal_ring_mm": 0.7999999999999972,
+    "product_port_to_gutter_wall_mm": 0.9999999999999885,
+    "product_base_tube_to_thermal_envelope_mm": 2.4
+  },
+  "note": "Ideal radial circles only; no tolerance stack, deflection, expansion, seal compression, passage integrity or performance is established."
+}

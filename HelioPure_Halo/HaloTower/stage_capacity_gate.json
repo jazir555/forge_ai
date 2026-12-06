@@ -1,0 +1,49 @@
+{
+  "assumptions": {
+    "upper_cell_area_mm2": 2661.0,
+    "cells_per_stage": 7,
+    "stages": 8,
+    "upper_flux_l_m2_h_by_stage": [
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0,
+      5.0
+    ],
+    "operating_hours": 8.0,
+    "target_l_day": 10.0
+  },
+  "conditional_capacity_l_day_by_stage": [
+    0.74508,
+    0.74508,
+    0.74508,
+    0.74508,
+    0.74508,
+    0.74508,
+    0.74508,
+    0.74508
+  ],
+  "conditional_total_upper_bound_l_day": 5.96064,
+  "exact_total_upper_bound_fraction_l_day": "18627/3125",
+  "target_exceeds_assumed_upper_bound": true,
+  "uniform_flux_needed_for_target_l_m2_h": 8.388360981371127,
+  "primal_dual_certificate": {
+    "primal_stage_values_equal_to_capacity": true,
+    "dual_weights_for_stage_capacity_constraints": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ],
+    "exact_primal_and_dual_objectives_equal": true,
+    "interpretation": "sum(y_i) <= sum(u_i) when 0 <= y_i <= u_i"
+  },
+  "scope": "Area and flux limits are inputs, not measurements. Flux caps must hold for every stage at actual operating conditions. The simple bound ignores thermal coupling, startup, wetting, degradation and all other constraints. It neither predicts output nor proves a device safe or affordable."
+}

@@ -3,7 +3,7 @@
 **Status: design and CAD build in progress.** The intended application is
 seawater to household drinking water. This plan is not a certified treatment
 specification and no tower performance or water quality has been demonstrated.
-The current [P3 tower assembly](../HelioPure_Halo/HaloTower/HelioPure_Tower_P3_CONCEPT.SLDASM)
+The current [T5 tower assembly](../HelioPure_Halo/HaloTower/HelioPure_Tower_T5_CONCEPT.SLDASM)
 is a concept, not a build-ready or potable device.
 The independent [Halo80 checkpoint](../HelioPure_Halo/checkpoints/Halo80_2026-12-04_pre_tower/CHECKPOINT.md)
 preserves the preceding atmospheric-water assembly.
@@ -42,6 +42,19 @@ checks the seven tower cell centers, and a separate
 checks the supplied alternating port positions and elevations. They do not
 formalize SolidWorks geometry, seals, fluid paths, heat transfer, sodium
 rejection or safety.
+
+The [T5 cascade certificate](../HelioPure_Halo/HaloTower/tower_cascade_t5_certificate.lean)
+checks the updated nominal port and coupling coordinates. A separate
+[capacity-bound proof](../HelioPure_Halo/HaloTower/stage_capacity_gate.lean)
+uses a small primal/dual-style linear bound, with the checked assumptions and
+calculation in [stage_capacity_gate.json](../HelioPure_Halo/HaloTower/stage_capacity_gate.json).
+This use of checkable optimization certificates is informed by the approach in
+OpenAI's [2026 linear-programming research release](https://github.com/openai/math/blob/main/preprints/Strongly-polynomial-linear-programming-November-24-2026/README.md).
+The tower's inequality is elementary and independently implemented; it does
+not implement or depend on that paper's algorithm or demonstrate that the
+research result improves this device. Research releases may require independent
+review. Lean 4.34.1 checks the capacity proof using its standard `propext` and
+`Quot.sound` axioms. No certificate proves an input flux bound or physical claim.
 
 ## Preliminary design case
 
@@ -96,6 +109,15 @@ wetting nor vapor flux is demonstrated. The CAD wick and membrane are solid
 envelopes; their pores, transport properties and liquid-entry pressure are
 not represented.
 
+As a conditional example, if each of the eight stages were independently
+shown never to exceed 5 L/m²/hour over its operating area, and each of its
+seven cell areas were at most 2,661 mm², then eight hours of operation would
+produce at most 5.96064 L/day. A 10 L/day target would be impossible under
+those assumed limits. The flux value is hypothetical, not a measurement; the
+argument is a screening gate for future measurements, not a prediction that
+this design can or cannot achieve its target. With those upper areas and equal
+flux, the target requires at least 8.39 L/m²/hour before other losses.
+
 ### Interstage heat-transfer gate
 
 [thermal_bridge_screen.json](../HelioPure_Halo/HaloTower/thermal_bridge_screen.json)
@@ -148,12 +170,13 @@ diagram. The product manifold must remain physically separate from brine.
 2. **Layer-cake core:** eight nominal stages, each with seven hexagonal cells in
    the established center-plus-six arrangement. Feed should be distributed to
    the seven cells **in parallel**, then cascade down to the next stage. The
-   cell surfaces are stepped by 2 mm and P3 stages by 73 mm. Each stage now
+   cell surfaces are stepped by 2 mm and T5 stages by 73 mm. Each stage now
    has separate modeled feed and reject channels and hollow cell-port tubes.
    Alternating stage rotations align the modeled interstage brine risers; a
-   bottom side channel represents the concentrate exit. The joints have
-   unsealed gaps, and functioning seals, overflow controls and disposal fittings
-   remain absent. Each stage needs a separately sealed brine boundary,
+   bottom side channel represents the concentrate exit. T5 adds nominal
+   annular sleeves around the brine risers and closes three through-hole
+   bypasses, but these are not engineered or validated seals. Cell-port gaps,
+   overflow controls and disposal fittings remain unresolved. Each stage needs a separately sealed brine boundary,
    cleanable surfaces and a drainable vapor space. Stage count is a design
    variable until the thermal balance is proven.
 3. **Microfluidic distribution:** four nominal 1.2 mm-wide × 0.8 mm-deep grooves
@@ -197,30 +220,30 @@ diagram. The product manifold must remain physically separate from brine.
 
 ## CAD build sequence
 
-- **Current P3 concept:** the new `HelioPure_Halo/HaloTower/` project has a
+- **Current T5 concept:** the `HelioPure_Halo/HaloTower/` project has a
   native eight-stage assembly, real cell grooves and ports, stepped supports,
   separate feed/reject manifold plates and cell tubes, aligned interstage
-  brine risers, conceptual wick/membrane/edge seals, condensers and two slotted
-  product-column concepts,
-  a top feed vessel and one bottom product vessel. Current placements are
+  brine risers with nominal sleeves, conceptual wick/membrane/edge seals,
+  condensers and two larger slotted product-column concepts, a top feed vessel
+  and one bottom product vessel. Current placements are
   fixed, not mechanically mated. SolidWorks reports no overlapping solids,
   which does not establish a leak-tight or functional assembly. See
-  [P3 build status](../HelioPure_Halo/HaloTower/P3_BOM_AND_BUILD_STATUS.md)
-  for exact counts and limitations.
+  [T5 build status](../HelioPure_Halo/HaloTower/T5_BOM_AND_BUILD_STATUS.md)
+  for its 617 part instances, 46 distinct part files and exact limitations.
 - **Complete the fluid paths:** seal the two modeled parallel-cell manifolds,
-  cell-port interfaces, feed-tank and interstage riser joints. The CAD riser
-  ends and matching openings are aligned, but sampled joints have 0.1 mm radial
-  clearances, not seals. Add controlled overflow, a waste fitting and safe
-  concentrate disposal, air handling, and service access. The product columns
-  have aligned tube ends and gutter side windows, but their 1.0 mm bores,
-  unsealed tube/plate clearances and unjoined ends need a larger, vented,
-  cleanable, pressure-tested redesign. Do not treat the geometry as an
-  isolated potable path.
+  cell-port interfaces, feed-tank and interstage riser joints. T5 models
+  matching 3.2 mm risers and 4.4 mm outer-diameter sleeve envelopes; these have
+  no specified retention, material, tolerance or compression and are not
+  qualified seals. Add controlled overflow, a waste fitting and safe concentrate
+  disposal, air handling, and service access. The 2.4 mm-bore product columns
+  have nominal couplers, gutter windows and top plugs, but need a vented,
+  cleanable, retained and pressure-tested design. Do not treat the geometry as
+  an isolated potable path.
 - **Complete separation and heat recovery:** specify actual wick and hydrophobic
   membrane materials, perimeter compression and leak tests; develop and test
   the [thin shared-wall coupon](../HelioPure_Halo/HaloTower/T4_COUPON_AND_TEST_PLAN.md)
   before redesigning the whole stage stack. The coupon is a separate,
-  unvalidated interface concept, not part of P3. Resolve
+  unvalidated interface concept, not part of T5. Resolve
   condensation drainage, brine distribution, mechanical support and sealed
   interfaces on opposite sides of the wall. Design a heat source, terminal cooling, controls, guards,
   reliefs and cleaning. Verify that materials tolerate seawater, temperature,
@@ -235,6 +258,14 @@ diagram. The product manifold must remain physically separate from brine.
   seals, gravity elevations, service access and STEP reimport. Document fixed
   versus mated components and every simplified or omitted geometry.
 
+T5 has passed native stage and tower interference checks, a resolved-reference
+inventory and AP214 reimport. Sampled sleeve, bore, plug, manifold and slot
+points agree with the intended local geometry. These checks do not establish
+watertightness, thermal performance or drinking-water safety. A simplified
+product-line calculation suggests a 33.2-fold lower ideal straight-tube
+pressure drop than P3's 1.0 mm bore at the same assumed flow and length; it
+does not account for air, entries, fouling, distributed inflow or joints.
+
 ## Release gates and calculations
 
 [analyze_tower.py](../HelioPure_Halo/HaloTower/analyze_tower.py) generates the
@@ -247,4 +278,10 @@ professional must define the applicable site-specific treatment and verification
 For commercial viability compare measured lifetime cost per liter against a
 specified alternative, including capital, energy, maintenance, membrane
 replacement, source-water lifting, brine disposal, testing and labor. No lower
-cost or output claim is established by the present concept.
+cost or output claim is established by the present concept. The editable
+[economic example](../HelioPure_Halo/HaloTower/economics_example.json) and
+[discounted-cost screen](../HelioPure_Halo/HaloTower/economics_screen.py)
+show how yield affects cost and how to calculate the maximum initial capital
+that reaches parity with a supplied comparator. The checked-in values are
+illustrations only: they are neither quotations nor evidence of actual yield,
+safe water, lifetime cost, or a cost advantage.

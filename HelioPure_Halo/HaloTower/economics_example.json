@@ -1,0 +1,22 @@
+{
+  "description": "ILLUSTRATIVE INPUTS ONLY; not quotations, measured yield, or a commercial claim",
+  "project_years": 5,
+  "real_discount_rate": 0.10,
+  "initial_capital_usd": 500.0,
+  "daily_product_liters_assumed": 10.0,
+  "operating_days_per_year": 300,
+  "electricity_kwh_per_operating_day": 4.2,
+  "electricity_usd_per_kwh": 0.15,
+  "annual_expenses_usd": {
+    "maintenance_and_labor": 100.0,
+    "membranes_and_consumables": 40.0,
+    "water_testing": 50.0,
+    "brine_disposal": 20.0,
+    "feed_and_pretreatment": 20.0
+  },
+  "replacement_events": [
+    {"end_of_year": 3, "cost_usd": 100.0, "description": "hypothetical major replacement"}
+  ],
+  "comparison_cost_usd_per_liter_assumed": 0.20,
+  "sensitivity_daily_product_liters": [5.0, 7.5, 10.0, 12.5]
+}
