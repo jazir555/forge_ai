@@ -1,0 +1,13 @@
+{
+  "nominal_hex_radius_mm": 36.0,
+  "mat_thickness_mm": 1.0,
+  "groove_depth_mm": 0.8,
+  "nominal_minimum_backing_mm": 0.2,
+  "groove_count": 4,
+  "groove_width_mm": 1.2,
+  "groove_length_mm": 45,
+  "nominal_connected_cut_area_mm2": 499.6452994616209,
+  "total_side_opening_boundary_length_mm": 4.618802153517,
+  "single_connected_nominal_cut_network": true,
+  "scope": "Declared 2-D geometry only; no proof of CAD conformance, fluid integrity, fabrication, wetting, transport, salt rejection or potable safety."
+}

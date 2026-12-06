@@ -28,6 +28,13 @@
     "minimum_effective_gain_output_ratio_at_solar_assumptions_before_losses": 2.326685660018993,
     "note": "No stage heat-transfer model, heat leak, sensible heat, fouling, or cooling validation; GOR is a necessary screening requirement."
   },
+  "conditional_electric_heat_cost": {
+    "illustrative_tariff_usd_kwh": 0.15,
+    "electric_heat_kwh_day": 4.0,
+    "electric_heat_kwh_per_l_if_target_met": 0.4,
+    "electric_heat_usd_per_l_if_target_met": 0.06,
+    "note": "Illustrative electric heater only, conditional on unproven output. Excludes equipment, cooling, source lift, pretreatment, post-treatment, consumables, maintenance, water testing, labor and brine handling; not an electricity quote or comparative cost."
+  },
   "gravity_and_channels": {
     "one_m_seawater_static_head_bar": 0.1005525,
     "rectangular_channel_width_mm": 1.2,

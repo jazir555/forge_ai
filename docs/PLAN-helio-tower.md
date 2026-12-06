@@ -3,6 +3,8 @@
 **Status: design and CAD build in progress.** The intended application is
 seawater to household drinking water. This plan is not a certified treatment
 specification and no tower performance or water quality has been demonstrated.
+The current [P3 tower assembly](../HelioPure_Halo/HaloTower/HelioPure_Tower_P3_CONCEPT.SLDASM)
+is a concept, not a build-ready or potable device.
 The independent [Halo80 checkpoint](../HelioPure_Halo/checkpoints/Halo80_2026-12-04_pre_tower/CHECKPOINT.md)
 preserves the preceding atmospheric-water assembly.
 
@@ -35,8 +37,11 @@ These are inspiration and research evidence, not performance specifications for
 the tower. The prior Halo80 proof checks projected regions in the previous
 assembly; it does not prove this tower's packing or performance. A new,
 [machine-checked coordinate certificate](../HelioPure_Halo/HaloTower/tower_layout_certificate.lean)
-checks the seven tower cell centers. It does not formalize SolidWorks geometry,
-fluid paths, heat transfer, sodium rejection or safety.
+checks the seven tower cell centers, and a separate
+[cascade certificate](../HelioPure_Halo/HaloTower/tower_cascade_certificate.lean)
+checks the supplied alternating port positions and elevations. They do not
+formalize SolidWorks geometry, seals, fluid paths, heat transfer, sodium
+rejection or safety.
 
 ## Preliminary design case
 
@@ -69,6 +74,13 @@ require a ratio of at least 2.33 before losses. The heater, collector and coolin
 requirements must be engineered to the actual site. A compact tower's top area
 alone must not be treated as a 1 m² solar collector.
 
+For an **illustrative**, not quoted, $0.15/kWh electricity tariff, the same
+500 W electric heater for eight hours uses 4 kWh and costs $0.60/day. If it
+actually produced 10 L/day, heating alone would cost $0.06/L; actual output is
+unproven and all other equipment, cooling, service and disposal costs are
+excluded. A waste-heat or solar supply would need its own site-specific cost
+and availability accounting.
+
 The modeled top feed vessel has about 11.9 L of gross geometric capacity; the
 bottom product vessel has about 14.6 L before allowances for headspace, outlets
 and usable volume. At 40 L/day of feed, the top vessel would require at least
@@ -83,6 +95,36 @@ the required flux to about 8.4 L/m²/hour **if fully wet and active**. Neither
 wetting nor vapor flux is demonstrated. The CAD wick and membrane are solid
 envelopes; their pores, transport properties and liquid-entry pressure are
 not represented.
+
+### Interstage heat-transfer gate
+
+[thermal_bridge_screen.json](../HelioPure_Halo/HaloTower/thermal_bridge_screen.json)
+compares simplified one-dimensional paths. If 10 L is produced in eight active
+hours equally across eight stages, each stage handles roughly 106 W of latent
+heat. P3 places about 13 mm of manifold/bed/gasket geometry between the
+lower condenser's edge ring and the next layer's cell surfaces. The actual
+materials and conductivities have not been selected. For illustration only,
+if all that stack had conductivity 0.2 W/m/K and heat were spread ideally
+over an entire 125 mm-radius disk, the stack alone would imply about 141 °C of
+temperature drop at 106 W. A 1-D calculation using only the edge-ring contact
+area gives a much larger value. Neither number models other heat paths, real
+contact, spreading or convection, and neither is a prediction of actual output;
+the comparison is a reason to redesign and measure this interface.
+
+Develop a **shared-wall interface**: the lower stage's condensate contacts
+one side of a thin, salt-tight wall while the upper stage's saline wick and
+distribution mat contact the other. A published three-stage device uses a
+shared conductive sheet between a condenser and the next feed chamber;
+another recent multistage study combines evaporation and condensation heat
+transfer in adjacent layers. These are research precedents, not validation of
+this tower or a license to use the cited material in drinking water.
+[Shared-wall experiment](https://www.nature.com/articles/s41545-022-00192-z),
+[2026 multistage study](https://pubs.rsc.org/en/content/articlehtml/2026/ta/d5ta08988c).
+For the seven nominal wick footprints, an ideal 0.3 mm wall plus 0.2 mm mat
+backing, both assumed at 0.2 W/m/K, gives about 14.3 °C of wall-plus-backing
+drop at the same illustrative duty; a wall assumed at 10 W/m/K gives about
+5.9 °C including the 0.2 W/m/K backing. These exclude all other losses and
+do not select a material or establish that an eight-stage stack will work.
 
 ## Intended architecture
 
@@ -106,9 +148,12 @@ diagram. The product manifold must remain physically separate from brine.
 2. **Layer-cake core:** eight nominal stages, each with seven hexagonal cells in
    the established center-plus-six arrangement. Feed should be distributed to
    the seven cells **in parallel**, then cascade down to the next stage. The
-   cell surfaces are stepped by 2 mm and stages by 65 mm. No working feed or
-   reject manifolds, interstage cascade connections or overflow controls have
-   yet been modeled. Each stage needs a separately sealed brine boundary,
+   cell surfaces are stepped by 2 mm and P3 stages by 73 mm. Each stage now
+   has separate modeled feed and reject channels and hollow cell-port tubes.
+   Alternating stage rotations align the modeled interstage brine risers; a
+   bottom side channel represents the concentrate exit. The joints have
+   unsealed gaps, and functioning seals, overflow controls and disposal fittings
+   remain absent. Each stage needs a separately sealed brine boundary,
    cleanable surfaces and a drainable vapor space. Stage count is a design
    variable until the thermal balance is proven.
 3. **Microfluidic distribution:** four nominal 1.2 mm-wide × 0.8 mm-deep grooves
@@ -121,13 +166,24 @@ diagram. The product manifold must remain physically separate from brine.
    the 12 mm total step across cells cannot supply it. This rules out assuming
    a seven-cell serial path will meet the target. Both estimates exclude
    manifolds, bends, partial wetting, unequal distribution and fouling; the
-   complete hydraulic design is unverified.
+   complete hydraulic design is unverified. An idealized resistance-network
+   calculation for the P3 manifolds, 14 port sleeves and seven cells at 5 L/hour
+   predicts approximately 22.8 mm of seawater head and unequal cell flows of
+   0.52–0.93 L/hour. The least-flowing cell receives about 56% of the most-
+   flowing cell. Adding one ideal 65 mm interstage riser gives about 34.9 mm
+   of head for the modeled parts. A hypothetical passive balancing screen
+   increases stage head to roughly 28.9 mm before the riser; the restrictions
+   are not modeled or validated and could clog. These estimates omit leaks,
+   wick bypass, inlet/exit losses, air, bends, scaling and joint losses. See the
+   [network calculation](../HelioPure_Halo/HaloTower/hydraulic_network_p3_screen.json).
 4. **Thermal separation:** a controllable, isolated heat-input module and
    adjacent vapor/condenser layers intended to transfer condensation heat to
    the next stage. Model real, continuous heat-transfer interfaces and separate
    brine, vapor and distillate channels. The current polymer bed and ring contact
-   are layout placeholders, not evidence of adequate heat transfer to the next
-   stage. Provide a terminal heat sink, thermal
+   and the intervening manifold layers are layout placeholders, not evidence
+   of adequate heat transfer to the next stage. The current polymer-like stack
+   may impede heat reuse and needs a real conductive path, thermal model and
+   material selection. Provide a terminal heat sink, thermal
    insulation, pressure relief and over-temperature protection. Any electric
    components require an appropriately certified wet-location design.
 5. **Product train:** independent condensate gutters and manifold, normally
@@ -141,24 +197,32 @@ diagram. The product manifold must remain physically separate from brine.
 
 ## CAD build sequence
 
-- **Current concept:** the new `HelioPure_Halo/HaloTower/` project has a native
-  eight-stage assembly, a separate open-stage detail, real cell grooves and
-  ports, stepped supports, conceptual wick/membrane/edge seals, condensers,
-  gutter and downcomer envelopes, a top feed vessel and one bottom product
-  vessel. Current placements are fixed, not mechanically mated. SolidWorks
-  reports no overlapping solids, which does not establish a leak-tight or
-  functional assembly. See the project build-status file for exact counts and
-  limitations.
-- **Complete the fluid paths:** design two physically separate parallel-cell
-  manifolds in each stage; connect them in a descending cascade with controlled
-  brine overflow and a drain. Add sealed ports, vents and service access. The
-  current downcomers are narrow 1.0 mm bore layout placeholders, have unsealed
-  clearance gaps and interstage falls, and need a larger, vented, cleanable,
-  pressure-tested redesign. Do not treat their geometry as an isolated potable
-  path.
+- **Current P3 concept:** the new `HelioPure_Halo/HaloTower/` project has a
+  native eight-stage assembly, real cell grooves and ports, stepped supports,
+  separate feed/reject manifold plates and cell tubes, aligned interstage
+  brine risers, conceptual wick/membrane/edge seals, condensers and two slotted
+  product-column concepts,
+  a top feed vessel and one bottom product vessel. Current placements are
+  fixed, not mechanically mated. SolidWorks reports no overlapping solids,
+  which does not establish a leak-tight or functional assembly. See
+  [P3 build status](../HelioPure_Halo/HaloTower/P3_BOM_AND_BUILD_STATUS.md)
+  for exact counts and limitations.
+- **Complete the fluid paths:** seal the two modeled parallel-cell manifolds,
+  cell-port interfaces, feed-tank and interstage riser joints. The CAD riser
+  ends and matching openings are aligned, but sampled joints have 0.1 mm radial
+  clearances, not seals. Add controlled overflow, a waste fitting and safe
+  concentrate disposal, air handling, and service access. The product columns
+  have aligned tube ends and gutter side windows, but their 1.0 mm bores,
+  unsealed tube/plate clearances and unjoined ends need a larger, vented,
+  cleanable, pressure-tested redesign. Do not treat the geometry as an
+  isolated potable path.
 - **Complete separation and heat recovery:** specify actual wick and hydrophobic
-  membrane materials, perimeter compression and leak tests; design continuous
-  heat-transfer interfaces, a heat source, terminal cooling, controls, guards,
+  membrane materials, perimeter compression and leak tests; develop and test
+  the [thin shared-wall coupon](../HelioPure_Halo/HaloTower/T4_COUPON_AND_TEST_PLAN.md)
+  before redesigning the whole stage stack. The coupon is a separate,
+  unvalidated interface concept, not part of P3. Resolve
+  condensation drainage, brine distribution, mechanical support and sealed
+  interfaces on opposite sides of the wall. Design a heat source, terminal cooling, controls, guards,
   reliefs and cleaning. Verify that materials tolerate seawater, temperature,
   cleaning chemistry and intended contact with drinking water.
 - **Complete service and commercial design:** add pretreatment, source-feed

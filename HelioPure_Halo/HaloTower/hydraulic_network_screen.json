@@ -1,0 +1,54 @@
+{
+  "assumptions": {
+    "viscosity_pa_s": 0.0011,
+    "seawater_density_kg_m3": 1025.0,
+    "total_feed_l_h": 5.0,
+    "manifold_width_mm": 6,
+    "manifold_depth_mm": 2,
+    "cell_grooves": 4,
+    "cell_groove_mm": [
+      45,
+      1.2,
+      0.8
+    ],
+    "port_bore_mm": 1.2,
+    "sleeve_lengths_mm": [
+      4.2,
+      6.2,
+      8.2,
+      10.2,
+      12.2,
+      14.2,
+      16.2
+    ]
+  },
+  "feed_to_brine_drop_pa": 219.53966851230186,
+  "feed_to_brine_head_mm_seawater": 21.833337660655065,
+  "cell_flows_l_h": [
+    0.9298344305904899,
+    0.8851363319261888,
+    0.7438152949145661,
+    0.6800860101926022,
+    0.6669803608906983,
+    0.5710808629688158,
+    0.5230667085165908
+  ],
+  "lowest_to_highest_cell_flow_ratio": 0.5625374704445156,
+  "relative_flow_conservation_residual": 9.75781955236954e-15,
+  "candidate_balancing_screen": {
+    "ideal_equal_flow_l_h_per_cell": 0.7142857142857143,
+    "minimum_pressure_drop_pa_if_only_add_resistance": 281.125298130542,
+    "minimum_head_mm_if_only_add_resistance": 27.958061523138856,
+    "additional_1p2mm_bore_length_mm_per_cell": [
+      23.53995869258681,
+      22.919460373358895,
+      16.000000000000004,
+      11.999999999999991,
+      10.919460373358879,
+      3.9999999999999925,
+      0
+    ],
+    "note": "Hypothetical equal-flow restrictions under this simplified network; not implemented in CAD, and clogging/entrance losses and actual flow variation are not addressed."
+  },
+  "scope": "Ideal laminar network only. Excludes ports into/out of stage, leaks, wick bypass, air, membrane vapor transfer, entry/bend losses, temperature effects and fouling. Not a validated design."
+}

@@ -1,5 +1,9 @@
 # HelioPure Tower — concept build status
 
+**Superseded working concept:** see the current
+[P2 build status](P2_BOM_AND_BUILD_STATUS.md) and P2 native assembly. This
+file records the earlier 25-design concept and its checks.
+
 **This is an incomplete engineering concept. It is not a desalination device,
 is not ready to fabricate, and must not be used to produce drinking water.**
 It does not yet contain a complete gravity cascade, a verified salt barrier,

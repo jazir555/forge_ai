@@ -1,0 +1,26 @@
+{
+  "assembly": "C:\\Users\\mmeadow\\Documents\\Solidworks ForgeAI\\HelioPure_Halo\\HaloTower\\HelioPure_Tower_T4_Clamped_Coupon.SLDASM",
+  "component_nodes": 40,
+  "part_instances": 40,
+  "unique_part_files": 11,
+  "stage_subassembly_instances": 0,
+  "suppressed_component_nodes": 0,
+  "lightweight_component_nodes": 0,
+  "unexpected_component_states": [],
+  "missing_references": [],
+  "external_references": [],
+  "unique_part_files_and_quantities": {
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t-edge-seal.sldprt": 2,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t-membrane-clamp.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t-membrane-envelope.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t-wick-envelope.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-condensate-frame.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-microchannel-mat.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-nut.sldprt": 12,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-platen.sldprt": 2,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-shared-wall.sldprt": 1,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-tie-rod.sldprt": 6,
+    "c:\\users\\mmeadow\\documents\\solidworks forgeai\\heliopure_halo\\halotower\\parts\\t4-coupon-washer.sldprt": 12
+  },
+  "scope": "Live SolidWorks component inventory, not physical qualification."
+}

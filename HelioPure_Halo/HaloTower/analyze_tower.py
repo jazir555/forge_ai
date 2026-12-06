@@ -24,6 +24,8 @@ heat_input_mj = heater_w * heating_hours * 3600 / 1e6
 latent_mj = product_l_day * latent_mj_per_l
 solar_kwh_m2_day, solar_area_m2, solar_useful_fraction = 4.5, 1.0, .65
 useful_solar_mj = solar_kwh_m2_day * solar_area_m2 * solar_useful_fraction * 3.6
+illustrative_tariff_usd_kwh = .15
+electric_heat_kwh_day = heater_w * heating_hours / 1000
 
 # Example equal parallel flow through closed rectangular channels. This
 # Poiseuille approximation excludes manifolds, bends, entrance effects,
@@ -83,6 +85,11 @@ result = {
         "solar_useful_heat_mj_day":useful_solar_mj,
         "minimum_effective_gain_output_ratio_at_solar_assumptions_before_losses":latent_mj/useful_solar_mj,
         "note":"No stage heat-transfer model, heat leak, sensible heat, fouling, or cooling validation; GOR is a necessary screening requirement."},
+    "conditional_electric_heat_cost": {"illustrative_tariff_usd_kwh":illustrative_tariff_usd_kwh,
+        "electric_heat_kwh_day":electric_heat_kwh_day,
+        "electric_heat_kwh_per_l_if_target_met":electric_heat_kwh_day/product_l_day,
+        "electric_heat_usd_per_l_if_target_met":electric_heat_kwh_day*illustrative_tariff_usd_kwh/product_l_day,
+        "note":"Illustrative electric heater only, conditional on unproven output. Excludes equipment, cooling, source lift, pretreatment, post-treatment, consumables, maintenance, water testing, labor and brine handling; not an electricity quote or comparative cost."},
     "gravity_and_channels": {"one_m_seawater_static_head_bar":rho*g/1e5,
         "rectangular_channel_width_mm":width*1000, "height_mm":height*1000, "length_mm":length*1000,
         "parallel_channels_assumed":channels, "feed_hours_day_assumed":feed_hours,

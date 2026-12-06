@@ -1,0 +1,46 @@
+{
+  "assumptions": {
+    "product_target_l_day": 10.0,
+    "latent_mj_per_l": 2.45,
+    "active_hours_per_day": 8.0,
+    "stages": 8,
+    "assume_equal_output_in_all_stages": true,
+    "p3_stack_total_mm": 13.0,
+    "illustrative_uniform_conductivity_w_m_k": 0.2,
+    "illustrative_allowed_temperature_drop_c": 10.0
+  },
+  "latent_duty_screen": {
+    "total_average_w_during_active_hours": 850.6944444444445,
+    "equal_per_stage_average_w": 106.33680555555556,
+    "equal_per_cell_average_w": 15.190972222222223,
+    "equal_per_cell_product_l_per_hour": 0.022321428571428572,
+    "required_flux_l_m2_h_over_wick_footprints": 8.390158069278183
+  },
+  "p3_1d_illustrations": {
+    "ring_contact_area_m2": 0.003848451000647498,
+    "full_125mm_radius_disk_area_m2": 0.04908738521234052,
+    "delta_t_c_if_uniform_k_and_ring_area": 1796.0193230856237,
+    "delta_t_c_if_uniform_k_and_full_disk_area": 140.80791492991295,
+    "k_w_m_k_needed_for_10c_drop_ring_area": 35.920386461712475,
+    "k_w_m_k_needed_for_10c_drop_full_disk_area": 2.816158298598259,
+    "note": "Ideal 1-D slab alternatives, not rigorous bounds on all actual heat paths. Full-disk case assumes an ideal heat spreader; neither case models thermal contact, lateral conduction, evaporation, convection or leakage."
+  },
+  "hypothetical_shared_wall": {
+    "thickness_mm": 0.3,
+    "assumed_k_w_m_k": 0.2,
+    "assumed_area_m2": 0.04908738521234052,
+    "ideal_wall_only_temperature_drop_c": 3.2494134214595296,
+    "seven_32mm_radius_wick_footprints_m2": 0.01862301028298057,
+    "wall_drop_c_on_wick_area_if_k_0p2": 8.564953029054811,
+    "mat_backing_drop_c_on_wick_area_if_0p2mm_and_k_0p2": 5.709968686036541,
+    "wall_plus_backing_drop_c_if_both_k_0p2": 14.274921715091352,
+    "wall_plus_backing_drop_c_if_wall_k_10_and_backing_k_0p2": 5.881267746617637,
+    "note": "Illustrates why a thin shared condenser/feed interface merits design. It is not a material choice, structural design, membrane selection, heat-transfer model, or yield prediction."
+  },
+  "research_context": [
+    "https://www.nature.com/articles/s41545-022-00192-z",
+    "https://www.nature.com/articles/s41467-024-51880-y",
+    "https://pubs.rsc.org/en/content/articlehtml/2026/ta/d5ta08988c"
+  ],
+  "status": "Conceptual comparison only. Real heat flow, liquid/vapor sealing, terminal cooling and potable-water safety are unverified."
+}
